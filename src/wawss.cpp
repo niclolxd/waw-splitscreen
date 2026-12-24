@@ -143,6 +143,7 @@ void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
 void nuke();
+uintptr_t setting(const char* name);
 extern bool g_marksLog;
 extern float g_film[4];
 bool g_healthLog = false;
@@ -196,6 +197,8 @@ void mailbox() {
     if (!strcmp(lines[i], "!jug")) at<int>(at<uintptr_t>(0x23d4ad8) + 0x1c8) = at<int>(at<uintptr_t>(0x23d4ad8) + 0x1cc) = 160;  // health as with Juggernog
     if (float f[4]; sscanf(lines[i], "!film %f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) memcpy(g_film, f, sizeof f);
     if (!strcmp(lines[i], "!marks")) g_marksLog = true;
+    if (char what[64]; sscanf(lines[i], "!on %63s %d", what, &b) == 2)  // a switch the console keeps to itself
+      if (const uintptr_t v = setting(what)) at<uint8_t>(v + 0x10) = uint8_t(b);
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -432,6 +435,13 @@ __attribute__((naked)) void hook_view_flat() {  // 0x6e8a09, instead of 0x6e81b0
 __attribute__((naked)) void hook_clear() {  // calls of 0x72bb30 (device, what: 1 colours, 2 depth, 4 stencil, ..)
   __asm__("pushl %eax; cmpl $0, _g_drawing; je 1f; andl $6, 12(%esp); 1: popl %eax; pushl $0x72bb30; ret");
 }
+// Before the depths of a view are drawn a sheet over the whole view sets them to "far away", or the sky would count as right before the eyes and be smeared
+// while aiming. The sheet is kept for each number of a player, four of them, and both views have number 0; and it is placed
+// from the corner of the screen, but drawn from the corner of the view: for the second half it lay outside.
+extern "C" int g_sheet;
+int g_sheet = 0;
+__attribute__((naked)) void hook_sheet() { __asm__("pushl 0x154(%eax); pushl 0x158(%eax); pushl %eax; movl $0, 0x154(%eax); movl $0, 0x158(%eax); movl _g_sheet, %ecx; movl $0x6dc4e0, %edx; call *%edx;"
+                                                        "popl %eax; popl 0x158(%eax); popl 0x154(%eax); ret"); }  // 0x6dd33f: view in eax, number in ecx
 __attribute__((naked)) void hook_scene() {  // 0x462918, instead of 0x438b10
   __asm__("pushal; call _scene_begin; popal; movl $0x438b10, %eax; call *%eax; pushal; call _scene_end; popal; ret");
 }
@@ -892,6 +902,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     if (since) logf("%.0f pictures a second, %d view(s)", pictures * 1000.f / (GetTickCount() - since), g_views);
     since = GetTickCount(), pictures = 0;
   }
+  g_sheet = 0;
   g_pass = 0;
   share_frame();
   static bool placed = false;
@@ -935,6 +946,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
     at<int>(uintptr_t(at<int>(frame + 0x144dd0)) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = at<int>(list) + at<int>(list + 4);
+    g_sheet = 1;
     g_pass = 1;
     hud_place(1);
     if (g_second >= 0) take_snapshot();
@@ -946,6 +958,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     }
     if (own) wait_helpers(), notes_back(), own_out();
     else if (g_second < 0) own_forget();
+    g_sheet = 0;
     g_pass = 0;
   }
   return r;
@@ -2118,7 +2131,7 @@ DWORD WINAPI init(void*) {
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
                                 patch_call(0x44ca17, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x5b61dd, 0x6f6020, reinterpret_cast<void*>(hook_glow_text)) && patch_call(0x5b6223, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
                                 patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
-                                patch_call(0x6e8a09, 0x6e81b0, reinterpret_cast<void*>(hook_view_flat)) && patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
+                                patch_call(0x6dd33f, 0x6dc4e0, reinterpret_cast<void*>(hook_sheet)) && patch_call(0x6e8a09, 0x6e81b0, reinterpret_cast<void*>(hook_view_flat)) && patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
