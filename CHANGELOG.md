@@ -1,5 +1,10 @@
 # Changes
 
+## v0.1.1 (2026-12-24)
+
+- Der Riese and Shi No Numa were too dark with "Console Picture" on.
+- More room for custom maps (models, pictures, sounds, effects). Custom maps themselves have not been tried yet.
+
 ## v0.1.0 (2026-12-24)
 
 First public test version: Nazi Zombies for two players on one screen, on all four maps.
