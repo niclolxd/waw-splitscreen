@@ -143,6 +143,7 @@ void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
 void nuke();
+extern bool g_marksLog;
 extern float g_film[4];
 bool g_healthLog = false;
 int g_pointsAt = 0x20bc;
@@ -194,6 +195,7 @@ void mailbox() {
     if (!strcmp(lines[i], "!health")) g_healthLog = true;
     if (!strcmp(lines[i], "!jug")) at<int>(at<uintptr_t>(0x23d4ad8) + 0x1c8) = at<int>(at<uintptr_t>(0x23d4ad8) + 0x1cc) = 160;  // health as with Juggernog
     if (float f[4]; sscanf(lines[i], "!film %f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) memcpy(g_film, f, sizeof f);
+    if (!strcmp(lines[i], "!marks")) g_marksLog = true;
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -269,6 +271,13 @@ Box box_of(int player, int w, int h) {
   const float s = fmaxf(share_of(player), player ? 0.02f : 0.1f);
   const bool second = (player == 1) != g_set.swapped;
   Box b{0, 0, w, h};
+  if (g_set.classic) {  // as measured on the console, in 1280 x 720: 640 x 458 each, 77 from the top on the left, 181 on the right. Who gets the screen grows from there on
+    // all sides at even speed, over the other, who stays in place.
+    const float g = fmaxf(0.f, share_of(player) * 2 - 1), l = second ? 0.5f : 0.f, t = (second ? 181 : 77) / 720.f, r = l + 0.5f, u = t + 458 / 720.f;
+    b.x = int(float(w) * l * (1 - g) + 0.5f) & ~1, b.y = int(float(h) * t * (1 - g) + 0.5f) & ~1;
+    b.w = (int(float(w) * (r + (1 - r) * g) + 0.5f) & ~1) - b.x, b.h = (int(float(h) * (u + (1 - u) * g) + 0.5f) & ~1) - b.y;
+    return b;
+  }
   if (g_set.sideBySide) b.w = int(float(w) * s + 0.5f) & ~1, b.x = second ? w - b.w : 0;
   else b.h = int(float(h) * s + 0.5f) & ~1, b.y = second ? h - b.h : 0;
   return b;
@@ -294,9 +303,6 @@ void share_frame() {
 float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast, plus to the brightness, times the colours lost, times the tint of the dark
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
-  // The blur while aiming (8 numbers at +0x60) works with a picture of depths, and in that of the second view the sky is missing: it counted as right before
-  // the eyes and was smeared. That view does without the blur.
-  if (g_pass) memset(reinterpret_cast<void*>(0x3520338 + 0x60), 0, 32);
   if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
     at<float>(0x35203dc) *= g_film[0], at<float>(0x35203d8) += g_film[1], at<float>(0x35203e0) *= g_film[2];
     for (int i = 0; i < 3; i++) at<float>(0x35203cc + i * 4) *= g_film[3];
@@ -337,7 +343,9 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
 #endif
   const Box b = box_of(g_pass, g_whole.w, g_whole.h);
   r.x = g_whole.x + b.x, r.y = g_whole.y + b.y, r.w = b.w, r.h = b.h;
-  if (g_set.sideBySide) {
+  if (g_set.classic) {
+    r.tanY = g_whole.tanY, r.tanX = r.tanY * float(r.w) / float(r.h);  // on the console the same height of view, less at the sides
+  } else if (g_set.sideBySide) {
     // Half the width at the same height shows very little to the sides: both ways a quarter more.
     r.tanY = g_whole.tanY * (1.5f - 0.5f * fmaxf(share_of(g_pass), 0.5f));
     r.tanX = r.tanY * float(r.w) / float(r.h);
@@ -378,13 +386,48 @@ bool put_lock_batches() {
 }
 // The drawing part prepares and draws only the last view of a frame: here every one, and only the first clears the colours.
 extern "C" { int g_drawing = 0; }
+bool g_turned = false;  // player 2 is drawn first: the picture of player 1 grows over theirs (classic layout)
+extern "C" uintptr_t which_view(uintptr_t view) {  // the flat things of a view, in the same order
+  if (!g_turned) return view;
+  const uintptr_t first = at<uintptr_t>(at<uintptr_t>(0x3dcb4cc) + 0x144dd4);
+  return view == first ? first + 0x6d80 : first;
+}
 extern "C" void __cdecl on_prepare(uintptr_t) {  // 0x6fc112, 0x6fc4f8, instead of 0x6e8b90
   const uintptr_t frame = at<uintptr_t>(0x3dcb4cc), views = at<uintptr_t>(frame + 0x144dd4);
   const int n = at<int>(frame + 0x144dd0);
   static int said = 0;
   if (n > 1 && said++ < 2) logf("drawing %d views, the last is %d", n, at<int>(frame + 0x144dcc));
-  for (g_drawing = 0; g_drawing < n; g_drawing++) reinterpret_cast<void(__cdecl*)(uintptr_t)>(0x6e8b90)(views + uintptr_t(g_drawing) * 0x6d80);
+  g_turned = n == 2 && g_set.classic && g_share > 0.5f;
+  for (g_drawing = 0; g_drawing < n; g_drawing++) reinterpret_cast<void(__cdecl*)(uintptr_t)>(0x6e8b90)(views + uintptr_t(g_turned ? 1 - g_drawing : g_drawing) * 0x6d80);
   g_drawing = 0;
+}
+// There is one picture of depths (for the blur while aiming) and both views are prepared before either is finished: the second one clears its own half only,
+// or the first loses its depths.
+struct View { DWORD x, y, w, h; float near_, far_; } g_viewWas;
+extern "C" void own_half(void** device) {
+  if (!g_drawing) return;
+  const auto table = static_cast<void**>(*device);
+  const uintptr_t view = at<uintptr_t>(at<uintptr_t>(0x3dcb4cc) + 0x144dd4) + uintptr_t(g_turned ? 1 - g_drawing : g_drawing) * 0x6d80;
+  reinterpret_cast<HRESULT(WINAPI*)(void*, View*)>(table[48])(device, &g_viewWas);
+  const View half{at<DWORD>(view + 0x154), at<DWORD>(view + 0x158), at<DWORD>(view + 0x15c), at<DWORD>(view + 0x160), 0, 1};
+  const HRESULT r = reinterpret_cast<HRESULT(WINAPI*)(void*, const View*)>(table[47])(device, &half);
+#ifdef WAWSS_TEST
+  static int said = 0;
+  if (said++ < 3) logf("depths of view %d cleared: %lu %lu %lu x %lu (%lx)", g_drawing, half.x, half.y, half.w, half.h, r);
+#else
+  (void)r;
+#endif
+}
+extern "C" void whole_again(void** device) {
+  if (g_drawing) reinterpret_cast<HRESULT(WINAPI*)(void*, const View*)>(static_cast<void**>(*device)[47])(device, &g_viewWas);
+}
+__attribute__((naked)) void hook_clear_depths() {  // 0x6e8439, instead of 0x72bb30: colour in eax, 4 on the stack, the device first
+  __asm__("pushal; pushl 36(%esp); call _own_half; addl $4, %esp; popal;"
+          "pushl 16(%esp); pushl 16(%esp); pushl 16(%esp); pushl 16(%esp); pushl $1f; pushl $0x72bb30; ret; 1: addl $16, %esp;"
+          "pushal; pushl 36(%esp); call _whole_again; addl $4, %esp; popal; ret");
+}
+__attribute__((naked)) void hook_view_flat() {  // 0x6e8a09, instead of 0x6e81b0: the view in edi, not used by the loop after that
+  __asm__("pushl %edi; pushl %edi; call _which_view; addl $4, %esp; movl %eax, %edi; movl $0x6e81b0, %eax; call *%eax; popl %edi; ret");
 }
 __attribute__((naked)) void hook_clear() {  // calls of 0x72bb30 (device, what: 1 colours, 2 depth, 4 stencil, ..)
   __asm__("pushl %eax; cmpl $0, _g_drawing; je 1f; andl $6, 12(%esp); 1: popl %eax; pushl $0x72bb30; ret");
@@ -597,7 +640,7 @@ void hud_place(int player) {  // -1: the whole screen
   const float w = float(b.w), h = float(b.h), whole = fmaxf(0.f, share_of(player) * 2 - 1);  // 0 a half, 1 all of it
   place_(p, 0, 0, w, h);
   // texts as large in both ways of splitting; towards the usual size when the picture grows
-  const float half = float(sh) / 2 / 480 * g_hudScale, full = float(sh) / 480;
+  const float half = g_set.classic ? 458.f / 720 * float(sh) / 480 : float(sh) / 2 / 480 * g_hudScale, full = float(sh) / 480;
   p[0] = p[1] = (half + (full - half) * whole) * float(g_set.hud) / 100;
   p[4] = 1 / p[0], p[5] = 1 / p[1];
   const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
@@ -782,13 +825,48 @@ __attribute__((naked)) void hook_script() {  // 0x689b53, instead of 0x68b040: g
   __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; popal; ret");
 }
 extern "C" void __cdecl on_around(const float* eye, int who, struct Around* list);
+#ifdef WAWSS_TEST
+bool g_marksLog = false;
+extern "C" { void *g_fxBegin = nullptr, *g_fxMark = nullptr; }
+extern "C" void on_fx_begin(const uintptr_t* a) {  // a[0] from where, a[2] the effect
+  static int said = 0;
+  if (g_marksLog && a[2] && said++ < 200) logf("effect %s from %x, half %d, thread %lx", at<const char*>(a[2]), unsigned(a[0]), g_inP2, GetCurrentThreadId());
+}
+extern "C" void on_fx_mark() {
+  static int said = 0;
+  if (g_marksLog && said++ < 60) logf("a mark is asked for, half %d, holes %d", g_inP2, at<uint16_t>(0x16aa54e));
+}
+__attribute__((naked)) void hook_fx_begin() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_fx_begin; addl $4, %esp; popal; jmp *_g_fxBegin"); }
+__attribute__((naked)) void hook_fx_mark() { __asm__("pushal; call _on_fx_mark; popal; jmp *_g_fxMark"); }
+void marks_logged() {  // 0x71ea48, instead of 0x4a9800: the holes in the world
+  const uintptr_t f = at<uintptr_t>(0x3dcb498);
+  const int was = at<int>(f + 0x144d70);
+  const uint16_t first = at<uint16_t>(0x16aa54e);
+  reinterpret_cast<void (*)()>(0x4a9800)();
+  static int said = 0;
+  if (g_marksLog && first != 0xffff && said++ < 6) logf("marks: half %d pass %d view %d thread %lx, eye %.0f %.0f planes %d, first %d, indices %d -> %d, ref eye %.0f %.0f", g_inP2, g_pass, at<int>(f + 0x144dd0), GetCurrentThreadId(), double(at<float>(0x16d7100)), double(at<float>(0x16d7104)), at<int>(0x16d7194), first, was, at<int>(f + 0x144d70), double(at<Refdef>(0x3520338).eye[0]), double(at<Refdef>(0x3520338).eye[1]));
+}
+#endif
 bool install_effects() {
+#ifdef WAWSS_TEST
+  patch_call(0x71ea48, 0x4a9800, reinterpret_cast<void*>(marks_logged));
+  static const uint8_t begin[] = {0xa1, 0x68, 0x20, 0x6a, 0x01}, mark[] = {0x83, 0xec, 0x3c, 0x53, 0x8b, 0x5c, 0x24, 0x4c};
+  logf("effects told: %d %d", detour(0x4ad180, begin, sizeof begin, reinterpret_cast<void*>(hook_fx_begin), &g_fxBegin), detour(0x4a8740, mark, sizeof mark, reinterpret_cast<void*>(hook_fx_mark), &g_fxMark));
+#endif
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
   static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   static const uint8_t ui[] = {0x83, 0xec, 0x14, 0x56, 0xd9, 0xe8};
   if (!detour(0x6b24e0, ui, sizeof ui, reinterpret_cast<void*>(hook_ui_sound), &g_uiSoundOn)) return false;
   if (!detour(0x6b23f0, noise, sizeof noise, reinterpret_cast<void*>(hook_noise), &g_noiseOn)) return false;
+  // Holes further than 1500 from that same last camera are left out as well; player 1 may be further away from player 2 than that.
+  static const float far_ = 1e9f;
+  if (at<uint32_t>(0x4aec0b) == 0x8af7a4) {
+    DWORD old;
+    VirtualProtect(reinterpret_cast<void*>(0x4aec0b), 4, PAGE_EXECUTE_READWRITE, &old);
+    at<uint32_t>(0x4aec0b) = uint32_t(uintptr_t(&far_));
+    VirtualProtect(reinterpret_cast<void*>(0x4aec0b), 4, old, &old);
+  }
   static const uint8_t zero[] = {0x33, 0xc0, 0xc3, 0xcc, 0xcc}, on[] = {0x83, 0xec, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x14};
   static const uint8_t draw[] = {0x83, 0xec, 0x14, 0x53, 0x55, 0x56};
   static void* unused;
@@ -851,7 +929,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     const OwnFov fov(0);
     r = call_draw_frame(time, client, a, b, c, running);
   }
-  if (r && g_both && share_of(0) <= 0.1f) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
+  if (r && g_both && share_of(0) <= (g_set.classic ? 0.f : 0.1f)) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
   if (r && g_both) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
@@ -1543,7 +1621,44 @@ void sounds_frame(float x, float y) {  // our lines sound like the game's own: a
   }
   over = now, state = s;
 }
+extern "C" volatile bool g_noPointer;
+// As on the console the button stands beside the selected line, also in the game's own menus: left of it, in the pause menu, whose lines end at the right, on
+// that side.
+void chosen_button(float px, float py) {
+  const uintptr_t m = front_menu();
+  if (!m || !g_noPointer || g_page || g_lobby.open) return;
+#ifndef WAWSS_TEST
+  if (!g_pads[g_menuOf2 ? 1 : 0].on) return;
+#endif
+  const MenuText* text = nullptr;
+  MenuText own;
+  bool right = false;
+  const float u = float(at<int>(0x3bed834)) / 480;
+  if (over_entry(px, py)) own = {g_look.first.x, 0, entry_base(), g_look.sx, g_look.sy, g_look.font}, text = &own;
+  for (int i = 0; !text && i < at<int>(m + 0xa4); i++) {
+    const uintptr_t e = at<uintptr_t>(at<uintptr_t>(m + 0x11c) + i * 4);
+    if (!e || !(at<int>(e + 0x50) & 4) || (at<int>(e + 0x4c) & 0x100000) || at<float>(e + 12) <= 0) continue;
+    const Spot c = on_screen(&at<float>(e + 4));
+    if (fabsf(c.x - px) > 3 || fabsf(c.y - py) > 3) continue;
+    float edge[6];
+    memcpy(edge, &at<float>(e + 4), sizeof edge);
+    edge[2] = 0;
+    const float l = on_screen(edge).x, r = 2 * c.x - l;
+    float least = 1e9f;
+    for (int k = 0; k < g_menuTextCount; k++) {
+      const MenuText& t = g_menuTexts[k];
+      if (t.y < c.y - 4 * u || t.y > c.y + 16 * u || t.end < l || t.x > r) continue;
+      const float a = fabsf(t.x - l), b = fabsf(r - t.end), d = a < b ? a : b;
+      if (d <= least) least = d, text = &t, right = b < a;
+    }
+  }
+  if (!text) return;
+  const bool ps = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
+  constexpr float size = 0.85f;
+  shadowed(kWhite, ps ? "\x01""a" : "\x01""A", text->font, right ? text->end + 5 * u : text->x - 22.7f * u, text->y - 0.7f * u, text->sx * size, text->sy * size);
+}
 extern "C" void on_overlay() {  // after the menus are drawn
+  struct Forget { ~Forget() { g_menuTextCount = 0; } } forget;
   if (!menu_up()) return void((g_page = g_hideTexts = false, rest_of_menu(false)));
   if (!main_menu()) g_lobby.open = false;
   g_hideTexts = main_menu() && (g_lobby.open || g_page);
@@ -1554,11 +1669,37 @@ extern "C" void on_overlay() {  // after the menus are drawn
   rest_of_menu((g_lobby.open || g_page) && g_look.font && g_look.titleFont);
   sounds_frame(x, y);
   if (!g_lobby.open) draw_entry(x, y);
+  chosen_button(x, y);
   draw_lobby(at<int>(0x3bed830), at<int>(0x3bed834));
   bool ps = false;
   const bool pad = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
   ps = pad;
   draw_page(at<int>(0x3bed830), at<int>(0x3bed834), ps);
+}
+// Around the two pictures of the classic layout lies the console's own background. The PC version still has it among its files, unused.
+void draw_sides() {
+  if (!g_set.classic || g_viewsShown < 2 || (g_share <= 0 || g_share >= 1)) return;
+  const int w = at<int>(0x3bed830), h = at<int>(0x3bed834);
+  if (w <= 0 || h <= 0) return;
+  static MapPicture pic;
+  static const char* const name = float(w) / float(h) > 1.5f ? "splitscreen_sidebars_wide" : "splitscreen_sidebars";
+  void* const m = picture(pic, name, reinterpret_cast<void* (*)(const char*, int)>(0x6e9c00)("white", 3));
+  static const float black[4] = {0, 0, 0, 1};
+  const Box a = box_of(0, w, h), b = box_of(1, w, h);
+  int xs[6] = {0, w, a.x, a.x + a.w, b.x, b.x + b.w}, ys[6] = {0, h, a.y, a.y + a.h, b.y, b.y + b.h};
+  std::sort(xs, xs + 6), std::sort(ys, ys + 6);
+  const auto in_box = [](const Box& k, int x, int y) { return x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h; };
+  for (int i = 0; i < 5; i++)
+    for (int j = 0; j < 5; j++) {
+      const float x = float(xs[i]), y = float(ys[j]), pw = float(xs[i + 1]) - x, ph = float(ys[j + 1]) - y, fw = float(w), fh = float(h);
+      if (pw < 1 || ph < 1 || in_box(a, xs[i], ys[j]) || in_box(b, xs[i], ys[j])) continue;
+      if (m) reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, const float*, void*)>(0x6f58e0)(x, y, pw, ph, x / fw, y / fh, (x + pw) / fw, (y + ph) / fh, kWhite, m);
+      else ui_rect(x, y, pw, ph, black);
+    }
+}
+extern "C" void on_sides() { draw_sides(); }
+__attribute__((naked)) void hook_sides() {  // 0x478ddb, instead of 0x6f6c90, which begins what covers the whole screen: the menus come next
+  __asm__("movl $0x6f6c90, %eax; call *%eax; pushal; call _on_sides; popal; ret");
 }
 __attribute__((naked)) void hook_overlay() {  // 0x4792a5, instead of 0x6d7250
   __asm__("pushal; call _on_overlay; popal; pushl $0x6d7250; ret");
@@ -1566,7 +1707,7 @@ __attribute__((naked)) void hook_overlay() {  // 0x4792a5, instead of 0x6d7250
 void hook_no_pointer();
 bool install_page() {
   static const uint8_t key[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
-  return patch_call(0x5b68ff, 0x5b5960, reinterpret_cast<void*>(hook_no_pointer)) && patch_call(0x4792a5, 0x6d7250, reinterpret_cast<void*>(hook_overlay)) && detour(0x5d6a90, key, sizeof key, reinterpret_cast<void*>(hook_ui_key), &g_uiKey);
+  return patch_call(0x5b68ff, 0x5b5960, reinterpret_cast<void*>(hook_no_pointer)) && patch_call(0x4792a5, 0x6d7250, reinterpret_cast<void*>(hook_overlay)) && patch_call(0x478ddb, 0x6f6c90, reinterpret_cast<void*>(hook_sides)) && detour(0x5d6a90, key, sizeof key, reinterpret_cast<void*>(hook_ui_key), &g_uiKey);
 }
 void rumble_frame() {  // once per picture
   g_rumbleAt = GetTickCount();
@@ -1818,6 +1959,20 @@ void looks_frame() {
     }
   settings_save();
 }
+// To save work the game leaves out effects that begin out of sight, and judges that by the last camera, which is that of player 2: hits of player 1 left no
+// hole and no dust unless player 2 looked there, too. In split screen every effect begins.
+void effects_begin() {
+  static int was[2] = {-1, -1};
+  constexpr uintptr_t kCull[2] = {0x16a3b98, 0x16a2068};  // parts of an effect, whole effects
+  for (int i = 0; i < 2; i++) {
+    const uintptr_t v = at<uintptr_t>(kCull[i]);
+    if (!v) continue;
+    uint8_t& now = at<uint8_t>(v + 0x10);
+    if (g_views > 1 && was[i] < 0) logf("effects out of sight left out (%s): %d", at<const char*>(v), now), was[i] = now;
+    if (g_views > 1) now = 0;
+    else if (was[i] >= 0) now = uint8_t(was[i]), was[i] = -1;
+  }
+}
 void hud_stays() {  // the game takes ammo and grenades off the screen after a while; not in split screen
   static uintptr_t v[2] = {};
   static float was[2] = {-1, -1};
@@ -1831,6 +1986,7 @@ void hud_stays() {  // the game takes ammo and grenades off the screen after a w
 }
 void every_frame() {
   hud_stays();
+  effects_begin();
   looks_frame();
   aim_apply(0);
   pads_poll();
@@ -1962,8 +2118,8 @@ DWORD WINAPI init(void*) {
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
                                 patch_call(0x44ca17, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x5b61dd, 0x6f6020, reinterpret_cast<void*>(hook_glow_text)) && patch_call(0x5b6223, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
                                 patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
-                                patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
-                                patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
+                                patch_call(0x6e8a09, 0x6e81b0, reinterpret_cast<void*>(hook_view_flat)) && patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
+                                patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");

@@ -14,6 +14,12 @@ bool script_swap(char* text, const char* from, const char* to, size_t most, cons
 }
 void scripts_repair(char* text) {
   if (!text) return;
+#ifdef WAWSS_TEST
+  if (getenv("WAWSS_POWERS") && strstr(text, "insta_kill_on_hud( drop_item )") && strstr(text, "watch_for_drop()"))  // Insta-Kill and Double Points by themselves, for a look at their lines
+    logf("power-ups for the test: %s", script_swap(text, "score_to_drop = (", "wait( 0.5 );", 1200,
+         "flag_wait(\"all_players_connected\"); wait 22; level thread insta_kill_powerup(level.zombie_powerups[\"insta_kill\"]); wait 2; "
+         "level thread double_points_powerup(level.zombie_powerups[\"double_points\"]); while(1){ wait 0.5;") ? "ok" : "not as expected");
+#endif
   // A script that takes health from a player takes it from their full health, too. For the Wunderwaffe, fired at one's own feet, nobody had thought
   // of that: from then on health came back only up to what was left, with or without Juggernog.
   if (strstr(text, "tesla_pvp_thread()") && strstr(text, "\"weapon_pvp_attack\""))

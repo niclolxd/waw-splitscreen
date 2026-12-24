@@ -69,10 +69,9 @@ int lobby_line_at(float x, float y, int h) {
 // The pictures of the maps: their loading screens. The menus do not have them, so the game loads them for us (0x73c540, from its own files);
 // around each stands a copy of a material of the menus.
 struct MapPicture { uint32_t image[12]; uint32_t material[28]; uint32_t texture[4]; bool tried, there; } g_mapPictures[kMapCount];
-void* map_picture(int i) {
-  MapPicture& m = g_mapPictures[i];
-  if (!g_art.back || !map_there(i)) return nullptr;
-  const auto* like = static_cast<const uint32_t*>(g_art.back);
+void* picture(MapPicture& m, const char* name, const void* material) {  // material: what the copy is made of
+  if (!material) return nullptr;
+  const auto* like = static_cast<const uint32_t*>(material);
   const auto* entry = reinterpret_cast<const uint32_t*>(like[0x64 / 4]);
   if (!entry || !entry[3]) return nullptr;
   if (!m.tried) {
@@ -80,9 +79,9 @@ void* map_picture(int i) {
     reinterpret_cast<uint8_t*>(m.image)[0xa] = 1;  // in full size
     reinterpret_cast<uint8_t*>(m.image)[0xb] = reinterpret_cast<const uint8_t*>(entry[3])[0xb];
     reinterpret_cast<uint8_t*>(m.image)[0x1e] = 3;
-    m.image[8] = uint32_t(uintptr_t(kMaps[i].picture));
+    m.image[8] = uint32_t(uintptr_t(name));
     m.there = (reinterpret_cast<int (*)(void*, void*)>(0x73c540)(m.image, reinterpret_cast<void*>(0x5dbd00)) & 0xff) && m.image[1];
-    logf("picture of %s: %s", kMaps[i].file, m.there ? "ok" : "FAILED");
+    logf("picture %s: %s", name, m.there ? "ok" : "FAILED");
   }
   if (!m.there) return nullptr;
   uint32_t now[28], texture[4];
@@ -91,6 +90,7 @@ void* map_picture(int i) {
   if (memcmp(now, m.material, sizeof now) || memcmp(texture, m.texture, sizeof texture)) memcpy(m.texture, texture, sizeof texture), memcpy(m.material, now, sizeof now);
   return m.material;
 }
+void* map_picture(int i) { return map_there(i) ? picture(g_mapPictures[i], kMaps[i].picture, g_art.back) : nullptr; }
 void draw_map_picture(int i, float x, float y, float w, float h, float k) {
   if (void* const m = map_picture(i)) reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, const float*, void*)>(0x6f58e0)(x * k, y * k, w * k, h * k, 0, 0, 1, 1, kWhite, m);
 }

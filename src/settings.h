@@ -8,7 +8,7 @@ struct Settings {
   int sens[2] = {4, 4};       // 1 to 10; 4 is the game's own speed
   bool invert[2] = {};
   int fov[2] = {65, 65};      // 65 to 90
-  bool sideBySide = false, swapped = false;  // swapped: player 1 has the lower or the right half
+  bool sideBySide = false, classic = false, swapped = false;  // swapped: classic: the console's own two pictures, set off against each other; player 1 has the lower or the right half
   bool aim[2] = {true, true};  // aim assist
   int hud = 100;              // percent
   bool console = true;         // light and shadow as on the console
@@ -25,7 +25,11 @@ struct MenuLook {
 } g_look;
 bool g_page = false;          // the page is open
 int g_lines[2] = {};         // selected line of each player: both columns are used at the same time
+struct MenuText { float x, end, y, sx, sy; void* font; } g_menuTexts[96];  // of the picture being made
+int g_menuTextCount = 0;
+extern bool g_ours;
 void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy) {  // every text the game draws
+  if (!g_ours && g_menuTextCount < 96 && *s) g_menuTexts[g_menuTextCount++] = {x, x + float(raw_width(s, 0, font)) * sx, y, sx, sy, font};
   if (!strcmp(s, "QUIT")) g_look.font = font, g_look.sx = sx, g_look.sy = sy, g_look.quit = {x, y, raw_width(s, 0, font)}, g_look.at = GetTickCount();
   else if (!strcmp(s, "RESTART LEVEL")) g_look.above = {x, y, 0}, g_look.aboveAt = GetTickCount();
   else if (!strcmp(s, g_look.kind == 2 ? "GRAPHICS" : "HOST ONLINE")) g_look.first = {x, y, 0}, g_look.firstAt = GetTickCount();
@@ -121,8 +125,8 @@ void line_value(int i, int p, char (&v)[40]) {
     case L_AIM: snprintf(v, sizeof v, "%s", g_set.aim[p] ? "Enabled" : "Disabled"); break;
     case L_FOV: snprintf(v, sizeof v, "%d", g_set.fov[p]); break;
     case L_RUMBLE: snprintf(v, sizeof v, "%s", g_rumble[p] ? "Enabled" : "Disabled"); break;
-    case L_LAYOUT: snprintf(v, sizeof v, "%s", g_set.sideBySide ? "Side by Side" : "Top and Bottom"); break;
-    case L_PLACE: snprintf(v, sizeof v, "%s", g_set.sideBySide ? (g_set.swapped ? "Right" : "Left") : g_set.swapped ? "Bottom" : "Top"); break;
+    case L_LAYOUT: snprintf(v, sizeof v, "%s", g_set.classic ? "Classic" : g_set.sideBySide ? "Side by Side" : "Top and Bottom"); break;
+    case L_PLACE: snprintf(v, sizeof v, "%s", g_set.sideBySide || g_set.classic ? (g_set.swapped ? "Right" : "Left") : g_set.swapped ? "Bottom" : "Top"); break;
     case L_SWAP: {
       const int s = g_pads[0].slot;
       snprintf(v, sizeof v, "%s", s >= 4 ? g_hid[s - 4].name : s >= 0 ? "Xbox Controller" : "None");
@@ -144,7 +148,11 @@ void line_change(int i, int p, int by, bool around) {  // around: A goes on past
     case L_AIM: g_set.aim[p] = !g_set.aim[p]; break;
     case L_FOV: g_set.fov[p] = step(g_set.fov[p], 5, 65, 90); break;
     case L_RUMBLE: g_rumble[p] = !g_rumble[p]; break;
-    case L_LAYOUT: g_set.sideBySide = !g_set.sideBySide; break;
+    case L_LAYOUT: {  // Top and Bottom, Side by Side, Classic
+      const int now = g_set.classic ? 2 : g_set.sideBySide, next = around ? (now + 1) % 3 : now + by < 0 ? 0 : now + by > 2 ? 2 : now + by;
+      g_set.classic = next == 2, g_set.sideBySide = next == 1;
+      break;
+    }
     case L_PLACE: g_set.swapped = !g_set.swapped; break;
     case L_SWAP: swap_controllers(); break;
     default: g_set.hud = step(g_set.hud, 10, 70, 150);
@@ -194,7 +202,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_aim_assist %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.aim[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console);
+  fprintf(f, "classic_layout %d\nside_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\n", g_set.classic, g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console);
   fclose(f);
 }
 void settings_load() {
@@ -215,6 +223,7 @@ void settings_load() {
       if (!strcmp(key + 3, "rumble")) g_rumble[p] = v != 0;
     }
     if (!strcmp(key, "player1_controller")) g_firstSlot = in(v, -1, kSlots - 1);
+    if (!strcmp(key, "classic_layout")) g_set.classic = v != 0;
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
     if (!strcmp(key, "console_picture")) g_set.console = v != 0;
