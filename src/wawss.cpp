@@ -117,6 +117,7 @@ void go_to(int player, float x, float y, float z, float yaw);
 void give(int player, const char* name);
 void go_near(int player);
 extern bool g_angles;
+extern int g_fakeDead;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -153,6 +154,7 @@ void mailbox() {
         if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
       }
     }
+    if (!strncmp(lines[i], "!dead ", 6)) g_fakeDead = atoi(lines[i] + 6);
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
       for (int k = 0; k < 2; k++)
@@ -210,12 +212,44 @@ extern "C" bool g_inP2c;  // player 2's client game is in place
 int g_views = 1;  // how many halves are drawn
 int g_pass = 0;   // which one is being drawn
 Refdef g_whole;
+// How the screen is shared, as on the console: who pauses gets all of it, quickly, and so does, slowly, the one who is left when the other has
+// died; it slides back when the menu closes or the other returns.
+bool g_both = false;      // two pictures are being made
+float g_share = 0.5f;     // of player 1
+float share_of(int player) { return player ? 1 - g_share : g_share; }
+struct Box { int x, y, w, h; };
+Box box_of(int player, int w, int h) {
+  // Player 2 is drawn last and may cover player 1, whose picture has to be made in any case (the world lives from it).
+  const float s = fmaxf(share_of(player), player ? 0.02f : 0.1f);
+  const bool second = (player == 1) != g_set.swapped;
+  Box b{0, 0, w, h};
+  if (g_set.sideBySide) b.w = int(float(w) * s + 0.5f) & ~1, b.x = second ? w - b.w : 0;
+  else b.h = int(float(h) * s + 0.5f) & ~1, b.y = second ? h - b.h : 0;
+  return b;
+}
+int kind_of(int player);
+void share_frame() {
+  static float from = 0.5f, to = 0.5f, dead = 0.5f;
+  static DWORD at = 0, length = 1;
+  static bool wasMenu = false;
+  if (g_second < 0 || g_views < 2) return void((g_share = from = to = dead = 0.5f, wasMenu = false));
+  const int k1 = kind_of(0), k2 = kind_of(1);  // 0 playing, 4 watching, 5 the end, 6 down
+  const auto alive = [](int k) { return k != 4 && k != 5; };
+  if (k1 != 5 && k2 != 5) dead = k1 == 4 && alive(k2) ? 0.f : k2 == 4 && alive(k1) ? 1.f : 0.5f;
+  const bool menu = menu_up();
+  const float want = menu ? (g_menuOf2 ? 0.f : 1.f) : dead;
+  const DWORD now = GetTickCount();
+  if (want != to) from = g_share, to = want, at = now, length = menu || wasMenu ? 150 : 900;
+  wasMenu = menu;
+  const float t = fminf(1.f, float(now - at) / float(length));
+  g_share = from + (to - from) * t;
+}
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
   static int said = 0;
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
-  if (g_views < 2 || menu_up()) return;
+  if (!g_both) return;
   if (g_pass && g_second >= 0 && !g_inP2c) {  // through the eyes of player 2
     Refdef& r = at<Refdef>(0x3520338);
     const uintptr_t ps = player_state(g_second);
@@ -234,16 +268,13 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
     for (int i = 0; i < 3; i++) a[3 + i] = -forward[i];
   }
 #endif
-  const int which = g_set.swapped ? 1 - g_pass : g_pass;
+  const Box b = box_of(g_pass, g_whole.w, g_whole.h);
+  r.x = g_whole.x + b.x, r.y = g_whole.y + b.y, r.w = b.w, r.h = b.h;
   if (g_set.sideBySide) {
     // Half the width at the same height shows very little to the sides: both ways a quarter more.
-    r.w = g_whole.w / 2;
-    r.x = g_whole.x + which * r.w;
-    r.tanY = g_whole.tanY * 1.25f;
+    r.tanY = g_whole.tanY * (1.5f - 0.5f * fmaxf(share_of(g_pass), 0.5f));
     r.tanX = r.tanY * float(r.w) / float(r.h);
   } else {
-    r.h = g_whole.h / 2;
-    r.y = g_whole.y + which * r.h;
     r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
   }
 }
@@ -435,22 +466,20 @@ __attribute__((naked)) void place_(float*, float, float, float, float) {  // 0x4
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %edi; pushl 36(%esp); pushl 36(%esp); pushl 36(%esp); pushl 36(%esp);"
           "movl $0x47a1c0, %eax; call *%eax; addl $16, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
-void hud_place(bool half) {
+void hud_place(int player) {  // -1: the whole screen
   float* p = &at<float>(0x957318);
-  const bool sides = g_set.sideBySide;
-  const float w = float(at<int>(0x3bed830)) / (half && sides ? 2 : 1), h = float(at<int>(0x3bed834)) / (half && !sides ? 2 : 1);
+  const int sw = at<int>(0x3bed830), sh = at<int>(0x3bed834);
+  if (player < 0) return place_(p, 0, 0, float(sw), float(sh));
+  const Box b = box_of(player, sw, sh);
+  const float w = float(b.w), h = float(b.h), whole = fmaxf(0.f, share_of(player) * 2 - 1);  // 0 a half, 1 all of it
   place_(p, 0, 0, w, h);
-  if (!half) return;
-  // texts as large in both ways of splitting
-  p[0] = p[1] = float(at<int>(0x3bed834)) / 2 / 480 * g_hudScale * float(g_set.hud) / 100;
+  // texts as large in both ways of splitting; towards the usual size when the picture grows
+  const float half = float(sh) / 2 / 480 * g_hudScale, full = float(sh) / 480;
+  p[0] = p[1] = (half + (full - half) * whole) * float(g_set.hud) / 100;
   p[4] = 1 / p[0], p[5] = 1 / p[1];
-  const float edge = float(at<int>(0x3bed834)) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
+  const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
-#ifdef WAWSS_TEST
-  static int said = 0;
-  if (said++ < 1) logf("hud: scale %.3f %.3f, edges %.0f %.0f %.0f %.0f of %.0f %.0f, corner %.0f %.0f", p[0], p[1], p[12], p[13], p[14], p[15], w, h, p[16], p[17]);
-#endif
 }
 
 // The scope is drawn in units of the HUD, made larger for the halves: its circle was cut off above and below. It fits the height exactly.
@@ -459,7 +488,7 @@ extern "C" { void* g_scopeBack = nullptr; void scope_on(); void scope_off(); }
 void scope_on() {
   float* p = &at<float>(0x957318);
   memcpy(g_placeWas, p, sizeof g_placeWas);
-  if (g_views < 2 || menu_up()) return;
+  if (g_views < 2) return;
   const float s = fminf(p[11] / 480, p[10] / 640);
   p[0] = p[1] = s, p[4] = p[5] = 1 / s;
 }
@@ -548,10 +577,19 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     since = GetTickCount(), pictures = 0;
   }
   g_pass = 0;
-  static bool halves = false;
-  const int views = menu_up() ? 1 : g_views;  // the pause fills the screen, with the picture of who paused
-  if (views > 1 || halves) hud_place(halves = views > 1);
-  if (menu_up() && g_menuOf2 && own_there()) {
+  share_frame();
+  static bool placed = false;
+  const bool split = g_views > 1;
+  // In a pause the picture of who paused is enough once it fills the screen; without one, player 1's is always made (the world lives from it).
+  const bool only1 = split && g_share >= 1, only2 = split && g_share <= 0 && menu_up() && own_there();
+  g_both = split && !only1 && !only2;
+  struct Whole {  // menus are drawn next, over the whole screen
+    ~Whole() {
+      if (placed && (menu_up() || g_views < 2)) hud_place(-1), placed = g_views > 1;
+    }
+  } whole;
+  if (split) hud_place(only2 ? 1 : 0), placed = true;
+  if (only2) {
     take_snapshot();
     wait_helpers();
     notes_keep();
@@ -566,17 +604,21 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     own_out();
     return r;
   }
+  const uintptr_t building = at<uintptr_t>(0x3dcb498);
+  const int first = building ? at<int>(building + 0x144dd0) : 0;
   int r;
   {
     const OwnFov fov(0);
     r = call_draw_frame(time, client, a, b, c, running);
   }
-  if (r && views > 1) {
+  if (r && g_both && share_of(0) <= 0.1f) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
+  if (r && g_both) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
     at<int>(uintptr_t(at<int>(frame + 0x144dd0)) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = at<int>(list) + at<int>(list + 4);
     g_pass = 1;
+    hud_place(1);
     if (g_second >= 0) take_snapshot();
     const bool own = own_there();
     if (own) wait_helpers(), notes_keep(), own_in();
@@ -622,6 +664,15 @@ bool g_p2New = false;  // player 2 begins anew
 int g_second = -1;  // the client number of player 2
 bool g_joinSoon = false;
 uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x20 place
+#ifdef WAWSS_TEST
+int g_fakeDead = 0;  // "!dead 2": as if player 2 had bled out
+#endif
+int kind_of(int player) {
+#ifdef WAWSS_TEST
+  if (g_fakeDead == player + 1) return 4;
+#endif
+  return at<uintptr_t>(0x23d4ae8) && g_second >= 0 ? at<int>(player_state(player ? g_second : 0) + 4) : 0;
+}
 bool join() {
   const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
   logf("join: %d clients possible, server state %d, client 0 state %d", most, at<int>(0x234fc08), at<int>(client(0)));
