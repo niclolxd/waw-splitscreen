@@ -24,3 +24,7 @@ Our halves fill the screen (top/bottom or side by side); the HUD and the behavio
   the REVIVE marker goes when the slide ends. The survivor's points dropped by about 10 % (2000 -> 1800), counting down during the slide.
 - Seen the other way round too (player 1 bled out): player 2's picture grows from its half to the full screen.
 - Game over while one player is already dead: once, on the full screen (no slide back). Both down at the same time: in each half.
+- Classic layout, in 1280 x 720: 640 x 458 each, player 1 left, 77 from the top; player 2 right, 181. Background `splitscreen_sidebars_wide`. Same height of view as
+  the full picture, less at the sides. HUD in units of 458/480, about 13.5 % further inside at both sides. Who gets the screen grows evenly from there over the other,
+  who stays in place and loses their HUD at once.
+- The selected line of every menu has the button beside it: left, in the pause menu right.

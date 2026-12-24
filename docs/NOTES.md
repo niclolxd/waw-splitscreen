@@ -83,3 +83,21 @@ their number 0x30ff300. A step of the server sets a client's last command time b
 
 Menus: list at 0x208e920+0x30, number +0x830, open ones +0x834 (number +0x874). An item: name +0, rectangle +4 (x y w h, alignment +20 +24), a second one +0x1c.
 "main_online" is COOPERATIVE: the lines from "hostlan" on are moved down by 24, SPLIT-SCREEN stands below HOST ONLINE as on the console.
+
+## Pictures, effects and layouts (2026-12-24)
+
+| Address | What |
+|---|---|
+| 0x35203c0.. (refdef) | film settings of the picture: brightness +0x3d8, contrast +0x3dc, desaturation +0x3e0, tint of the dark +0x3cc, switch +0x3e5. Contrast x 1.17 and brightness + 0.034 give the console's picture (measured on Nacht der Untoten only) |
+| 0x6e8439 | clears the one picture of depths, whole: the second view may clear its own half only |
+| 0x6dc4e0, called at 0x6dd33f | the sheet that sets a view's depths to "far away" before they are drawn; slot by number of the player (4 of 0x30 at 0x4676298), placed from the corner of the screen but drawn from that of the view |
+| 0x16a3b98, 0x16a2068 | fx_cull_elem_spawn (on), fx_cull_effect_spawn: effects out of sight of the LAST camera do not begin. Off in split screen, or hits of player 1 leave no holes and no dust |
+| 0x4aec0b | holes only within 1500 (0x8af7a4) of that camera |
+| 0x4a9800, 0x4a8740 | draws the holes in the world; asks for a new one. List begins at 0x16aa54e, 0xffff is empty |
+| 0x6e81b0, called at 0x6e8a09 | the flat things and finishing of a view, in turn. With 0x6e8b90 the order can be turned: the later view covers the earlier |
+| 0x6f6c90, called at 0x478ddb | begins what covers the whole screen, before the menus: the background of the classic layout |
+| 0x44c070 | place of a line of the scripts; kind in edx, lowest 3 bits up/down (1 from the top) |
+| 0x6e9c00 | a material by name |
+
+`splitscreen_sidebars(_wide)` still lies among the game's pictures: the console's background. Test help: `!on NAME 0/1` sets a switch the console protects
+(r_showFloatZDebug shows the depths), `WAWSS_POWERS=1` starts Insta-Kill and Double Points.
