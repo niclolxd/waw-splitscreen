@@ -1,0 +1,19 @@
+# How the console version looks in split screen (seen in the original, for rebuilding it)
+Our halves fill the screen (top/bottom or side by side); the HUD and the behaviour follow the console.
+
+- Lobby: START MATCH, SETTINGS (mission select, game mode, game rules); list on the right: "Player", "Press (X) to join" -> "Player 2".
+- Options: Graphic Content, Look Inversion, Aim Assist, Stick Layout (Default, Southpaw, Legacy, Legacy Southpaw), Button Layout
+  (Default, Tactical, Lefty, and each Flipped), Sensitivity (Low, Medium, High, Custom), Player Name Indicator, Game Volume, Subtitles.
+- HUD of each half, bottom right: points on a red smear (player 1 white, player 2 light blue), gun name, grenade with count, ammo "8 | 32"
+  (low numbers red). Round marks bottom left. "Round" + mark in the middle at the start, white -> red, then to the bottom left.
+- Points gained: small yellow +10 / +100 left of the points, the number counts up.
+- Hints in the middle of the half, with the button picture: "Press & hold [] to buy Kar98k [Cost: 200]", "... to Rebuild Barrier", "[] Reload".
+- Teammate: small arrow at the edge pointing to them, name above their head. Down: "Player 2 needs to be revived" and a REVIVE marker with
+  arrow, yellow -> orange -> red as time runs out.
+- Going down: red flash, then the picture is grey and washed out.
+- Pause: the picture of the one who paused grows from its half to the full screen in about 0.15 s, even speed, menu already on it; blurred
+  at the end. MISSION OBJECTIVES / PAUSED; RESUME CARNAGE, OPTIONS, RESTART LEVEL (grey for player 2), QUIT.
+- Teammate dead (bled out): the other one has the full screen. On respawn it shrinks back in about 0.9 s, even speed; the other half lies
+  behind it, its HUD comes after the slide.
+- Game over: "GAME OVER / You Survived 1 Round" and the table (points, kills, headshots) in each half; each half has its own end camera.
+- Not seen yet: the progress bar while reviving.
