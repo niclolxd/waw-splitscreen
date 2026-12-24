@@ -82,6 +82,7 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
   return g_xcaps(i, flags, out);
 }
 
+extern int g_views;
 #ifdef WAWSS_TEST
 // wawss_cmd.txt beside the mod: lines for the console, or with "!" for the mod.
 void mailbox() {
@@ -107,10 +108,76 @@ void mailbox() {
       g_fake = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
+    if (!strncmp(lines[i], "!views ", 7)) g_views = atoi(lines[i] + 7);
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
 }
 #endif
+
+
+// ---- hooks: a call in the program goes to our function instead ----
+bool patch_call(uintptr_t site, uintptr_t was, void* now) {
+  auto p = reinterpret_cast<uint8_t*>(site);
+  if (*p != 0xe8 || site + 5 + *reinterpret_cast<int32_t*>(p + 1) != was) return logf("call at %x: not as expected", unsigned(site)), false;
+  DWORD old;
+  VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old);
+  *reinterpret_cast<int32_t*>(p + 1) = int32_t(uintptr_t(now) - site - 5);
+  VirtualProtect(p, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), p, 5);
+  return true;
+}
+
+// ---- two pictures ----
+struct Refdef { int x, y, w, h; float tanX, tanY; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
+int g_views = 1;  // how many halves are drawn
+int g_pass = 0;   // which one is being drawn
+Refdef g_whole;
+extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
+  Refdef& r = at<Refdef>(0x3520338);
+  static int said = 0;
+  if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
+  g_whole = r;
+  if (g_views < 2) return;
+  r.h = g_whole.h / 2;
+  r.y = g_whole.y + g_pass * r.h;
+  r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
+}
+extern "C" void scene_end() { at<Refdef>(0x3520338) = g_whole; }
+// The drawing part prepares and draws only the last view of a frame: here every one, and only the first clears the colours.
+extern "C" { int g_drawing = 0; }
+extern "C" void __cdecl on_prepare(uintptr_t) {  // 0x6fc112, 0x6fc4f8, instead of 0x6e8b90
+  const uintptr_t frame = at<uintptr_t>(0x3dcb4cc), views = at<uintptr_t>(frame + 0x144dd4);
+  const int n = at<int>(frame + 0x144dd0);
+  static int said = 0;
+  if (n > 1 && said++ < 2) logf("drawing %d views, the last is %d", n, at<int>(frame + 0x144dcc));
+  for (g_drawing = 0; g_drawing < n; g_drawing++) reinterpret_cast<void(__cdecl*)(uintptr_t)>(0x6e8b90)(views + uintptr_t(g_drawing) * 0x6d80);
+  g_drawing = 0;
+}
+__attribute__((naked)) void hook_clear() {  // calls of 0x72bb30 (device, what: 1 colours, 2 depth, 4 stencil, ..)
+  __asm__("pushl %eax; cmpl $0, _g_drawing; je 1f; andl $6, 12(%esp); 1: popl %eax; pushl $0x72bb30; ret");
+}
+__attribute__((naked)) void hook_scene() {  // 0x462918, instead of 0x438b10
+  __asm__("pushal; call _scene_begin; popal; movl $0x438b10, %eax; call *%eax; pushal; call _scene_end; popal; ret");
+}
+__attribute__((naked)) int __cdecl call_draw_frame(int time, int client, int a, int b, int c, int running) {  // 0x4621e0 wants the time in eax
+  __asm__("movl 4(%esp), %eax; pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); movl $0x4621e0, %ecx; call *%ecx; addl $20, %esp; ret");
+}
+extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
+  g_pass = 0;
+  int r = call_draw_frame(time, client, a, b, c, running);
+  if (r && g_views > 1) {
+    // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
+    const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
+    at<int>(uintptr_t(at<int>(frame + 0x144dd0)) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = at<int>(list) + at<int>(list + 4);
+    g_pass = 1;
+    call_draw_frame(time, client, a, b, c, running);
+    g_pass = 0;
+  }
+  return r;
+}
+__attribute__((naked)) void hook_draw() {  // 0x478d71, instead of 0x4621e0
+  __asm__("pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl %eax; call _on_draw; addl $24, %esp; ret");
+}
 
 void every_frame() {
 #ifdef WAWSS_TEST
@@ -152,6 +219,9 @@ DWORD WINAPI init(void*) {
   AddVectoredExceptionHandler(1, on_crash);
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
+  logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
+                                patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
+                                patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;
 }
