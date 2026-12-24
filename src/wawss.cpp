@@ -83,6 +83,7 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
 }
 
 extern int g_views;
+extern bool g_joinSoon;
 bool join();
 #ifdef WAWSS_TEST
 // wawss_cmd.txt beside the mod: lines for the console, or with "!" for the mod.
@@ -110,6 +111,7 @@ void mailbox() {
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
     if (!strcmp(lines[i], "!join")) join();
+    if (!strcmp(lines[i], "!joinsoon")) g_joinSoon = true;
     if (!strncmp(lines[i], "!views ", 7)) g_views = atoi(lines[i] + 7);
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
@@ -245,6 +247,8 @@ void untokenize() {
   n--;
 }
 int g_second = -1;  // the client number of player 2
+bool g_joinSoon = false;
+uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x1c place
 bool join() {
   const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
   logf("join: %d clients possible, server state %d, client 0 state %d", most, at<int>(0x234fc08), at<int>(client(0)));
@@ -272,9 +276,21 @@ bool join() {
   return logf("nobody was let in"), false;
 }
 void second_player() {  // every frame
+  if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
+#ifdef WAWSS_TEST
+  static DWORD told = 0;
+  if (g_second >= 0 && GetTickCount() - told > 3000) {
+    told = GetTickCount();
+    for (int i = 0; i < 2; i++) {
+      const uintptr_t p = player_state(i ? g_second : 0);
+      logf("player %d: kind %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<float>(p + 0x1c), at<float>(p + 0x20), at<float>(p + 0x24), at<int>(p));
+    }
+  }
+#endif
   if (g_second < 0) return;
   const uintptr_t cl = client(g_second);
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
+  at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
   at<int>(cl + 0x443d * 4) = at<int>(cl + 0x443c * 4);  // messages: all received
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
   UserCmd c{};

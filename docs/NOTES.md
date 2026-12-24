@@ -25,3 +25,17 @@ The code is locked in the file (Steam's wrapper) and readable only in the runnin
 | 0x6e8b90 | prepares and draws the 3D part of one view; the game does it for the last only (0x6fc112, 0x6fc4f8) |
 | 0x72bb30 | clear (device, what, depth, stencil); 0x6e858d clears the whole screen for every view |
 | 0x6dd4ce | empties the buffer of batched triangles (*0x42c2030) for every view |
+
+## A second player on the same machine (tried in the game)
+Before the map: `sv_maxclients 4` (1..4 possible), `party_joinInProgressAllowed 1`. Join as soon as client 0 is in the world, later ones only watch until the next round.
+| Address | What |
+|---|---|
+| 0x2547090 | clients, 0x58d30 each: +0 state (2 connected, 3 loading, 4 in the world), +4 state of their machine (10 = map loaded; the scripts wait for it), +0x11108 last command, +0x110f0/0x110f4 messages sent / received, +0x11544 entity, +0x11548 name, +0x11614 last heard of, +0x52bfc test client |
+| 0x594d50 | takes a command line apart (text in ecx) |
+| 0x62e3a0 | lets a player in; address (24 bytes) on the stack, type 0 = without network |
+| 0x62f500 | sends the state of the game (client on the stack) |
+| 0x62fc30 | into the world (client in eax, command on the stack) |
+| 0x630bf0 | carries out one command of 0x38 bytes (client in eax, command on the stack) |
+| 0x52e910 / 0x52e9e0 | getnumexpectedplayers / getnumconnectedplayers |
+| 0x23d4ae8 + n * *0x23d4aec | playerState: +4 kind (0 playing, 4 watching), +0x1c place |
+| 0x2547084 | time of the server; 0x234fc08 its state (2 = running) |
