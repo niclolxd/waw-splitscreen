@@ -86,6 +86,7 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
 }
 
 extern int g_views;
+extern float g_hudScale;
 extern bool g_joinSoon;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
@@ -134,6 +135,7 @@ void mailbox() {
       g_fake2 = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
       g_fake2Until = GetTickCount() + DWORD(ms);
     }
+    if (!strncmp(lines[i], "!hud ", 5)) g_hudScale = float(atof(lines[i] + 5));
     if (!strncmp(lines[i], "!views ", 7)) g_views = atoi(lines[i] + 7);
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
@@ -350,8 +352,31 @@ __attribute__((naked)) void hook_anims() {  // 0x462498, 0x461170: the animation
   __asm__("cmpb $0, _g_inP2c; jne 1f; pushl $0x461170; ret; 1: ret");
 }
 
+// ---- the HUD of a half ----
+// Everything flat is placed by a structure of 18 numbers at 0x957318: [0] [1] pixels per unit (of 640 x 480), [2] [3] the same for what fills
+// the picture, [4] [5] the reverse, [10] [11] width and height, [12..15] safe edges left, top, right, bottom, [16] [17] corner of the 4:3 area.
+float g_hudScale = 1.3f;  // for half the height alone everything would be half as big
+__attribute__((naked)) void place_(float*, float, float, float, float) {  // 0x47a1c0: structure in edi, x y w h on the stack
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %edi; pushl 36(%esp); pushl 36(%esp); pushl 36(%esp); pushl 36(%esp);"
+          "movl $0x47a1c0, %eax; call *%eax; addl $16, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+void hud_place(bool half) {
+  float* p = &at<float>(0x957318);
+  const float w = float(at<int>(0x3bed830)), h = float(at<int>(0x3bed834)) / (half ? 2 : 1);
+  place_(p, 0, 0, w, h);
+  if (!half) return;
+  p[0] *= g_hudScale, p[1] *= g_hudScale, p[4] /= g_hudScale, p[5] /= g_hudScale;
+  p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
+#ifdef WAWSS_TEST
+  static int said = 0;
+  if (said++ < 1) logf("hud: scale %.3f %.3f, edges %.0f %.0f %.0f %.0f of %.0f %.0f, corner %.0f %.0f", p[0], p[1], p[12], p[13], p[14], p[15], w, h, p[16], p[17]);
+#endif
+}
+
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
   g_pass = 0;
+  static bool halves = false;
+  if (g_views > 1 || halves) hud_place(halves = g_views > 1);
   int r = call_draw_frame(time, client, a, b, c, running);
   if (r && g_views > 1) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
