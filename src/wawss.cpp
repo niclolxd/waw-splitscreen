@@ -1,12 +1,14 @@
 // Split screen for the PC version of Call of Duty: World at War (2008), solo / co-op / zombies: CoDWaW.exe 1.7.1263, 32 bit.
 // Loaded into the running game by wawss.exe. Addresses are those of the program at its fixed place 0x400000.
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 char g_dir[MAX_PATH] = "";
 FILE* g_log = nullptr;
@@ -155,6 +157,8 @@ bool patch_call(uintptr_t site, uintptr_t was, void* now) {
 struct Refdef { int x, y, w, h; float tanX, tanY, unknown, eye[3], more, axis[9]; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
 extern int g_second;
 uintptr_t player_state(int n);
+uintptr_t client(int n);
+extern "C" bool g_inP2c;  // player 2's client game is in place
 int g_views = 1;  // how many halves are drawn
 int g_pass = 0;   // which one is being drawn
 Refdef g_whole;
@@ -164,7 +168,7 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
   if (g_views < 2) return;
-  if (g_pass && g_second >= 0) {  // through the eyes of player 2
+  if (g_pass && g_second >= 0 && !g_inP2c) {  // through the eyes of player 2
     Refdef& r = at<Refdef>(0x3520338);
     const uintptr_t ps = player_state(g_second);
     for (int i = 0; i < 3; i++) r.eye[i] = at<float>(ps + 0x20 + i * 4);
@@ -236,6 +240,116 @@ __attribute__((naked)) void hook_scene() {  // 0x462918, instead of 0x438b10
 __attribute__((naked)) int __cdecl call_draw_frame(int time, int client, int a, int b, int c, int running) {  // 0x4621e0 wants the time in eax
   __asm__("movl 4(%esp), %eax; pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); pushl 24(%esp); movl $0x4621e0, %ecx; call *%ecx; addl $20, %esp; ret");
 }
+// ---- player 2's own client game ----
+// The PC version has one client game. World, effects and animations stay shared; eyes, gun and HUD of player 2 have a copy that lies in
+// place while their half is made. It is fed with what the server would send them (docs/NOTES.md).
+struct Region { uintptr_t at; uint32_t size; };
+constexpr Region kOwn[] = {
+    {0x34732b8, 0x2c},                 // client game: number of the player, snapshots in use
+    {0x351df24, 0x3530420 - 0x351df24},  // time, predicted state, body, camera, HUD
+    {0x3463c40, 0x2400},               // guns in hand, 0x48 each
+    {0x1fe68c8, 0x100},                // objects 0x800..: the gun in hand
+    {0x92c0ec, 8},  // behind it lie settings
+};
+constexpr uint32_t own_size() {
+  uint32_t n = 0;
+  for (const Region& r : kOwn) n += r.size;
+  return n;
+}
+constexpr uint32_t kSnapSize = 0x55620, kPs = 0x20ac;
+alignas(16) uint8_t g_own[own_size()];
+alignas(16) uint8_t g_snaps[2][kSnapSize];
+int g_snapNow = 0, g_snapCount = 0, g_snapTime = 0;
+bool g_ownReady = false;
+bool g_inP2c = false;
+#define g_inP2 g_inP2c
+template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + o); }
+void swap_own() {
+  uint8_t* q = g_own;
+  for (const Region& r : kOwn) std::swap_ranges(q, q + r.size, reinterpret_cast<uint8_t*>(r.at)), q += r.size;
+}
+void ring(void* to, uintptr_t list, int size, int length, int first, int n) {
+  for (int i = 0; i < n; i++) memcpy(static_cast<uint8_t*>(to) + i * size, reinterpret_cast<void*>(list + uintptr_t((first + i) % length) * size), size);
+}
+void take_snapshot() {  // the newest picture of the server for player 2
+  const uintptr_t cl = client(g_second);
+  uintptr_t f = 0;
+  for (int i = 0; i < 16; i++) {
+    const uintptr_t k = cl + 0x11624 + i * 0x20dc;
+    if (at<int>(k + 0x20d8) > g_snapTime && (!f || at<int>(k + 0x20d8) > at<int>(f + 0x20d8))) f = k;
+  }
+  const int lengths[4] = {at<int>(0x300dc14), at<int>(0x300dc18), at<int>(0x300dc1c), at<int>(0x300dc84)};
+  if (!f || lengths[0] <= 0 || lengths[1] <= 0 || lengths[2] <= 0 || lengths[3] <= 0) return;
+  g_snapTime = at<int>(f + 0x20d8);
+  g_snapNow ^= 1, g_snapCount++;
+  uint8_t* s = g_snaps[g_snapNow];
+  const auto most = [](int n, int m) { return n < 0 ? 0 : n > m ? m : n; };
+  const int c = g_second, n[4] = {most(at<int>(f + 0x20ac), 0x200), most(at<int>(f + 0x20b0), 4), most(at<int>(f + 0x20b4), 32), most(at<int>(f + 0x20c4), 0x1000)};
+  in<int>(s, 0) = at<int>(0x300dc10) & 4;
+  in<int>(s, 4) = 0;
+  in<int>(s, 8) = g_snapTime;
+  memcpy(s + 0xc, reinterpret_cast<void*>(f), kPs);
+  for (int i = 0; i < 3; i++) in<int>(s, 0x20b8 + i * 4) = n[i];
+  in<int>(s, 0x20c4) = 0;  // marks of bullets on bodies (0x672560): on the shared bodies already
+  s[0xe0c8] = 0;
+  memset(s + 0xe0c9, 0, 0x400);
+  ring(s + 0xe4cc, at<uintptr_t>(0x300dc30 + c * 4), 0x118, lengths[0], at<int>(f + 0x20b8), n[0]);
+  ring(s + 0x544cc, at<uintptr_t>(0x300dc40 + c * 4), 0x94, lengths[1], at<int>(f + 0x20bc), n[1]);
+  ring(s + 0x5471c, at<uintptr_t>(0x300dc50 + c * 4), 0x78, lengths[2], at<int>(f + 0x20c0), n[2]);
+#ifdef WAWSS_TEST
+  static int said = 0;
+  if (said++ < 3) logf("snapshot %d of player 2: %d entities, %d players, %d actors, %d small; player %d", g_snapTime, n[0], n[1], n[2], n[3], in<int>(s, 0x104));
+#endif
+}
+void own_forget() { g_ownReady = false, g_snapCount = g_snapTime = 0; }
+void own_begin() {  // player 1's as a start, with the state of player 2 and no gun yet
+  uint8_t* q = g_own;
+  for (const Region& r : kOwn) memcpy(q, reinterpret_cast<void*>(r.at), r.size), q += r.size;
+  uint8_t* cg = g_own + kOwn[0].size;  // at 0x351df24
+  in<int>(g_own, 0) = g_second;
+  memcpy(cg + (0x351df50 - 0x351df24), g_snaps[g_snapNow] + 0xc, kPs);
+  memset(g_own + kOwn[0].size + kOwn[1].size, 0, kOwn[2].size + kOwn[3].size + kOwn[4].size);
+  g_ownReady = true;
+}
+bool own_there() { return g_second >= 0 && g_snapCount >= 2 && at<int>(client(g_second)) == 4; }
+void own_in() {
+  if (!g_ownReady) own_begin();
+  swap_own();
+  g_inP2 = true;
+  at<void*>(0x34732dc) = g_snaps[g_snapNow ^ 1];
+  at<void*>(0x34732e0) = g_snaps[g_snapNow];
+}
+void own_out() {
+  swap_own();
+  g_inP2 = false;
+}
+extern "C" int own_snapshots() {  // instead of 0x674480 in player 2's half
+  if (!g_inP2) return 0;
+  const int was = in<int>(g_snaps[g_snapNow ^ 1], 8), next = in<int>(g_snaps[g_snapNow], 8), now = at<int>(0x351df34);
+  float f = next > was ? float(now - was) / float(next - was) : 1.f;
+  at<float>(0x351df2c) = f < 0 ? 0 : f > 1 ? 1 : f;
+  // Player 1's own body is not in player 1's list: its state comes from player 2's.
+  uint8_t* s = g_snaps[g_snapNow];
+  for (int i = 0, n = in<int>(s, 0x20b8); i < n; i++) {
+    uint8_t* e = s + 0xe4cc + i * 0x118;
+    if (in<int>(e, 0) != 0) continue;
+    const uintptr_t cent = 0x35d39f0;
+    static int last = 0;
+    if (last != next) {
+      memcpy(reinterpret_cast<void*>(cent + 0x1e8), reinterpret_cast<void*>(cent + 0xd8), 0x8c);
+      memcpy(reinterpret_cast<void*>(cent + 0xd0), e, 0x118);
+      last = next;
+    }
+  }
+  return 1;
+}
+__attribute__((naked)) void hook_snapshots() {  // 0x4622e1
+  __asm__("pushal; call _own_snapshots; testl %eax, %eax; popal; jnz 1f; pushl $0x674480; ret; 1: ret");
+}
+__attribute__((naked)) void hook_anims() {  // 0x462498, 0x461170: the animations move on once per picture
+  __asm__("cmpb $0, _g_inP2c; jne 1f; pushl $0x461170; ret; 1: ret");
+}
+
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
   g_pass = 0;
   int r = call_draw_frame(time, client, a, b, c, running);
@@ -244,7 +358,12 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
     at<int>(uintptr_t(at<int>(frame + 0x144dd0)) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = at<int>(list) + at<int>(list + 4);
     g_pass = 1;
-    call_draw_frame(time, client, a, b, c, running);
+    if (g_second >= 0) take_snapshot();
+    const bool own = own_there();
+    if (own) own_in();
+    call_draw_frame(time, client, own ? 1 : a, b, c, running);  // 1: follows the snapshots instead of the commands of player 1
+    if (own) own_out();
+    else if (g_second < 0) own_forget();
     g_pass = 0;
   }
   return r;
@@ -460,6 +579,7 @@ DWORD WINAPI init(void*) {
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
+                                patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
