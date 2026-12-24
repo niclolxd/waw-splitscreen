@@ -205,6 +205,12 @@ bool pad_read(int slot, XPad& out) {
   if (slot >= 4) return hid_get(g_hid[slot - 4], out);
   return slot >= 0 && g_xget && g_xget(DWORD(slot), &out) == ERROR_SUCCESS;
 }
+int g_firstSlot = -1;  // the slot player 1 wants, chosen in the settings; -1: the first one found
+void pads_swap() {
+  const int a = g_pads[0].slot;
+  g_pads[0].slot = g_pads[1].slot, g_pads[1].slot = a;
+  g_firstSlot = g_pads[0].slot;
+}
 bool g_slotUsed[4] = {};  // as of the last look at all of them, once a second: asking an empty slot takes long
 // Are two pads one, seen in two ways? They go down at the same moment, four times in a row, with the sticks alike.
 // (The same buttons were not enough: two players in a menu do that at times, and player 2's pad was gone until it was plugged in again.)
@@ -269,6 +275,10 @@ void pads_assign() {  // the first one found is player 1's; who has one keeps it
   }
   for (int k = 0; k < 2; k++)
     if (g_pads[k].slot >= 0 && !there[g_pads[k].slot]) logf("player %d's pad is gone", k + 1), g_pads[k].slot = -1;
+  if (g_firstSlot >= 0 && there[g_firstSlot]) {  // it may have been found later than the other one
+    if (g_pads[1].slot == g_firstSlot) pads_swap();
+    else if (g_pads[0].slot != g_firstSlot) g_pads[0].slot = g_firstSlot;
+  }
   for (int k = 0; k < 2; k++)
     for (int i = 0; i < kSlots && g_pads[k].slot < 0; i++)
       if (there[i] && i != g_pads[1 - k].slot) g_pads[k].slot = i, logf("player %d: %s %d", k + 1, i >= 4 ? g_hid[i - 4].name : "XInput slot", i);

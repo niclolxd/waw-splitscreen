@@ -55,14 +55,14 @@ void draw_entry(float px, float py) {
   shadowed(on ? kGold : kGrey, "SPLIT-SCREEN", g_look.font, b.right - text_w("SPLIT-SCREEN", g_look.font, g_look.sx), g_look.quit.y + line_step(), g_look.sx, g_look.sy);
 }
 
-enum { L_SENS, L_INVERT, L_FOV, L_RUMBLE, L_LAYOUT, L_PLACE, L_HUD, L_COUNT };
+enum { L_SENS, L_INVERT, L_FOV, L_RUMBLE, L_LAYOUT, L_PLACE, L_HUD, L_SWAP, L_COUNT };
 const char* line_name(int i) {
-  static const char* const names[] = {"Sensitivity", "Look Inversion", "Field of View", "Vibration", "Split-Screen Layout", "Player 1 Position", "HUD Size"};
+  static const char* const names[] = {"Sensitivity", "Look Inversion", "Field of View", "Vibration", "Split-Screen Layout", "Player 1 Position", "HUD Size", "Player 1 Controller"};
   return names[i];
 }
 const char* line_help(int i) {
   static const char* const help[] = {"How fast the view turns.", "Turns up and down around.", "How much you see to the sides.", "Lets the controller shake.",
-                                     "One player above the other, or side by side.", "Which half belongs to player 1.", "Size of points, ammo and texts in each half."};
+                                     "One player above the other, or side by side.", "Which half belongs to player 1.", "Size of points, ammo and texts in each half.", "Swaps the controllers of both players."};
   return help[i];
 }
 void line_value(int i, int p, char (&v)[40]) {
@@ -73,9 +73,15 @@ void line_value(int i, int p, char (&v)[40]) {
     case L_RUMBLE: snprintf(v, sizeof v, "%s", g_rumble[p] ? "Enabled" : "Disabled"); break;
     case L_LAYOUT: snprintf(v, sizeof v, "%s", g_set.sideBySide ? "Side by Side" : "Top and Bottom"); break;
     case L_PLACE: snprintf(v, sizeof v, "%s", g_set.sideBySide ? (g_set.swapped ? "Right" : "Left") : g_set.swapped ? "Bottom" : "Top"); break;
+    case L_SWAP: {
+      const int s = g_pads[0].slot;
+      snprintf(v, sizeof v, "%s", s >= 4 ? g_hid[s - 4].name : s >= 0 ? "Xbox Controller" : "None");
+      break;
+    }
     default: snprintf(v, sizeof v, "%d%%", g_set.hud);
   }
 }
+void swap_controllers();  // wawss.cpp
 void line_change(int i, int p, int by, bool around) {  // around: A goes on past the end
   auto step = [&](int v, int d, int low, int high) {
     v += d * by;
@@ -88,6 +94,7 @@ void line_change(int i, int p, int by, bool around) {  // around: A goes on past
     case L_RUMBLE: g_rumble[p] = !g_rumble[p]; break;
     case L_LAYOUT: g_set.sideBySide = !g_set.sideBySide; break;
     case L_PLACE: g_set.swapped = !g_set.swapped; break;
+    case L_SWAP: swap_controllers(); break;
     default: g_set.hud = step(g_set.hud, 10, 70, 150);
   }
 }
@@ -140,7 +147,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\n", g_set.sideBySide, g_set.swapped, g_set.hud);
+  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot);
   fclose(f);
 }
 void settings_load() {
@@ -159,6 +166,7 @@ void settings_load() {
       if (!strcmp(key + 3, "fov")) g_set.fov[p] = in(v, 65, 90);
       if (!strcmp(key + 3, "rumble")) g_rumble[p] = v != 0;
     }
+    if (!strcmp(key, "player1_controller")) g_firstSlot = in(v, -1, kSlots - 1);
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
     if (!strcmp(key, "hud_size")) g_set.hud = in(v, 70, 150);

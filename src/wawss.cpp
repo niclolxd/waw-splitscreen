@@ -956,6 +956,12 @@ void settings_apply() {
   if (const uintptr_t v = at<uintptr_t>(0x305840c)) at<float>(v + 0x10) = 0.2f + 0.2f * float(g_set.sens[0]);
   if (const uintptr_t v = at<uintptr_t>(0x300ffe4)) at<uint8_t>(v + 0x10) = g_set.invert[0];
 }
+void swap_controllers() {
+  if (g_pads[0].slot < 0 || g_pads[1].slot < 0) return;  // with one controller there is nothing to swap
+  pads_swap();
+  if (g_second >= 0) g_menuOf2 = !g_menuOf2;  // the menu stays with the one who holds it
+  logf("controllers swapped: player 1 slot %d, player 2 slot %d", g_pads[0].slot, g_pads[1].slot);
+}
 void page_open() { g_page = true, g_line = 0, g_whose = g_menuOf2 ? 1 : 0; }
 void page_close() { g_page = false, settings_save(); }
 void page_change(int by, bool around) {
