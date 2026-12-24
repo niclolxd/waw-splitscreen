@@ -76,3 +76,7 @@ Menus: they follow the pointer only. 0x208e920 (+0x834 open ones, +0x874 how man
 Start: Steam's wrapper unlocks the code from the front to the end while the program begins: check places up to the end before patching. Several threads ask
 Windows for messages (0x5fec60, also while files load); the main loop is the oldest thread. In fullscreen the game sleeps until it is in front.
 Run in short tests: nazi_zombie_prototype, _asylum, _sumpf, _factory.
+
+0x92c088 (4 numbers, x y w h from 0 to 1): the part of the saved screen that belongs to a picture, for the effects after an explosion (flat commands 2, 0xf,
+0x10). Without it player 2 saw player 1's world while hurt. Aim assist 0x4036c0, its knowledge at 0x8e8690 and 0x8e9a80; commands of the prediction 0x30fd700,
+their number 0x30ff300. A step of the server sets a client's last command time back: keep an own note. cl_paused *0x1f552c4, sv_paused *0x1f9645c (+0x10).

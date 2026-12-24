@@ -158,7 +158,7 @@ void mailbox() {
     }
     if (!strncmp(lines[i], "!dead ", 6)) g_fakeDead = atoi(lines[i] + 6);
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
-    if (!strcmp(lines[i], "!strong")) g_strong = !g_strong;
+    if (!strcmp(lines[i], "!strong")) g_strong = true;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
       for (int k = 0; k < 2; k++)
@@ -271,6 +271,18 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
     memcpy(forward, a, 12);
     memcpy(a, a + 3, 12);
     for (int i = 0; i < 3; i++) a[3 + i] = -forward[i];
+  }
+#endif
+#ifdef WAWSS_TEST
+  static float eye1[3], look1[3];
+  if (!g_pass) memcpy(eye1, r.eye, 12), memcpy(look1, r.axis, 12);
+  else if (g_second >= 0 && at<uintptr_t>(0x23d4ae8)) {
+    const uintptr_t a = player_state(0), c = player_state(g_second);
+    const float eyes = fabsf(r.eye[0] - eye1[0]) + fabsf(r.eye[1] - eye1[1]) + fabsf(r.eye[2] - eye1[2]);
+    const float players = fabsf(at<float>(a + 0x20) - at<float>(c + 0x20)) + fabsf(at<float>(a + 0x24) - at<float>(c + 0x24));
+    const float turn = fabsf(r.axis[0] - look1[0]) + fabsf(r.axis[1] - look1[1]) + fabsf(r.axis[2] - look1[2]);
+    static DWORD last = 0;
+    if (eyes < 6 && GetTickCount() - last > 500) last = GetTickCount(), logf("SAME EYES: %.1f apart, turn %.2f, players %.0f apart, own %d, kinds %d %d, flags %x %x, seen player %d kind %d, camera of %x", double(eyes), double(turn), double(players), g_inP2c, at<int>(a + 4), at<int>(c + 4), at<int>(a + 0xcc), at<int>(c + 0xcc), at<int>(0x351e048), at<int>(0x351df54), at<int>(0x351df48));
   }
 #endif
   const Box b = box_of(g_pass, g_whole.w, g_whole.h);
@@ -498,7 +510,15 @@ __attribute__((naked)) void place_(float*, float, float, float, float) {  // 0x4
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %edi; pushl 36(%esp); pushl 36(%esp); pushl 36(%esp); pushl 36(%esp);"
           "movl $0x47a1c0, %eax; call *%eax; addl $16, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
+void saved_part(int player) {  // which part of the saved screen the effects of a shock blend into a picture: x, y, w, h from 0 to 1. For the console's halves.
+  float* t = &at<float>(0x92c088);
+  const int w = at<int>(0x3bed830), h = at<int>(0x3bed834);
+  if (player < 0 || w <= 0 || h <= 0) return void((t[0] = t[1] = 0, t[2] = t[3] = 1));
+  const Box b = box_of(player, w, h);
+  t[0] = float(b.x) / float(w), t[1] = float(b.y) / float(h), t[2] = float(b.w) / float(w), t[3] = float(b.h) / float(h);
+}
 void hud_place(int player) {  // -1: the whole screen
+  saved_part(player);
   float* p = &at<float>(0x957318);
   const int sw = at<int>(0x3bed830), sh = at<int>(0x3bed834);
   if (player < 0) return place_(p, 0, 0, float(sw), float(sh));
