@@ -54,6 +54,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include <tlhelp32.h>
 #include "pads.h"
 #include "buttons.h"
+#include "settings.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -211,9 +212,18 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
     for (int i = 0; i < 3; i++) a[3 + i] = -forward[i];
   }
 #endif
-  r.h = g_whole.h / 2;
-  r.y = g_whole.y + g_pass * r.h;
-  r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
+  const int which = g_set.swapped ? 1 - g_pass : g_pass;
+  if (g_set.sideBySide) {
+    // Half the width at the same height shows very little to the sides: both ways a quarter more.
+    r.w = g_whole.w / 2;
+    r.x = g_whole.x + which * r.w;
+    r.tanY = g_whole.tanY * 1.25f;
+    r.tanX = r.tanY * float(r.w) / float(r.h);
+  } else {
+    r.h = g_whole.h / 2;
+    r.y = g_whole.y + which * r.h;
+    r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
+  }
 }
 extern "C" void scene_end() { at<Refdef>(0x3520338) = g_whole; }
 // The world's triangles of a frame are gathered in one buffer. Every view emptied it, and the first was drawn with those of the last.
@@ -405,10 +415,13 @@ __attribute__((naked)) void place_(float*, float, float, float, float) {  // 0x4
 }
 void hud_place(bool half) {
   float* p = &at<float>(0x957318);
-  const float w = float(at<int>(0x3bed830)), h = float(at<int>(0x3bed834)) / (half ? 2 : 1);
+  const bool sides = g_set.sideBySide;
+  const float w = float(at<int>(0x3bed830)) / (half && sides ? 2 : 1), h = float(at<int>(0x3bed834)) / (half && !sides ? 2 : 1);
   place_(p, 0, 0, w, h);
   if (!half) return;
-  p[0] *= g_hudScale, p[1] *= g_hudScale, p[4] /= g_hudScale, p[5] /= g_hudScale;
+  // texts as large in both ways of splitting
+  p[0] = p[1] = float(at<int>(0x3bed834)) / 2 / 480 * g_hudScale * float(g_set.hud) / 100;
+  p[4] = 1 / p[0], p[5] = 1 / p[1];
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 #ifdef WAWSS_TEST
   static int said = 0;
@@ -416,6 +429,15 @@ void hud_place(bool half) {
 #endif
 }
 
+struct OwnFov {  // the angle of view of a player, for the time of their picture; 65 is the game's own
+  float *v, was;
+  explicit OwnFov(int p) : v(at<uintptr_t>(0x368eb70) ? &at<float>(at<uintptr_t>(0x368eb70) + 0x10) : nullptr), was(v ? *v : 0) {
+    if (v && g_second >= 0 && (g_set.fov[p] != 65 || g_set.fov[1 - p] != 65)) *v = float(g_set.fov[p]);
+  }
+  ~OwnFov() {
+    if (v) *v = was;
+  }
+};
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
   static int pictures = 0;
   static DWORD since = 0;
@@ -431,11 +453,16 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   if (menu_up() && g_menuOf2 && own_there()) {
     take_snapshot();
     own_in();
+    const OwnFov fov(1);
     const int r = call_draw_frame(time, client, 1, b, c, running);
     own_out();
     return r;
   }
-  int r = call_draw_frame(time, client, a, b, c, running);
+  int r;
+  {
+    const OwnFov fov(0);
+    r = call_draw_frame(time, client, a, b, c, running);
+  }
   if (r && views > 1) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
@@ -445,7 +472,10 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     if (g_second >= 0) take_snapshot();
     const bool own = own_there();
     if (own) own_in();
-    call_draw_frame(time, client, own ? 1 : a, b, c, running);  // 1: follows the snapshots instead of the commands of player 1
+    {
+      const OwnFov fov(1);
+      call_draw_frame(time, client, own ? 1 : a, b, c, running);  // 1: follows the snapshots instead of the commands of player 1
+    }
     if (own) own_out();
     else if (g_second < 0) own_forget();
     g_pass = 0;
@@ -569,8 +599,9 @@ UserCmd p2_command(uintptr_t ps, int time) {
   g_p2.last = now;
   const float lx = stick(p.lx, 7849), ly = stick(p.ly, 7849), rx = stick(p.rx, 8689), ry = stick(p.ry, 8689);
   const float zoom = p.lt > 60 ? 0.5f : 1.f;
-  g_p2.yaw -= rx * fabsf(rx) * 200 * zoom * dt;
-  g_p2.pitch -= ry * fabsf(ry) * 120 * zoom * dt;
+  const float speed = (0.2f + 0.2f * float(g_set.sens[1])) * zoom * dt;
+  g_p2.yaw -= rx * fabsf(rx) * 200 * speed;
+  g_p2.pitch -= ry * fabsf(ry) * 120 * speed * (g_set.invert[1] ? -1.f : 1.f);
   const float base = at<float>(ps + 0x7c);
   if (g_p2.pitch + base > 85) g_p2.pitch = 85 - base;
   if (g_p2.pitch + base < -85) g_p2.pitch = -85 - base;
@@ -691,9 +722,87 @@ int menu_spots(Spot* out, int most) {
   }
   return n;
 }
+// ---- the page of our settings ----
+void settings_path(char (&path)[MAX_PATH + 20]) { snprintf(path, sizeof path, "%swawss.cfg", g_dir); }
+bool pointer(float* x, float* y) {  // in the picture
+  const HWND w = GetForegroundWindow();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(w, &pid);
+  POINT c;
+  if (pid != GetCurrentProcessId() || !GetCursorPos(&c) || !ScreenToClient(w, &c)) return false;
+  return *x = float(c.x), *y = float(c.y), true;
+}
+bool g_ownSens = false;  // player 1's speed and direction are ours to set
+void settings_apply() {
+  if (!g_ownSens) return;
+  if (const uintptr_t v = at<uintptr_t>(0x305840c)) at<float>(v + 0x10) = 0.2f + 0.2f * float(g_set.sens[0]);
+  if (const uintptr_t v = at<uintptr_t>(0x300ffe4)) at<uint8_t>(v + 0x10) = g_set.invert[0];
+}
+void page_open() { g_page = true, g_line = 0, g_whose = g_menuOf2 ? 1 : 0; }
+void page_close() { g_page = false, settings_save(); }
+void page_change(int by, bool around) {
+  line_change(g_line, g_whose, by, around);
+  if (!g_whose && g_line <= L_INVERT) g_ownSens = true;
+  settings_apply();
+}
+using UiKey_t = void (*)(int, int, int);
+void* g_uiKey = nullptr;
+void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks for the menus
+  float x = 0, y = 0;
+  const bool there = pointer(&x, &y);
+  if (g_page) {  // the menu below gets nothing
+    if (!down) return;
+    if (key == 0x1b) return page_close();
+    if ((key == 200 || key == 201) && there)
+      if (const int i = page_line_at(x, y, at<int>(0x3bed834)); i >= 0) g_line = i, page_change(key == 200 ? 1 : -1, key == 200);
+    return;
+  }
+  if (down && key == 200 && there && over_entry(x, y)) return page_open();
+  reinterpret_cast<UiKey_t>(g_uiKey)(client, key, down);
+}
+extern "C" void on_overlay() {  // after the menus are drawn
+  if (!menu_up()) return void(g_page = false);
+  float x = -1, y = -1;
+  pointer(&x, &y);
+  draw_entry(x, y);
+  bool ps = false;
+  const bool pad = g_menuOf2 ? g_pads[1].slot >= 4 : g_pads[0].slot >= 4;
+  ps = pad;
+  draw_page(at<int>(0x3bed830), at<int>(0x3bed834), ps);
+}
+__attribute__((naked)) void hook_overlay() {  // 0x4792a5, instead of 0x6d7250
+  __asm__("pushal; call _on_overlay; popal; pushl $0x6d7250; ret");
+}
+bool install_page() {
+  static const uint8_t key[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+  return patch_call(0x4792a5, 0x6d7250, reinterpret_cast<void*>(hook_overlay)) && detour(0x5d6a90, key, sizeof key, reinterpret_cast<void*>(hook_ui_key), &g_uiKey);
+}
+void rumble_frame() {  // once per picture
+  g_rumbleAt = GetTickCount();
+  if (g_second < 0 || menu_up() || at<int>(0x305842c) != 10 || at<int>(client(g_second)) != 4) return rumble_quiet();
+  for (int p = 0; p < 2; p++) {
+    static int shots[2] = {}, weapon[2] = {}, clip[2] = {};
+    const uintptr_t ps = player_state(p ? g_second : 0);
+    const int w = at<int>(ps + 0x104);
+    const uintptr_t def = w > 0 && w <= at<int>(0x46de3bc) ? at<uintptr_t>(0x8f6770 + w * 4) : 0;
+    const int slot = def ? at<int>(def + 0x3fc) : -1, now = slot >= 0 && slot < 128 ? at<int>(ps + 0x5fc + slot * 4) : 0;
+    if (w == weapon[p] && now < clip[p]) shots[p]++;
+    weapon[p] = w, clip[p] = now;
+    const int health = at<int>(ps + 0x164);
+    rumble_player(p, g_pads[p].on ? g_pads[p].slot : -1, shots[p], health, at<int>(ps + 4) == 6);
+  }
+}
 void menu_step(int dx, int dy) {
   Spot s[200];
-  const int n = menu_spots(s, 200);
+  int n = menu_spots(s, 190);
+  if (entry_there()) {  // below QUIT the menu has entries nobody sees; ours is there
+    int k = 0;
+    for (int i = 0; i < n; i++)
+      if (s[i].y < g_look.quit.y + line_step() * 0.3f) s[k++] = s[i];
+    n = k;
+    const EntryBox b = entry_box();
+    s[n++] = {n > 1 ? s[0].x : (b.l + b.r) / 2, (b.t + b.b) / 2};
+  }
   const HWND w = GetForegroundWindow();
   DWORD pid = 0;
   GetWindowThreadProcessId(w, &pid);
@@ -730,6 +839,7 @@ void menu_pad() {
   if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
   static const struct { WORD button; int key; bool again; } keys[] = {
       {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
+  if (g_page && (b & ~before & (X_LB | X_RB))) g_whose = !g_whose;
   const DWORD now = GetTickCount();
   for (const auto& k : keys) {
     const bool fresh = (b & k.button) && !(before & k.button), again = k.again && (b & before & k.button) && next && int(now - next) >= 0;
@@ -738,6 +848,17 @@ void menu_pad() {
 #ifdef WAWSS_TEST
     logf("menu key %x, player %d, catcher %x, menus open %d", k.key, g_menuOf2 + 1, at<int>(0x3058424), at<int>(0x208f150));
 #endif
+    if (g_page) {
+      switch (k.key) {
+        case 0x9a: g_line = (g_line + L_COUNT - 1) % L_COUNT; break;
+        case 0x9b: g_line = (g_line + 1) % L_COUNT; break;
+        case 0x9c: page_change(-1, false); break;
+        case 0x9d: page_change(1, false); break;
+        case 0x0d: page_change(1, true); break;
+        default: page_close();
+      }
+      continue;
+    }
     switch (k.key) {
       case 0x9a: menu_step(0, -1); break;
       case 0x9b: menu_step(0, 1); break;
@@ -769,6 +890,7 @@ void every_frame() {
   pads_poll();
   second_pause();
   menu_pad();
+  rumble_frame();
   if (g_play) {
     // "-map NAME": straight into it, once the menu has been there for a while (what is asked for earlier gets lost)
     static DWORD menu = 0;
@@ -793,6 +915,7 @@ void every_frame() {
         started = true;
         char t[400];
         snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(g_playMap, "zombie") != nullptr, g_playMap);
+        settings_apply();
         logf("starting %s", g_playMap);
         console(t);
       }
@@ -863,6 +986,10 @@ DWORD WINAPI init(void*) {
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   pads_init();
+  settings_load();
+  g_ownSens = g_set.sens[0] != 4 || g_set.invert[0];
+  CloseHandle(CreateThread(nullptr, 0, rumble_thread, nullptr, 0, nullptr));
+  logf("settings page: %s", install_page() ? "ok" : "FAILED");
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);

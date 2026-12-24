@@ -134,7 +134,9 @@ extern "C" int on_width(const char* s, int max, void* font) {
   }
   return int(w + 0.5f);
 }
+void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy);  // settings.h
 extern "C" void on_text(const float* rgba, const char* s, int max, void* font, float x, float y, float sx, float sy, float rot, int style) {
+  if (s) note_menu_text(s, font, x, y, sx, sy);
   if (!s || !strchr(s, '\x01')) return raw_text(rgba, s, max, font, x, y, sx, sy, rot, style);
 #ifdef WAWSS_TEST
   static int said = 0;
