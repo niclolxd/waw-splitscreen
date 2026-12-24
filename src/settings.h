@@ -11,6 +11,7 @@ struct Settings {
   bool sideBySide = false, swapped = false;  // swapped: player 1 has the lower or the right half
   bool aim[2] = {true, true};  // aim assist
   int hud = 100;              // percent
+  bool console = true;         // light and shadow as on the console
   bool looks = false;          // the pictures' quality has been seen to, once
 } g_set;
 struct Row { float x, y; int w; };  // a line the game has drawn: where, how wide
@@ -102,20 +103,21 @@ void draw_entry(float px, float py) {
 }
 
 const char* pad_name(int player);  // lobby.h
-enum { L_SENS, L_INVERT, L_AIM, L_FOV, L_RUMBLE, L_LAYOUT, L_PLACE, L_HUD, L_SWAP, L_COUNT };
+enum { L_SENS, L_INVERT, L_AIM, L_FOV, L_RUMBLE, L_LAYOUT, L_PLACE, L_HUD, L_PICTURE, L_SWAP, L_COUNT };
 const char* line_name(int i) {
-  static const char* const names[] = {"Sensitivity", "Look Inversion", "Aim Assist", "Field of View", "Vibration", "Split-Screen Layout", "Player 1 Position", "HUD Size", "Player 1 Controller"};
+  static const char* const names[] = {"Sensitivity", "Look Inversion", "Aim Assist", "Field of View", "Vibration", "Split-Screen Layout", "Player 1 Position", "HUD Size", "Console Picture", "Player 1 Controller"};
   return names[i];
 }
 const char* line_help(int i) {
   static const char* const help[] = {"How fast the view turns.", "Turns up and down around.", "Helps to stay on a target.", "How much you see to the sides.", "Lets the controller shake.",
-                                     "One player above the other, or side by side.", "Which half belongs to player 1.", "Size of points, ammo and texts in each half.", "Swaps the controllers of both players."};
+                                     "One player above the other, or side by side.", "Which half belongs to player 1.", "Size of points, ammo and texts in each half.", "Contrast and shadows as on the console.", "Swaps the controllers of both players."};
   return help[i];
 }
 void line_value(int i, int p, char (&v)[40]) {
   switch (i) {
     case L_SENS: snprintf(v, sizeof v, "%d", g_set.sens[p]); break;
     case L_INVERT: snprintf(v, sizeof v, "%s", g_set.invert[p] ? "Enabled" : "Disabled"); break;
+    case L_PICTURE: snprintf(v, sizeof v, "%s", g_set.console ? "Enabled" : "Disabled"); break;
     case L_AIM: snprintf(v, sizeof v, "%s", g_set.aim[p] ? "Enabled" : "Disabled"); break;
     case L_FOV: snprintf(v, sizeof v, "%d", g_set.fov[p]); break;
     case L_RUMBLE: snprintf(v, sizeof v, "%s", g_rumble[p] ? "Enabled" : "Disabled"); break;
@@ -138,6 +140,7 @@ void line_change(int i, int p, int by, bool around) {  // around: A goes on past
   switch (i) {
     case L_SENS: g_set.sens[p] = step(g_set.sens[p], 1, 1, 10); break;
     case L_INVERT: g_set.invert[p] = !g_set.invert[p]; break;
+    case L_PICTURE: g_set.console = !g_set.console; break;
     case L_AIM: g_set.aim[p] = !g_set.aim[p]; break;
     case L_FOV: g_set.fov[p] = step(g_set.fov[p], 5, 65, 90); break;
     case L_RUMBLE: g_rumble[p] = !g_rumble[p]; break;
@@ -191,7 +194,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_aim_assist %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.aim[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks);
+  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console);
   fclose(f);
 }
 void settings_load() {
@@ -214,6 +217,7 @@ void settings_load() {
     if (!strcmp(key, "player1_controller")) g_firstSlot = in(v, -1, kSlots - 1);
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
+    if (!strcmp(key, "console_picture")) g_set.console = v != 0;
     if (!strcmp(key, "graphics_checked")) g_set.looks = v != 0;
     if (!strcmp(key, "hud_size")) g_set.hud = in(v, 70, 150);
   }

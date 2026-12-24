@@ -143,6 +143,7 @@ void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
 void nuke();
+extern float g_film[4];
 bool g_healthLog = false;
 int g_pointsAt = 0x20bc;
 bool g_strong1 = false;  // only player 1
@@ -191,6 +192,8 @@ void mailbox() {
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
     if (!strcmp(lines[i], "!health")) g_healthLog = true;
+    if (!strcmp(lines[i], "!jug")) at<int>(at<uintptr_t>(0x23d4ad8) + 0x1c8) = at<int>(at<uintptr_t>(0x23d4ad8) + 0x1cc) = 160;  // health as with Juggernog
+    if (float f[4]; sscanf(lines[i], "!film %f %f %f %f", &f[0], &f[1], &f[2], &f[3]) == 4) memcpy(g_film, f, sizeof f);
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -287,8 +290,17 @@ void share_frame() {
   const float t = fminf(1.f, float(now - at) / float(length));
   g_share = from + (to - from) * t;
 }
+// Measured in the same place on both: the console's picture has 1.17 times the contrast, its shadows are deeper (Nacht der Untoten, window and shelf at the start).
+float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast, plus to the brightness, times the colours lost, times the tint of the dark
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
+  // The blur while aiming (8 numbers at +0x60) works with a picture of depths, and in that of the second view the sky is missing: it counted as right before
+  // the eyes and was smeared. That view does without the blur.
+  if (g_pass) memset(reinterpret_cast<void*>(0x3520338 + 0x60), 0, 32);
+  if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
+    at<float>(0x35203dc) *= g_film[0], at<float>(0x35203d8) += g_film[1], at<float>(0x35203e0) *= g_film[2];
+    for (int i = 0; i < 3; i++) at<float>(0x35203cc + i * 4) *= g_film[3];
+  }
   static int said = 0;
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
@@ -1807,13 +1819,6 @@ void looks_frame() {
   settings_save();
 }
 void hud_stays() {  // the game takes ammo and grenades off the screen after a while; not in split screen
-  // and the blur of what is far away while aiming works with depths of the whole screen: in the second half it covered a wrong part. Off in both, then.
-  static uint8_t dof = 2;
-  if (static const uintptr_t d = setting("r_dof_enable"); d) {
-    uint8_t& now = at<uint8_t>(d + 0x10);
-    if (g_views > 1 && now) dof = now, now = 0;
-    if (g_views < 2 && dof != 2) now = dof, dof = 2;
-  }
   static uintptr_t v[2] = {};
   static float was[2] = {-1, -1};
   if (!v[0]) v[0] = setting("hud_fade_ammodisplay"), v[1] = setting("hud_fade_offhand");
