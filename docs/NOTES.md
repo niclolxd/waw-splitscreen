@@ -40,7 +40,7 @@ Before the map: `sv_maxclients 4` (1..4 possible), `party_joinInProgressAllowed 
 | 0x23d4ae8 + n * *0x23d4aec | playerState: +4 kind (0 playing, 4 watching), +0x20 place, +0x7c angles of the server, +0xfc grenade, +0x104 weapon, +0x124 view, +0x134 height of the eyes |
 | 0x2547084 | time of the server; 0x234fc08 its state (2 = running) |
 
-## Plan: player 2's own client game (read in the program, NOT tried yet)
+## Player 2's own client game (works in the game: `own_*` in wawss.cpp)
 Share the world (entities, effects, scripts, animations), swap only eyes, gun and HUD, and feed it with the server's own picture for client 1.
 | Address | What |
 |---|---|
@@ -59,3 +59,4 @@ Server: frames of a client at +0x11624 + (n & 15) * 0x20dc, n = +0x14: playerSta
 first ones, +0x20c4 / +0x20c8 small things, +0x20d8 time. Lists of client c (rings): 0x300dc30 + 4c entities (length *0x300dc14), 0x300dc40 players
 (*0x300dc18), 0x300dc50 actors (*0x300dc1c), 0x300dc88 + 4c small things (*0x300dc84).
 Player 1's own body is not in player 1's list: it comes from player 2's.
+0x6f56e0 ends the list of flat things of a view: once for each view, else the first goes on with the list of the second. Behind 0x92c0ec (8 bytes) lie settings, not swapped. The small things stay empty for player 2 (marks on the shared bodies, 0x672560).

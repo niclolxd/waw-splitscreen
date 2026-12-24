@@ -354,6 +354,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   g_pass = 0;
   int r = call_draw_frame(time, client, a, b, c, running);
   if (r && g_views > 1) {
+    reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
     at<int>(uintptr_t(at<int>(frame + 0x144dd0)) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = at<int>(list) + at<int>(list + 4);
