@@ -119,7 +119,18 @@ void capital_place(void* font, float* middle, float* height) {
   *height = *reinterpret_cast<uint8_t*>(b + 6);
   *middle = *reinterpret_cast<int8_t*>(b + 3) + *height / 2;
 }
+// Texts of the PC version that ask for a click: with a controller they name the button.
+bool pad_for_hints(bool* playstation);
+const char* for_pad(const char* s, char (&own)[128]) {
+  if (!s || (s[0] != 'C' && s[0] != 'c') || _strnicmp(s, "Click to ", 9) || strlen(s) > 90) return s;
+  bool ps = false;
+  if (!pad_for_hints(&ps)) return s;
+  snprintf(own, sizeof own, "Press %s %s", ps ? "\x01""a" : "\x01""A", s + 6);
+  return own;
+}
 extern "C" int on_width(const char* s, int max, void* font) {
+  char own[128];
+  s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_width(s, max, font);
   char part[512];
   float w = 0;
@@ -137,6 +148,8 @@ extern "C" int on_width(const char* s, int max, void* font) {
 void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy);  // settings.h
 extern "C" void on_text(const float* rgba, const char* s, int max, void* font, float x, float y, float sx, float sy, float rot, int style) {
   if (s) note_menu_text(s, font, x, y, sx, sy);
+  char own[128];
+  s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_text(rgba, s, max, font, x, y, sx, sy, rot, style);
 #ifdef WAWSS_TEST
   static int said = 0;
@@ -235,11 +248,15 @@ template <class Draw> void in_pieces(const char* s, void* font, float x, float y
 }
 void hook_glow_text(const char* s, void* font, float x, float y, float sx, float sy, const float* rgba, int style, const float* glow, int on) {  // 0x5b61dd
   const auto draw = reinterpret_cast<void (*)(const char*, void*, float, float, float, float, const float*, int, const float*, int)>(0x6f6020);
+  char own[128];
+  s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return draw(s, font, x, y, sx, sy, rgba, style, glow, on);
   in_pieces(s, font, x, y, sx, sy, rgba, [&](const char* t, float at) { draw(t, font, at, y, sx, sy, rgba, style, glow, on); });
 }
 void hook_plain_text(const char* s, int max, void* font, float x, float y, float sx, float sy, const float* rgba, int style, int a, int b, int c, int d, int e, int f) {  // 0x5b6223
   const auto draw = reinterpret_cast<void (*)(const char*, int, void*, float, float, float, float, const float*, int, int, int, int, int, int, int)>(0x6f6160);
+  char own[128];
+  s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return draw(s, max, font, x, y, sx, sy, rgba, style, a, b, c, d, e, f);
   in_pieces(s, font, x, y, sx, sy, rgba, [&](const char* t, float at) { draw(t, max, font, at, y, sx, sy, rgba, style, a, b, c, d, e, f); });
 }
