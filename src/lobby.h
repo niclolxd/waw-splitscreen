@@ -12,11 +12,13 @@ enum { B_START, B_MAP, B_SETTINGS, B_COUNT };
 struct Lobby {
   bool open = false, joined = false, picking = false, playing = false;  // playing: the match was started here, so player 2 takes part
   int line = B_START, map = 0, pick = 0;  // pick: the selected line while the list of maps is open
-  int top = 0;     // the first line of the list that is seen
+  float top = 0;   // how far the list is moved up, in lines
   DWORD hint = 0;  // until when "player 2 has to join" stands out
 } g_lobby;
 void start_match(const char* map);  // wawss.cpp
-constexpr int kRows = 12;           // lines of the list that fit
+// The list, in lines of 35: the game's maps, a little room, the heading, the maps of the community.
+constexpr float kHeading = 4.4f, kSeen = 12.4f;
+float map_row(int i) { return i < kOwnMaps ? float(i) : float(i) + 1.3f; }
 void lobby_open() {
   maps_find();
   if (g_lobby.map >= map_count()) g_lobby.map = 0;
@@ -63,9 +65,11 @@ void lobby_pads(WORD pressed1, WORD pressed2) {  // buttons that went down, once
 }
 int lobby_line_at(float x, float y, int h) {
   const float k = float(h) / 720;
-  for (int i = 0; i < (g_lobby.picking ? (map_count() < kRows ? map_count() : kRows) : int(B_COUNT)); i++) {
-    const float b = g_lobby.picking ? kUnder + 35 * float(i) : kFirst + kStep * float(i), l = g_lobby.picking ? 370.f : 90.f;
-    if (y / k > b - 25 && y / k <= b + 10 && x / k > l && x / k < l + 340) return g_lobby.picking ? i + g_lobby.top : i;
+  for (int i = 0; i < (g_lobby.picking ? map_count() : int(B_COUNT)); i++) {
+    const float row = map_row(i) - g_lobby.top;
+    if (g_lobby.picking && (row < 0 || row > kSeen)) continue;
+    const float b = g_lobby.picking ? kUnder + 35 * row : kFirst + kStep * float(i), l = g_lobby.picking ? 370.f : 90.f;
+    if (y / k > b - 25 && y / k <= b + 10 && x / k > l && x / k < l + 340) return i;
   }
   return -1;
 }
@@ -107,30 +111,34 @@ void draw_picker(int w, int h, bool ps) {  // the console's MISSION SELECT
   page_frame(float(w), float(h), k, dark, "SETTINGS");
   line_back(kUnder, false, ps, k);
   put(kWhite, "MISSION SELECT", kLeft, kUnder, k);
-  int& top = g_lobby.top;
-  if (g_lobby.pick < top) top = g_lobby.pick;
-  if (g_lobby.pick >= top + kRows) top = g_lobby.pick - kRows + 1;
-  if (top > map_count() - kRows) top = map_count() > kRows ? map_count() - kRows : 0;
-  for (int i = top; i < map_count() && i < top + kRows; i++) {
+  float& top = g_lobby.top;
+  const float here = map_row(g_lobby.pick), end = map_row(map_count() - 1);
+  if (here < top) top = here;
+  if (here > top + kSeen) top = here - kSeen;
+  if (g_lobby.pick == kOwnMaps && top > kHeading) top = kHeading;  // the first of the community with its heading
+  if (top > end - kSeen) top = end > kSeen ? end - kSeen : 0;
+  if (map_count() > kOwnMaps && kHeading >= top && kHeading - top <= kSeen) put(kWhite, "COMMUNITY MAPS", 404, kUnder + 35 * (kHeading - top), k);
+  for (int i = 0; i < map_count(); i++) {
     const bool on = i == g_lobby.pick;
-    const float y = kUnder + 35 * float(i - top);
+    if (map_row(i) < top - 0.01f || map_row(i) > top + kSeen + 0.01f) continue;
+    const float y = kUnder + 35 * (map_row(i) - top);
     line_back(y, on, ps, k, 404);
     put(on ? kGold : map_there(i) ? kGrey : kDark, g_maps[size_t(i)].name.c_str(), 404, y, k);
   }
-  if (map_count() > kRows) {  // where in the list
-    char t[40];
-    snprintf(t, sizeof t, "%d / %d", g_lobby.pick + 1, map_count());
-    put(kDark, t, 780, 612, k, kSmall);
+  for (int up = 0; up < 2; up++) {  // a small arrow where the list goes on
+    if (up ? top <= 0 : end <= top + kSeen) continue;
+    for (int i = 0; i < 7; i++) ui_rect((380 - float(i)) * k, (up ? 163 + float(i) : 612 - float(i)) * k, (2 * float(i) + 1) * k, 1.05f * k, kGrey);
   }
   const float x = right + 944;
   ui_rect((right + 915) * k, (kStripEnd + 1) * k, float(w) - (right + 915) * k, (kPictureEnd - kStripEnd - 1) * k, side);
   ui_rect((right + 915) * k, (kStripEnd + 1) * k, 1, (kPictureEnd - kStripEnd - 1) * k, line);
   draw_map_picture(g_lobby.pick, x, 151, 240, 150, k);
-  put(kGrey, g_lobby.pick < kOwnMaps ? "Nazi Zombies" : "Custom Map", x, 327, k, kSmall);
+  put(kGrey, g_lobby.pick < kOwnMaps ? "Nazi Zombies" : "Community Map", x, 327, k, kSmall);
   put(kGrey, g_maps[size_t(g_lobby.pick)].name.c_str(), x, 349, k, kSmall);
   fade(x * k, 374 * k, 120 * k, 1, 0.5f, 0.5f, 0.5f, 0.1f, 1), fade((x + 120) * k, 374 * k, 120 * k, 1, 0.5f, 0.5f, 0.5f, 1, 0.1f);
   static const char* const about[] = {"Fight for the survival of your", "team against the horde of", "undead Nazis."};
-  for (int i = 0; i < 3; i++) put(soft, about[i], x, 402 + 25.5f * float(i), k, kSmall);
+  static const char* const made[] = {"Made by players of the game.", "It is loaded first, which", "takes a moment."};
+  for (int i = 0; i < 3; i++) put(soft, g_lobby.pick < kOwnMaps ? about[i] : made[i], x, 402 + 25.5f * float(i), k, kSmall);
   page_foot(ps ? "\x01""b Back" : "\x01""B Back", k);
 }
 void draw_lobby(int w, int h) {
