@@ -36,6 +36,11 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
   const CONTEXT& c = *e->ContextRecord;
   logf("CRASH %08lx at %08lx, data %08lx, thread %lu; eax %lx ebx %lx ecx %lx edx %lx esi %lx edi %lx", code, c.Eip, e->ExceptionRecord->NumberParameters > 1 ? DWORD(e->ExceptionRecord->ExceptionInformation[1]) : 0,
        GetCurrentThreadId(), c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi);
+  HMODULE in = nullptr;
+  char file[MAX_PATH] = "?";
+  if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(c.Eip), &in)) GetModuleFileNameA(in, file, sizeof file);
+  const char* name = strrchr(file, '\\');
+  logf("  in %s + %lx", name ? name + 1 : file, c.Eip - DWORD(uintptr_t(in)));
   auto s = reinterpret_cast<const DWORD*>(c.Esp);
   char line[400] = "";
   for (int i = 0, k = 0; i < 400 && k < 14 && !IsBadReadPtr(s + i, 4); i++)
@@ -105,6 +110,7 @@ extern float g_hudScale;
 extern bool g_joinSoon;
 void go_to(int player, float x, float y, float z, float yaw);
 void give(int player, const char* name);
+void go_near(int player);
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -145,6 +151,7 @@ void mailbox() {
       for (int k = 0; k < 2; k++)
         for (int o = 0x20ac; o < at<int>(0x23d4aec); o += 4)
           if (int& v = at<int>(at<uintptr_t>(0x23d4ae8) + k * at<int>(0x23d4aec) + o); v == 500) logf("points of player %d at %x", k + 1, o), v = 20000;
+    if (sscanf(lines[i], "!near %d", &b) == 1) go_near(b);
     if (char what[64]; sscanf(lines[i], "!give %d %63s", &b, what) == 2) give(b, what);
     if (float x, y, z, yaw; sscanf(lines[i], "!go %d %f %f %f %f", &b, &x, &y, &z, &yaw) == 5) go_to(b, x, y, z, yaw);
     if (!strcmp(lines[i], "!ps"))
@@ -373,7 +380,7 @@ void own_begin() {  // player 1's as a start, with the state of player 2 and no 
   memset(g_own + kOwn[0].size + kOwn[1].size, 0, kOwn[2].size + kOwn[3].size + kOwn[4].size);
   g_ownReady = true;
 }
-bool own_there() { return g_second >= 0 && g_snapCount >= 2 && at<int>(client(g_second)) == 4; }
+bool own_there() { return g_second >= 0 && at<uintptr_t>(0x23d4ae8) && g_snapCount >= 2 && at<int>(client(g_second)) == 4; }
 void own_in() {
   if (!g_ownReady) own_begin();
   swap_own();
@@ -430,6 +437,8 @@ void hud_place(bool half) {
   // texts as large in both ways of splitting
   p[0] = p[1] = float(at<int>(0x3bed834)) / 2 / 480 * g_hudScale * float(g_set.hud) / 100;
   p[4] = 1 / p[0], p[5] = 1 / p[1];
+  const float edge = float(at<int>(0x3bed834)) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
+  p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 #ifdef WAWSS_TEST
   static int said = 0;
@@ -761,6 +770,15 @@ UserCmd p2_command(uintptr_t ps, int time) {
 }
 
 #ifdef WAWSS_TEST
+void go_near(int player) {  // "!near 2": player 2 beside player 1, looking down at them
+  if (g_second < 0 || at<int>(0x305842c) != 10) return logf("no match");
+  const uintptr_t me = player_state(player == 2 ? g_second : 0), other = player_state(player == 2 ? 0 : g_second);
+  const float x = at<float>(other + 0x20), y = at<float>(other + 0x24), z = at<float>(other + 0x28);
+  go_to(player, x - 34, y, z + 2, 0);
+  if (player == 2) g_p2.pitch = 45 - at<float>(me + 0x7c);
+  else at<float>(0x307d6d0) = 45 - at<float>(me + 0x7c);
+  logf("player %d beside the other, kinds %d %d", player, at<int>(player_state(0) + 4), at<int>(player_state(g_second) + 4));
+}
 void give(int player, const char* name) {  // "!give 2 kar98k"
   const uintptr_t ps = player_state(player == 2 ? g_second : 0);
   char all[1500] = "";
@@ -786,14 +804,15 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
 }
 #endif
 void second_player() {  // every frame
+  if (!at<uintptr_t>(0x23d4ae8)) return void((g_second = -1, g_joinSoon = false));  // the match is over: its data is gone, and this runs while the menu loads, too
   if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
 #ifdef WAWSS_TEST
   static DWORD told = 0;
-  if (g_second >= 0 && GetTickCount() - told > 3000) {
+  if (g_second >= 0 && GetTickCount() - told > 1000) {
     told = GetTickCount();
     for (int i = 0; i < 2; i++) {
       const uintptr_t p = player_state(i ? g_second : 0);
-      logf("player %d: kind %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<float>(p + 0x20), at<float>(p + 0x24), at<float>(p + 0x28), at<int>(p));
+      logf("player %d: kind %d, health %d, bits %x %x, gun %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<int>(p + 0x164), at<int>(p + 0xc), at<int>(p + 0xcc), at<int>(p + 0x104), at<float>(p + 0x20), at<float>(p + 0x24), at<float>(p + 0x28), at<int>(p));
     }
   }
 #endif
@@ -921,7 +940,7 @@ bool install_page() {
 }
 void rumble_frame() {  // once per picture
   g_rumbleAt = GetTickCount();
-  if (g_second < 0 || menu_up() || at<int>(0x305842c) != 10 || at<int>(client(g_second)) != 4) return rumble_quiet();
+  if (g_second < 0 || !at<uintptr_t>(0x23d4ae8) || menu_up() || at<int>(0x305842c) != 10 || at<int>(client(g_second)) != 4) return rumble_quiet();
   for (int p = 0; p < 2; p++) {
     static int shots[2] = {}, weapon[2] = {}, clip[2] = {};
     const uintptr_t ps = player_state(p ? g_second : 0);
@@ -1136,7 +1155,7 @@ DWORD WINAPI init(void*) {
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
-                                patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
+                                patch_call(0x44ca17, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x5b61dd, 0x6f6020, reinterpret_cast<void*>(hook_glow_text)) && patch_call(0x5b6223, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
                                 patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
