@@ -60,6 +60,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include "pads.h"
 #include "buttons.h"
 #include "settings.h"
+#include "lobby.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -959,6 +960,7 @@ void settings_apply() {
 void swap_controllers() {
   if (g_pads[0].slot < 0 || g_pads[1].slot < 0) return;  // with one controller there is nothing to swap
   pads_swap();
+  if (g_lobby.open) settings_save();
   if (g_second >= 0) g_menuOf2 = !g_menuOf2;  // the menu stays with the one who holds it
   logf("controllers swapped: player 1 slot %d, player 2 slot %d", g_pads[0].slot, g_pads[1].slot);
 }
@@ -971,6 +973,7 @@ void page_change(int by, bool around) {
 }
 using UiKey_t = void (*)(int, int, int);
 void* g_uiKey = nullptr;
+bool main_menu() { return menu_up() && at<int>(0x305842c) <= 2; }
 void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks for the menus
   float x = 0, y = 0;
   const bool there = pointer(&x, &y);
@@ -981,14 +984,27 @@ void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks 
       if (const int i = page_line_at(x, y, at<int>(0x3bed834)); i >= 0) g_line = i, page_change(key == 200 ? 1 : -1, key == 200);
     return;
   }
-  if (down && key == 200 && there && over_entry(x, y)) return page_open();
+  if (g_lobby.open) {
+    if (!down) return;
+    if (key == 0x1b) return lobby_close();
+    if (key == 0x9a || key == 0x9b) g_lobby.line = (g_lobby.line + (key == 0x9a ? B_COUNT - 1 : 1)) % B_COUNT;
+    if (key == 0x9c || key == 0x9d) lobby_map(key == 0x9c ? -1 : 1);
+    if (key == 0x0d) lobby_press(g_lobby.line);
+    if (key == 200 && there)
+      if (const int i = lobby_line_at(x, y, at<int>(0x3bed834)); i >= 0) lobby_press(g_lobby.line = i);
+    return;
+  }
+  if (down && key == 200 && there && over_entry(x, y)) return main_menu() ? lobby_open() : page_open();
   reinterpret_cast<UiKey_t>(g_uiKey)(client, key, down);
 }
 extern "C" void on_overlay() {  // after the menus are drawn
-  if (!menu_up()) return void(g_page = false);
+  if (!menu_up()) return void(g_page = g_hideTexts = false);
+  if (!main_menu()) g_lobby.open = false;
+  g_hideTexts = main_menu() && (g_lobby.open || g_page);
   float x = -1, y = -1;
   pointer(&x, &y);
-  draw_entry(x, y);
+  if (!g_lobby.open) draw_entry(x, y);
+  draw_lobby(at<int>(0x3bed830), at<int>(0x3bed834));
   bool ps = false;
   const bool pad = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
   ps = pad;
@@ -1063,6 +1079,16 @@ void menu_pad() {
   if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
   static const struct { WORD button; int key; bool again; } keys[] = {
       {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
+  static WORD was2 = 0;
+  const WORD b2 = second_pad().buttons, new2 = b2 & ~was2;
+  was2 = b2;
+  if (g_lobby.open && !g_page) {
+    const DWORD t = GetTickCount();
+    WORD fresh = b & ~before;
+    if (fresh) next = t + 400;
+    else if (next && int(t - next) >= 0) fresh = b & (X_UP | X_DOWN | X_LEFT | X_RIGHT), next = t + 120;
+    return lobby_pads(fresh, new2);
+  }
   if (g_page && (b & ~before & (X_LB | X_RB))) g_whose = !g_whose;
   const DWORD now = GetTickCount();
   for (const auto& k : keys) {
@@ -1134,6 +1160,14 @@ void pause_frame() {
   }
   if (g_second < 0 && (g_ownReady || at<uint8_t>(0x4dc2ec4))) own_forget();
 }
+void start_match(const char* map) {
+  char t[400];
+  snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") != nullptr, map);
+  g_play = true;
+  settings_apply();
+  logf("starting %s", map);
+  console(t);
+}
 void every_frame() {
   pads_poll();
   if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
@@ -1148,7 +1182,7 @@ void every_frame() {
     static bool started = false;
     static int told = -1;
     if (const int s = at<int>(0x305842c) * 0x10000 + at<int>(0x3058424); s != told) told = s, logf("state %d, keys %x, map \"%s\"", s >> 16, s & 0xffff, g_playMap);
-    if (!started && g_playMap[0]) {
+    if (!started) {
       if (at<int>(0x305842c) > 2 || !(at<int>(0x3058424) & 0x10)) menu = 0;
       else if (!menu) menu = GetTickCount() | 1;
       else if (static bool fitted = false; !fitted && GetTickCount() - menu > 1500) {  // the saved size may be that of another screen
@@ -1164,16 +1198,16 @@ void every_frame() {
         }
       } else if (GetTickCount() - menu > 4000) {
         started = true;
-        char t[400];
-        snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(g_playMap, "zombie") != nullptr, g_playMap);
-        settings_apply();
-        logf("starting %s", g_playMap);
-        console(t);
+        if (g_playMap[0]) start_match(g_playMap);
+        else lobby_open();
       }
     }
     const bool match = at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4;
     static bool was = false;
-    if (match && !was && g_second < 0) g_joinSoon = true;
+    if (match && !was && g_second < 0 && (g_playMap[0] || g_lobby.playing)) g_joinSoon = true;
+    static bool played = false;
+    played |= match;
+    if (played && main_menu() && !g_playMap[0]) played = g_lobby.playing = false, lobby_open();  // back where the match began
     was = match;
     g_views = g_second >= 0 ? 2 : 1;
   }
