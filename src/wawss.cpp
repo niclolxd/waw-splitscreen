@@ -104,6 +104,7 @@ extern int g_views;
 extern float g_hudScale;
 extern bool g_joinSoon;
 void go_to(int player, float x, float y, float z, float yaw);
+void give(int player, const char* name);
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -128,7 +129,7 @@ void mailbox() {
   for (int i = 0; i < n; i++) {
     logf("command: %s", lines[i]);
     int b = 0, lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0, ms = 0;
-    if (sscanf(lines[i], "!pad %x %d %d %d %d %d %d %d", &b, &lx, &ly, &rx, &ry, &lt, &rt, &ms) == 8) {
+    if (lines[i][4] == ' ' && sscanf(lines[i], "!pad %x %d %d %d %d %d %d %d", &b, &lx, &ly, &rx, &ry, &lt, &rt, &ms) == 8) {
       g_fake = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
@@ -140,6 +141,7 @@ void mailbox() {
         if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
       }
     }
+    if (char what[64]; sscanf(lines[i], "!give %d %63s", &b, what) == 2) give(b, what);
     if (float x, y, z, yaw; sscanf(lines[i], "!go %d %f %f %f %f", &b, &x, &y, &z, &yaw) == 5) go_to(b, x, y, z, yaw);
     if (!strcmp(lines[i], "!ps"))
       for (int k = 0; k < 2; k++) {
@@ -183,6 +185,8 @@ bool patch_call(uintptr_t site, uintptr_t was, void* now) {
 struct Refdef { int x, y, w, h; float tanX, tanY, unknown, eye[3], more, axis[9]; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
 extern int g_second;
 uintptr_t player_state(int n);
+extern float g_p2Zoom, g_p2Gun[2];
+extern bool g_p2GunKnown;
 uintptr_t client(int n);
 extern "C" bool g_inP2c;  // player 2's client game is in place
 int g_views = 1;  // how many halves are drawn
@@ -429,6 +433,40 @@ void hud_place(bool half) {
 #endif
 }
 
+// The scope is drawn in units of the HUD, made larger for the halves: its circle was cut off above and below. It fits the height exactly.
+float g_placeWas[6];
+extern "C" { void* g_scopeBack = nullptr; void scope_on(); void scope_off(); }
+void scope_on() {
+  float* p = &at<float>(0x957318);
+  memcpy(g_placeWas, p, sizeof g_placeWas);
+  if (g_views < 2 || menu_up()) return;
+  const float s = fminf(p[11] / 480, p[10] / 640);
+  p[0] = p[1] = s, p[4] = p[5] = 1 / s;
+}
+void scope_off() { memcpy(&at<float>(0x957318), g_placeWas, sizeof g_placeWas); }
+__attribute__((naked)) void hook_scope() {  // 0x43d7b5, 0x43e154: around 0x43d3e0, whose arguments stay where they are
+  __asm__("popl _g_scopeBack; pushal; call _scope_on; popal; movl $0x43d3e0, %edx; call *%edx; pushal; call _scope_off; popal; jmp *_g_scopeBack");
+}
+// What the client game notes for the next command (gun, turning speed, where the gun points) is player 1's: 0x307d668..0x307d6ec.
+uint8_t g_notes[0x88];
+float g_p2Zoom = 1, g_p2Gun[2] = {};
+bool g_p2GunKnown = false;
+void notes_keep() { memcpy(g_notes, reinterpret_cast<void*>(0x307d668), sizeof g_notes); }
+void notes_back() {
+  const float z = at<float>(0x307d690);
+  g_p2Zoom = z > 0.02f && z < 4 ? z : 1;
+  g_p2Gun[0] = at<float>(0x307d67c), g_p2Gun[1] = at<float>(0x307d680), g_p2GunKnown = true;
+  memcpy(reinterpret_cast<void*>(0x307d668), g_notes, sizeof g_notes);
+}
+// "Reload" has no key on PC; on the console its button stood in front.
+const char* hook_reload(const char* name, const char* what, int how) {  // 0x42d1a5, instead of 0x5acf20
+  const char* text = reinterpret_cast<const char* (*)(const char*, const char*, int)>(0x5acf20)(name, what, how);
+  bool ps = false;
+  if (!text || strcmp(name, "PLATFORM_RELOAD") || strchr(text, '\x01') || !pad_for_hints(&ps)) return text;
+  static char own[80];
+  snprintf(own, sizeof own, "%s %s", ps ? "\x01""c" : "\x01""C", text);
+  return own;
+}
 struct OwnFov {  // the angle of view of a player, for the time of their picture; 65 is the game's own
   float *v, was;
   explicit OwnFov(int p) : v(at<uintptr_t>(0x368eb70) ? &at<float>(at<uintptr_t>(0x368eb70) + 0x10) : nullptr), was(v ? *v : 0) {
@@ -452,9 +490,14 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   if (views > 1 || halves) hud_place(halves = views > 1);
   if (menu_up() && g_menuOf2 && own_there()) {
     take_snapshot();
+    notes_keep();
     own_in();
-    const OwnFov fov(1);
-    const int r = call_draw_frame(time, client, 1, b, c, running);
+    int r;
+    {
+      const OwnFov fov(1);
+      r = call_draw_frame(time, client, 1, b, c, running);
+    }
+    notes_back();
     own_out();
     return r;
   }
@@ -471,12 +514,12 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     g_pass = 1;
     if (g_second >= 0) take_snapshot();
     const bool own = own_there();
-    if (own) own_in();
+    if (own) notes_keep(), own_in();
     {
       const OwnFov fov(1);
       call_draw_frame(time, client, own ? 1 : a, b, c, running);  // 1: follows the snapshots instead of the commands of player 1
     }
-    if (own) own_out();
+    if (own) notes_back(), own_out();
     else if (g_second < 0) own_forget();
     g_pass = 0;
   }
@@ -581,6 +624,44 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
   }
   at<int>(cl + 0x443d * 4) = newest;  // all received
 }
+void next_weapon(uintptr_t ps);
+uintptr_t weapon_def(int w) { return w > 0 && w <= at<int>(0x46de3bc) ? at<uintptr_t>(0x8f6770 + w * 4) : 0; }
+bool owns(uintptr_t ps, int w) { return w > 0 && w < 128 && (at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) >> (w & 31) & 1); }
+int clip_of(uintptr_t ps, int w) { return at<int>(ps + 0x5fc + at<int>(weapon_def(w) + 0x3fc) * 4); }
+int rounds(uintptr_t ps, int w) { return clip_of(ps, w) + at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4); }
+int g_lastGun = 0;  // what player 2 had before an item of the D-pad
+void action_slot(uintptr_t ps, int n) {  // D-pad, as 0x46a400: +0x8ec what lies there (1 a weapon, 2 the second mode of the gun), +0x8fc which one
+  const int kind = at<int>(ps + 0x8ec + n * 4), what = at<int>(ps + 0x8fc + n * 4), now = g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104);
+  if (kind == 1 && what == now) {
+    if (owns(ps, g_lastGun)) g_p2.weapon = g_lastGun;
+    else next_weapon(ps);
+  } else if (kind == 1 && owns(ps, what)) {
+    g_lastGun = now, g_p2.weapon = what;
+  } else if (kind == 2 && weapon_def(now)) {
+    if (const int other = at<int>(weapon_def(now) + 0x63c); weapon_def(other)) g_p2.weapon = other;
+  }
+}
+void weapon_check(uintptr_t ps) {  // gone or empty: another one, as the game does for player 1 (0x469f20)
+  const int w = g_p2.weapon;
+  static DWORD since = 0;
+  const bool second = weapon_def(w) && at<int>(weapon_def(w) + 0x154) == 3;  // a second mode is not in the bag itself
+  if (!w || (!owns(ps, w) && !second)) {
+    if (!w) return;
+    if (!since) since = GetTickCount();
+    if (GetTickCount() - since < 250) return;
+    if (owns(ps, g_lastGun)) g_p2.weapon = g_lastGun;
+    else next_weapon(ps);
+  } else if (rounds(ps, w) == 0 && !at<int>(weapon_def(w) + 0x41c) && at<int>(ps + 0x104) == w) {
+    if (!since) since = GetTickCount();
+    if (GetTickCount() - since < 600) return;
+    const int before = w;
+    for (int i = 0; i < 8; i++) {
+      next_weapon(ps);
+      if (g_p2.weapon == before || rounds(ps, g_p2.weapon) > 0) break;
+    }
+  }
+  since = 0;
+}
 void next_weapon(uintptr_t ps) {  // Y: the next real gun in the bag (+0x154 of a weapon: 0 gun, 1 grenade, 2 item, 3 second mode)
   const int most = at<int>(0x46de3bc), now = g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104);
   if (most < 1 || most > 128) return;
@@ -598,7 +679,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   const float dt = g_p2.last && now - g_p2.last < 200 ? (now - g_p2.last) / 1000.f : 0.f;
   g_p2.last = now;
   const float lx = stick(p.lx, 7849), ly = stick(p.ly, 7849), rx = stick(p.rx, 8689), ry = stick(p.ry, 8689);
-  const float zoom = p.lt > 60 ? 0.5f : 1.f;
+  const float zoom = g_p2Zoom;  // slower with the gun at the eye, as the game says
   const float speed = (0.2f + 0.2f * float(g_set.sens[1])) * zoom * dt;
   g_p2.yaw -= rx * fabsf(rx) * 200 * speed;
   g_p2.pitch -= ry * fabsf(ry) * 120 * speed * (g_set.invert[1] ? -1.f : 1.f);
@@ -621,6 +702,11 @@ UserCmd p2_command(uintptr_t ps, int time) {
     else b |= kJump;
   }
   if (pressed & 0x8000) next_weapon(ps);
+  for (int i = 0; i < 4; i++) {
+    static const WORD dirs[4] = {X_UP, X_DOWN, X_LEFT, X_RIGHT};
+    if (pressed & dirs[i]) action_slot(ps, i);
+  }
+  weapon_check(ps);
   if (pressed & 0x0040) g_p2.sprint = true;
   if (ly < 0.5f) g_p2.sprint = false;
   if (g_p2.sprint) b |= kSprint, g_p2.stance = 0;
@@ -632,11 +718,34 @@ UserCmd p2_command(uintptr_t ps, int time) {
   bytes[0x14] = uint8_t(g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104));
   bytes[0x15] = uint8_t(at<int>(ps + 0xfc));
   bytes[0x16] = uint8_t(int8_t(ly * 127)), bytes[0x17] = uint8_t(int8_t(lx * 127));
-  words[0x0e] = uint16_t(to_short(g_p2.pitch + base)), words[0x0f] = uint16_t(to_short(g_p2.yaw + at<float>(ps + 0x80)));  // where the gun points
+  // where the gun points: it moves a little beside the view
+  const float view[2] = {g_p2.pitch + base, g_p2.yaw + at<float>(ps + 0x80)};
+  const auto near_view = [&](int i) {
+    const float off = remainderf(g_p2Gun[i] - view[i], 360);
+    return g_p2GunKnown && fabsf(off) < 20 ? view[i] + off : view[i];
+  };
+  words[0x0e] = uint16_t(to_short(near_view(0))), words[0x0f] = uint16_t(to_short(near_view(1)));
   return c;
 }
 
 #ifdef WAWSS_TEST
+void give(int player, const char* name) {  // "!give 2 kar98k"
+  const uintptr_t ps = player_state(player == 2 ? g_second : 0);
+  char all[1500] = "";
+  for (int w = 1; w <= at<int>(0x46de3bc) && w < 128; w++) {
+    const uintptr_t d = weapon_def(w);
+    if (!d || !at<const char*>(d)) continue;
+    snprintf(all + strlen(all), sizeof all - strlen(all), " %s", at<const char*>(d));
+    if (strcmp(at<const char*>(d), name)) continue;
+    at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) |= 1u << (w & 31);
+    at<int>(ps + 0x5fc + at<int>(d + 0x3fc) * 4) = 5;
+    at<int>(ps + 0x17c + at<int>(d + 0x3f4) * 4) = 30;
+    if (player == 2) g_p2.weapon = w;
+    else at<int>(0x352b584) = w;
+    return logf("gave %s (%d) to player %d", name, w, player);
+  }
+  logf("no %s among:%s", name, all);
+}
 void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z yaw"
   const uintptr_t p = player_state(player == 2 ? g_second : 0);
   at<float>(p + 0x20) = x, at<float>(p + 0x24) = y, at<float>(p + 0x28) = z;
@@ -994,6 +1103,7 @@ DWORD WINAPI init(void*) {
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
+                                patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
                                 patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
