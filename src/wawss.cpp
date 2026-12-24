@@ -51,6 +51,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 }
 
 #include "pads.h"
+#include "buttons.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -90,6 +91,7 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
 extern int g_views;
 extern float g_hudScale;
 extern bool g_joinSoon;
+void go_to(int player, float x, float y, float z, float yaw);
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -126,6 +128,7 @@ void mailbox() {
         if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
       }
     }
+    if (float x, y, z, yaw; sscanf(lines[i], "!go %d %f %f %f %f", &b, &x, &y, &z, &yaw) == 5) go_to(b, x, y, z, yaw);
     if (!strcmp(lines[i], "!ps"))
       for (int k = 0; k < 2; k++) {
         char t[2000] = "";
@@ -275,6 +278,19 @@ int g_snapNow = 0, g_snapCount = 0, g_snapTime = 0;
 bool g_ownReady = false;
 bool g_inP2c = false;
 #define g_inP2 g_inP2c
+bool pad_for_hints(bool* playstation) {
+  const Pad& p = g_pads[g_inP2 ? 1 : 0];
+  *playstation = p.slot >= 4;
+#ifdef WAWSS_TEST
+  if (g_inP2 || g_fakeOn) return true;
+#endif
+  return p.on;
+}
+bool install_buttons() {
+  static const uint8_t text[] = {0x8b, 0x44, 0x24, 0x04, 0x80, 0x38, 0x00}, width[] = {0x83, 0xec, 0x08, 0x53, 0x55}, key[] = {0x81, 0xec, 0x00, 0x01, 0x00, 0x00};
+  return detour(0x6f5f10, text, sizeof text, reinterpret_cast<void*>(hook_text), &g_bridge[0]) && detour(0x6e8da0, width, sizeof width, reinterpret_cast<void*>(hook_width), &g_bridge[1]) &&
+         detour(0x5c7530, key, sizeof key, reinterpret_cast<void*>(hook_key), &g_bridge[2]);
+}
 template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + o); }
 void swap_own() {
   uint8_t* q = g_own;
@@ -570,6 +586,13 @@ UserCmd p2_command(uintptr_t ps, int time) {
   return c;
 }
 
+#ifdef WAWSS_TEST
+void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z yaw"
+  const uintptr_t p = player_state(player == 2 ? g_second : 0);
+  at<float>(p + 0x20) = x, at<float>(p + 0x24) = y, at<float>(p + 0x28) = z;
+  if (player == 2) g_p2.yaw = yaw - at<float>(p + 0x80), g_p2.pitch = -at<float>(p + 0x7c);
+}
+#endif
 void second_player() {  // every frame
   if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
 #ifdef WAWSS_TEST
@@ -675,6 +698,7 @@ DWORD WINAPI init(void*) {
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   pads_init();
+  logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
