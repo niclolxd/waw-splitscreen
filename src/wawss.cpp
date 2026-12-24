@@ -141,6 +141,7 @@ void give(int player, const char* name);
 void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
+void nuke();
 int g_pointsAt = 0x20bc;
 bool g_strong1 = false;  // only player 1
 bool g_weakNow = false;
@@ -187,6 +188,8 @@ void mailbox() {
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
+    if (!strcmp(lines[i], "!nuke")) nuke();
+    if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
     if (!strcmp(lines[i], "!strong1")) g_strong = g_strong1 = true, g_weakNow = true;
     if (!strcmp(lines[i], "!weak")) g_strong = false;
@@ -485,9 +488,13 @@ void own_begin() {  // player 1's as a start, with the state of player 2 and no 
 }
 bool own_there() { return g_second >= 0 && at<uintptr_t>(0x23d4ae8) && g_snapCount >= 2 && at<int>(client(g_second)) == 4; }
 void own_weapons();
+void points_now() {  // both players' points as the server has them; from its pictures they come only while the players see each other
+  for (const int n : {0, g_second}) at<int>(0x352b40c + n * 0x34) = at<int>(player_state(n) + 0x20bc);
+}
 void own_in() {
   if (!g_ownReady) own_begin();
   static uint8_t points[0xd0];  // of all players, brought up to date in player 1's half only (0x673380)
+  points_now();
   memcpy(points, reinterpret_cast<void*>(0x352b408), sizeof points);
   swap_own();
   memcpy(reinterpret_cast<void*>(0x352b408), points, sizeof points);
@@ -716,7 +723,12 @@ EFFECT(hook_effect1, g_effectOn1)  // 0x4b2ae0: effect in eax
 EFFECT(hook_effect2, g_effectOn2)  // 0x4b2be0
 // Player 2's half would add noises of the surroundings of its own to those of player 1: twice as many as there should be.
 extern "C" { void* g_noiseOn = nullptr; }
-extern "C" int on_noise(const uintptr_t* sound) { return g_inP2 && sound && *sound && !strncmp(reinterpret_cast<const char*>(*sound), "amb_", 4); }
+extern "C" int on_noise(const uintptr_t* sound) {
+  if (g_second < 0 || !sound || !*sound) return 0;
+  const char* name = reinterpret_cast<const char*>(*sound);
+  if (g_inP2 && !strncmp(name, "amb_", 4)) return 1;
+  return !strncmp(name, "weap_", 5) && strstr(name, "_fire") && !strstr(name, "_plr");  // a shot of the other player from outside: their own half plays it already
+}
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
   __asm__("pushal; pushl %eax; call _on_noise; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_noiseOn; 1: orl $-1, %eax; ret");
 }
@@ -737,6 +749,12 @@ extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sou
 #endif
 }
 __attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
+extern "C" { uintptr_t g_scriptBack = 0, g_scriptOn = 0x68b040; }
+extern "C" void on_script(char* text) { dogs_script(text); }
+__attribute__((naked)) void hook_script() {  // 0x689b53, instead of 0x68b040: gives the text of a script
+  __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; popal; ret");
+}
+extern "C" void __cdecl on_around(const float* eye, int who, struct Around* list);
 bool install_effects() {
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
@@ -748,6 +766,8 @@ bool install_effects() {
   if (!detour(0x4a4740, draw, sizeof draw, reinterpret_cast<void*>(hook_effect_draw), &g_effectDraw) || !patch_call(0x6f6f33, 0x4a48d0, reinterpret_cast<void*>(hook_effect_job)) ||
       !patch_call(0x4a4628, 0x4a4240, reinterpret_cast<void*>(hook_one_effect)))
     return false;
+  if (!patch_call(0x689b53, 0x68b040, reinterpret_cast<void*>(hook_script))) return false;
+  if (!patch_call(0x638d15, 0x638770, reinterpret_cast<void*>(on_around))) return false;
   return detour(0x4b2500, zero, sizeof zero, reinterpret_cast<void*>(hook_effect_owner), &unused) && detour(0x4b2ae0, on, sizeof on, reinterpret_cast<void*>(hook_effect1), &g_effectOn1) &&
          detour(0x4b2be0, on, sizeof on, reinterpret_cast<void*>(hook_effect2), &g_effectOn2);
 }
@@ -858,6 +878,27 @@ uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x
 // The scripts begin a match when as many players are there as they expect, and count only who is connected already. Player 2 comes a moment later and
 // missed what is done for everybody at the start of round 1 (their points for repaired barriers, for example): a few seconds longer, then.
 bool second_awaited();
+// Steps, groans, blows: sounds and effects of the world come from what the server tells player 1's client game, and that was only what is around
+// player 1. It is told of what is around player 2, too.
+struct Around { int n, of[0x400]; };
+extern "C" void __cdecl on_around(const float* eye, int who, Around* list) {  // 0x638d15, instead of 0x638770
+  const auto collect = reinterpret_cast<void (*)(const float*, int, Around*)>(0x638770);
+  collect(eye, who, list);
+  if (who != 0 || g_second < 0 || !at<uintptr_t>(0x23d4ae8)) return;
+  const uintptr_t ps = player_state(g_second);
+  const float other[3] = {at<float>(ps + 0x20), at<float>(ps + 0x24), at<float>(ps + 0x28) + at<float>(ps + 0x134)};
+  static Around more, both;
+  more.n = both.n = 0;
+  collect(other, who, &more);
+  int a = 0, b = 0;
+  while ((a < list->n || b < more.n) && both.n < 0x3f0) {  // in order of their numbers, each once
+    const int x = a < list->n ? list->of[a] : 0x7fffffff, y = b < more.n ? more.of[b] : 0x7fffffff;
+    both.of[both.n++] = x < y ? x : y;
+    a += x <= y, b += y <= x;
+  }
+  list->n = both.n;
+  memcpy(list->of, both.of, size_t(both.n) * 4);
+}
 extern "C" { void* g_expectedOn = nullptr; }
 extern "C" int on_expected() { return second_awaited(); }
 __attribute__((naked)) void hook_expected() {  // 0x52e910, getnumexpectedplayers: 0x69a610 gives a number to the script
@@ -1086,6 +1127,20 @@ UserCmd p2_command(uintptr_t ps, int time) {
 
 #ifdef WAWSS_TEST
 bool g_strong = false;  // "!strong": nobody dies, the ammo does not run out
+void nuke() {  // "!nuke": everything that is not a player and can be hurt dies, as by player 1
+  const uintptr_t base = at<uintptr_t>(0x23d4ad8);
+  const int size = at<int>(0x23d4adc);
+  int n = 0;
+  static const float up[3] = {0, 0, 1};
+  for (int i = 4; i < 1024; i++) {
+    const uintptr_t e = base + uintptr_t(i) * size;
+    const int health = at<int>(e + 0x1c8);
+    if (!at<uint8_t>(e + 0x19b) || health <= 0 || health > 50000) continue;
+    if (static int told = 0; told++ < 8) logf("target %d: health %d, client %x, next %x %x %x", i, health, at<int>(e + 0x180), at<int>(e + 0x184), at<int>(e + 0x188), at<int>(e + 0x18c));
+    reinterpret_cast<void (*)(uintptr_t, uintptr_t, uintptr_t, const float*, const float*, int, int, int, int, int, int, int)>(0x4f5d70)(e, base, base, up, &at<float>(e + 0x160), 100000, 0, 0, -1, 2, 0, 0), n++;  // as the script function dodamage (0x51c8d0)
+  }
+  logf("nuke: %d", n);
+}
 void strong_frame() {
   if (!g_strong || !at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
   static int offset = 0;
@@ -1713,7 +1768,19 @@ bool second_awaited() {
   last = now;
   return now - since < 15000;  // should they not come, it goes on without them
 }
+void hud_stays() {  // the game takes ammo and grenades off the screen after a while; not in split screen
+  static uintptr_t v[2] = {};
+  static float was[2] = {-1, -1};
+  if (!v[0]) v[0] = setting("hud_fade_ammodisplay"), v[1] = setting("hud_fade_offhand");
+  for (int i = 0; i < 2; i++) {
+    if (!v[i]) continue;
+    float& now = at<float>(v[i] + 0x10);
+    if (g_views > 1 && now != 0) was[i] = now, now = 0;
+    if (g_views < 2 && was[i] >= 0) now = was[i], was[i] = -1;
+  }
+}
 void every_frame() {
+  hud_stays();
   aim_apply(0);
   pads_poll();
   if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
@@ -1755,6 +1822,7 @@ void every_frame() {
       if (const uintptr_t v = setting("mapname"); v && at<const char*>(v + 0x10)) tunes_prepare(at<const char*>(v + 0x10));
     if (!match) tunes_end();
     g_tunePause = menu_up();
+    dogs_frame();
     if (static const uintptr_t v = setting("snd_volume"); v) g_tuneVolume = at<float>(v + 0x10);
     static bool played = false;
     played |= match;

@@ -47,6 +47,10 @@ bool tune_load(const char* file, std::vector<short>& out) {
         const float t = float(at - double(k));
         for (uint32_t ch = 0; ch < 2; ch++) out[i * 2 + ch] = short(sample(k, ch) * (1 - t) + sample(k + 1, ch) * t);
       }
+      double sum = 0;  // all as loud as each other: a quiet recording is lost in the fighting
+      for (const short v : out) sum += double(v) * v;
+      const float gain = float(9500 / sqrt(sum / double(out.size()) + 1));
+      for (short& v : out) v = short(32000 * tanhf(float(v) * (gain > 6 ? 6 : gain) / 32000));
       return make > 0;
     }
     p += 8 + size_t(n) + (n & 1);
@@ -98,8 +102,10 @@ DWORD WINAPI tune_loader(void* factory) {  // when a match begins on a map with 
   }
   return 0;
 }
+extern bool g_dogsFactory;
 void tunes_prepare(const char* map) {
   const bool factory = strstr(map, "factory");
+  g_dogsFactory = factory;
   if (factory || strstr(map, "sumpf")) CloseHandle(CreateThread(nullptr, 0, tune_loader, reinterpret_cast<void*>(uintptr_t(factory)), 0, nullptr));
 }
 void tune_play(Tune& t, bool loop, float level) {
@@ -111,16 +117,34 @@ void tune_play(Tune& t, bool loop, float level) {
   if (there && !thread) thread = true, CloseHandle(CreateThread(nullptr, 0, tune_thread, nullptr, 0, nullptr));
 }
 void tunes_end() { g_howl.want = g_dogs.want = 0; }
+bool g_dogsAwaited = false, g_dogsFactory = false;
+DWORD g_howlAt = 0;
+void dogs_music() { g_dogsAwaited = false, tune_play(g_dogs, true, 0.95f); }
+void dogs_frame() {  // the song of Der Riese begins quietly: into the end of the howl, or there is a hole
+  if (g_dogsAwaited && g_dogsFactory && !g_tunePause && GetTickCount() - g_howlAt > 9500) dogs_music();
+}
 void dogs_sound(const char* name) {  // every sound the game starts
-  static DWORD howl = 0, music = 0;
+  static DWORD howl = 0;
   const DWORD now = GetTickCount();
   if (name[0] == 'd' && !strcmp(name, "dog_round_start")) {  // once for each player
-    if (now - howl > 20000) tune_play(g_howl, false, 0.8f);
+    if (now - howl > 20000) tune_play(g_howl, false, 0.8f), g_dogsAwaited = true, g_howlAt = now;
     howl = now;
-  } else if (name[0] == 'a' && !strcmp(name, "ann_vox_dog_start")) {
-    if (now - music > 20000) tune_play(g_dogs, true, 0.55f);
-    music = now;
+  } else if (name[0] == 'p' && g_dogsAwaited && !strcmp(name, "pre_spawn")) {  // the first dog
+    dogs_music();
   } else if (name[0] == 'b' && !strcmp(name, "bright_sting")) {
-    tunes_end();
+    g_dogsAwaited = false, tunes_end();
   }
+}
+bool g_dogsSoon = false;  // for tests: dogs in round 2
+// The dogs come 7 seconds after the round begins. With a howl of our own they wait until it is over: the script is changed while the game reads it.
+void dogs_script(char* text) {
+  if (!text || !strstr(text, "dog_round_spawning()")) return;
+  if (char* r = g_dogsSoon ? strstr(text, "randomintrange( 5, 8 );") : nullptr) memcpy(r, "2;                     ", 23);
+  char path[MAX_PATH + 60];
+  snprintf(path, sizeof path, "%smusic\\dog_round_start.wav", g_dir);
+  char* p = strstr(text, "::play_dog_round );");
+  char* w = p ? strstr(p, "wait(7);\r\n\r\n") : nullptr;
+  if (!w || w - p > 60 || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+  memcpy(w, "wait(13.0);", 11);  // over the empty lines behind it
+  logf("music: the dogs wait for the end of the howl");
 }
