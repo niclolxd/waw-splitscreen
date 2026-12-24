@@ -145,6 +145,7 @@ void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
 void nuke();
+void heaps_tell();
 uintptr_t setting(const char* name);
 extern bool g_marksLog;
 extern float g_film[4];
@@ -201,6 +202,7 @@ void mailbox() {
     if (!strcmp(lines[i], "!marks")) g_marksLog = true;
     if (char what[64]; sscanf(lines[i], "!on %63s %d", what, &b) == 2)  // a switch the console keeps to itself
       if (const uintptr_t v = setting(what)) at<uint8_t>(v + 0x10) = uint8_t(b);
+    if (!strcmp(lines[i], "!heaps")) heaps_tell();
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -2047,6 +2049,61 @@ void effects_begin() {
     else if (was[i] >= 0) now = uint8_t(was[i]), was[i] = -1;
   }
 }
+#ifdef WAWSS_TEST
+// who takes the large pieces of memory
+extern "C" { void* g_ntAlloc = nullptr; }
+void heaps_tell() {
+  HANDLE h[64];
+  const DWORD n = GetProcessHeaps(64, h);
+  for (DWORD i = 0; i < n && i < 64; i++) {
+    PROCESS_HEAP_ENTRY e{};
+    size_t busy = 0, empty = 0, count = 0, segments = 0, large = 0;
+    HeapLock(h[i]);
+    while (HeapWalk(h[i], &e)) {
+      if (e.wFlags & PROCESS_HEAP_REGION) segments += e.Region.dwCommittedSize + e.Region.dwUnCommittedSize;
+      else if (e.wFlags & PROCESS_HEAP_UNCOMMITTED_RANGE) continue;
+      else if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) busy += e.cbData, count++, large += e.cbData > 60000 ? e.cbData : 0;
+      else empty += e.cbData;
+    }
+    HeapUnlock(h[i]);
+    if (segments > 3000000) logf("heap %u%s: takes %u MB, in use %u MB (%u pieces, large ones %u MB), empty %u MB", unsigned(i), h[i] == GetProcessHeap() ? " (of the program)" : "", unsigned(segments >> 20), unsigned(busy >> 20), unsigned(count), unsigned(large >> 20), unsigned(empty >> 20));
+  }
+}
+using NtAlloc_t = LONG(NTAPI*)(HANDLE, void**, ULONG_PTR, SIZE_T*, ULONG, ULONG);
+LONG NTAPI nt_alloc(HANDLE p, void** base, ULONG_PTR bits, SIZE_T* size, ULONG type, ULONG protect) {
+  const SIZE_T want = size ? *size : 0;
+  const bool fresh_ = base && !*base;
+  const LONG r = reinterpret_cast<NtAlloc_t>(g_ntAlloc)(p, base, bits, size, type, protect);
+  static thread_local bool inside = false;
+  if (want >= 8000000 && fresh_ && !inside && r >= 0) {
+    inside = true;
+    char t[900] = "";
+    const auto tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    const auto end = static_cast<const uintptr_t*>(tib->StackBase);
+    char before[MAX_PATH] = "";
+    int n = 0, seen = 0;
+    for (const uintptr_t* a = reinterpret_cast<const uintptr_t*>(&base); a < end && n < 16 && seen < 6000; a++, seen++) {
+      const uintptr_t v = *a;
+      HMODULE m = nullptr;
+      if (v < 0x401000 || v > 0x7fff0000 || !GetModuleHandleExA(6, reinterpret_cast<const char*>(v), &m) || !m) continue;
+      MEMORY_BASIC_INFORMATION mi;
+      if (!VirtualQuery(reinterpret_cast<void*>(v - 7), &mi, sizeof mi) || !(mi.Protect & 0xf0)) continue;
+      const auto c = reinterpret_cast<const uint8_t*>(v);
+      if (c[-5] != 0xe8 && c[-2] != 0xff && c[-3] != 0xff && c[-6] != 0xff) continue;
+      char name[MAX_PATH] = "";
+      GetModuleFileNameA(m, name, sizeof name);
+      const char* s = strrchr(name, '\\');
+      s = s ? s + 1 : name;
+      if (!strcmp(s, before) && _stricmp(s, "CoDWaW_game.exe")) continue;
+      strcpy(before, s);
+      snprintf(t + strlen(t), sizeof t - strlen(t), " %s+%x", s, unsigned(v - uintptr_t(m))), n++;
+    }
+    logf("MEM %u KB, type %lx, by%s", unsigned(want >> 10), type, t);
+    inside = false;
+  }
+  return r;
+}
+#endif
 void hud_stays() {  // the game takes ammo and grenades off the screen after a while; not in split screen
   static uintptr_t v[2] = {};
   static float was[2] = {-1, -1};
@@ -2190,6 +2247,14 @@ DWORD WINAPI init(void*) {
   logf("settings page: %s", install_page() ? "ok" : "FAILED");
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
+#ifdef WAWSS_TEST
+  if (getenv("WAWSS_MEM")) {
+    auto* const at_ = reinterpret_cast<uint8_t*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtAllocateVirtualMemory"));
+    uint8_t first[5];
+    memcpy(first, at_, 5);
+    logf("watching memory: %d", detour(uintptr_t(at_), first, 5, reinterpret_cast<void*>(nt_alloc), &g_ntAlloc));
+  }
+#endif
   limits_raise();
   logf("one copy of each picture: %s", install_textures() ? "ok" : "no");
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);

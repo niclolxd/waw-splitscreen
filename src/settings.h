@@ -13,6 +13,7 @@ struct Settings {
   int hud = 100;              // percent
   bool console = true;         // light and shadow as on the console
   bool looks = false;          // the pictures' quality has been seen to, once
+  bool memory = true;          // one copy of each picture only (textures.h)
 } g_set;
 struct Row { float x, y; int w; };  // a line the game has drawn: where, how wide
 struct MenuLook {
@@ -202,7 +203,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_aim_assist %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.aim[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "classic_layout %d\nside_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\n", g_set.classic, g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console);
+  fprintf(f, "classic_layout %d\nside_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\nsave_memory %d\n", g_set.classic, g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console, g_set.memory);
   fclose(f);
 }
 void settings_load() {
@@ -226,6 +227,7 @@ void settings_load() {
     if (!strcmp(key, "classic_layout")) g_set.classic = v != 0;
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
+    if (!strcmp(key, "save_memory")) g_set.memory = v != 0;
     if (!strcmp(key, "console_picture")) g_set.console = v != 0;
     if (!strcmp(key, "graphics_checked")) g_set.looks = v != 0;
     if (!strcmp(key, "hud_size")) g_set.hud = in(v, 70, 150);

@@ -8,8 +8,8 @@
 struct Passing { IDirect3DBaseTexture9* copy; DWORD at; };  // the copy in the game's memory while a picture is being filled
 std::map<IDirect3DBaseTexture9*, Passing> g_passing;
 CRITICAL_SECTION g_passingLock;
-void* g_d3d[12];  // what the exchanged functions were
-enum { T_TEXTURE, T_VOLUME, T_CUBE, T_VERTICES, T_INDICES, T_RESET, T_LOCK, T_UNLOCK, T_CUBE_LOCK, T_CUBE_UNLOCK, T_CREATE, T_LEVEL };
+void* g_d3d[16];  // what the exchanged functions were
+enum { T_TEXTURE, T_VOLUME, T_CUBE, T_VERTICES, T_INDICES, T_RESET, T_LOCK, T_UNLOCK, T_CUBE_LOCK, T_CUBE_UNLOCK, T_CREATE, T_PRESENT, T_CHAIN, T_MORE_CHAIN, T_CHAIN_PRESENT };
 int g_pictures = 0;
 uint64_t g_picturesFailed = 0;
 template <class F> void swap_entry(void* object, int n, F mine, int was) {
@@ -145,13 +145,35 @@ HRESULT WINAPI device_reset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p) {
   const HRESULT r = static_cast<IDirect3DDevice9Ex*>(d)->ResetEx(p, full_mode(p, &m));
   return logf("textures: the picture is set up anew: %lx", r), r;
 }
+HRESULT shown(HRESULT r) {  // 9Ex has news besides errors; the game takes everything but 0 for an error, and ended when it was put aside
+  static HRESULT last = 0;
+  if (r != last) logf("textures: picture shown: %lx", last = r);
+  if (r == S_PRESENT_OCCLUDED) Sleep(15);  // nobody sees it
+  return SUCCEEDED(r) ? D3D_OK : r;
+}
+HRESULT WINAPI device_present(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND window, const RGNDATA* region) {
+  return shown(reinterpret_cast<HRESULT(WINAPI*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*)>(g_d3d[T_PRESENT])(d, a, b, window, region));
+}
+HRESULT WINAPI chain_present(IDirect3DSwapChain9* c, const RECT* a, const RECT* b, HWND window, const RGNDATA* region, DWORD flags) {
+  return shown(reinterpret_cast<HRESULT(WINAPI*)(IDirect3DSwapChain9*, const RECT*, const RECT*, HWND, const RGNDATA*, DWORD)>(g_d3d[T_CHAIN_PRESENT])(c, a, b, window, region, flags));
+}
+HRESULT WINAPI device_chain(IDirect3DDevice9* d, UINT n, IDirect3DSwapChain9** out) {
+  const HRESULT r = reinterpret_cast<HRESULT(WINAPI*)(IDirect3DDevice9*, UINT, IDirect3DSwapChain9**)>(g_d3d[T_CHAIN])(d, n, out);
+  if (SUCCEEDED(r) && *out) swap_entry(*out, 3, chain_present, T_CHAIN_PRESENT);
+  return r;
+}
+HRESULT WINAPI device_more_chain(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p, IDirect3DSwapChain9** out) {
+  const HRESULT r = reinterpret_cast<HRESULT(WINAPI*)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*, IDirect3DSwapChain9**)>(g_d3d[T_MORE_CHAIN])(d, p, out);
+  if (SUCCEEDED(r) && *out) swap_entry(*out, 3, chain_present, T_CHAIN_PRESENT);
+  return r;
+}
 HRESULT WINAPI device_create(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND window, DWORD flags, D3DPRESENT_PARAMETERS* p, IDirect3DDevice9** out) {
   D3DDISPLAYMODEEX m;
   IDirect3DDevice9Ex* d = nullptr;
   const HRESULT r = static_cast<IDirect3D9Ex*>(d3d)->CreateDeviceEx(adapter, type, window, flags | D3DCREATE_MULTITHREADED, p, full_mode(p, &m), &d);
   logf("textures: device %lx", r);
   if (FAILED(r)) return r;
-  swap_entry(d, 16, device_reset, T_RESET), swap_entry(d, 23, make_texture, T_TEXTURE), swap_entry(d, 24, make_volume, T_VOLUME), swap_entry(d, 25, make_cube, T_CUBE);
+  swap_entry(d, 16, device_reset, T_RESET), swap_entry(d, 17, device_present, T_PRESENT), swap_entry(d, 13, device_more_chain, T_MORE_CHAIN), swap_entry(d, 14, device_chain, T_CHAIN), swap_entry(d, 23, make_texture, T_TEXTURE), swap_entry(d, 24, make_volume, T_VOLUME), swap_entry(d, 25, make_cube, T_CUBE);
   swap_entry(d, 26, make_vertices, T_VERTICES), swap_entry(d, 27, make_indices, T_INDICES);
   return *out = d, r;
 }
@@ -165,6 +187,13 @@ IDirect3D9* WINAPI d3d_create(UINT version) {
   return reinterpret_cast<IDirect3D9*(WINAPI*)(UINT)>(GetProcAddress(dll, "Direct3DCreate9"))(version);
 }
 bool install_textures() {
+  char path[MAX_PATH + 20], line[200];
+  snprintf(path, sizeof path, "%swawss.cfg", g_dir);
+  if (FILE* f = fopen(path, "r")) {
+    while (fgets(line, sizeof line, f))
+      if (int v; sscanf(line, "save_memory %d", &v) == 1) g_saveMemory = v != 0;
+    fclose(f);
+  }
   if (!g_saveMemory) return logf("textures: as before, by the settings"), true;
   if (at<uintptr_t>(0x3bf3b04)) return logf("textures: the picture is set up already"), false;
   uintptr_t& place = at<uintptr_t>(0x7eb46c);  // Direct3DCreate9 in the game's list of imports
