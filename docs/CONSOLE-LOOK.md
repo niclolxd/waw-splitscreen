@@ -20,3 +20,5 @@ Our halves fill the screen (top/bottom or side by side); the HUD and the behavio
 - Bleeding out: the picture of the one who is down gets darker and darker. At the end their half shows the teammate's view, and the
   teammate's picture grows over it to the full screen in about 1 s (only seen with the slow recorder, player 2 dying). Assumed to be the same
   the other way round: whoever is alive has the full screen.
+- Measured: the slide when the teammate dies takes just under 1 s; their half shows the survivor's view meanwhile, their HUD is gone at once,
+  the REVIVE marker goes when the slide ends. The survivor's points dropped by about 10 % (2000 -> 1800), counting down during the slide.
