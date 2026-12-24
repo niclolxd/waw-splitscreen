@@ -26,7 +26,9 @@ struct HidPad {
   char name[48] = "";
   wchar_t path[260] = L"";  // of the last pad read here, kept while it is gone: it comes back here, and so to the same player
   uint64_t serial = 0;      // the same by cable and by Bluetooth; 0 not known
-} g_hid[2];
+} g_hid[4];  // 0, 1 PlayStation pads, 2, 3 Steam Controllers; as slots 4 to 7
+constexpr int kSlots = 8;
+bool slot_ps(int slot) { return slot == 4 || slot == 5; }  // its buttons are cross, circle, square, triangle
 SRWLOCK g_hidFind = SRWLOCK_INIT;  // held while looking for a pad: path and serial of both
 
 bool hid_parse(const uint8_t* r, DWORD n, bool dualsense, bool shortReport, XPad& out) {
@@ -69,6 +71,23 @@ bool hid_parse(const uint8_t* r, DWORD n, bool dualsense, bool shortReport, XPad
   return true;
 }
 
+// The Steam Controller of 2026 (0x28de, 0x1302 by cable, 0x1303 Bluetooth, 0x1304 and 0x1305 its receivers) sends its state to everybody who listens,
+// also while Steam runs. Report 0x42, 0x45 or 0x47: number, 32 buttons, triggers and sticks as 16 bit. Format as in SDL.
+bool steam_parse(const uint8_t* r, DWORD n, XPad& out) {
+  if (n < 18 || (r[0] != 0x42 && r[0] != 0x45 && r[0] != 0x47)) return false;
+  uint32_t is;
+  int16_t v[6];
+  memcpy(&is, r + 2, 4), memcpy(v, r + 6, 12);
+  static const struct { uint32_t bit; WORD button; } map[] = {{1, X_A}, {2, X_B}, {4, X_X}, {8, X_Y}, {0x20, X_R3}, {0x40, X_BACK}, {0x200, X_RB}, {0x400, X_DOWN}, {0x800, X_RIGHT},
+                                                              {0x1000, X_LEFT}, {0x2000, X_UP}, {0x4000, X_START}, {0x8000, X_L3}, {0x80000, X_LB}};
+  XPad p{};
+  for (const auto& m : map)
+    if (is & m.bit) p.buttons |= m.button;
+  p.lt = BYTE((v[0] < 0 ? 0 : v[0]) >> 7), p.rt = BYTE((v[1] < 0 ? 0 : v[1]) >> 7);
+  p.lx = v[2], p.ly = v[3], p.rx = v[4], p.ry = v[5];
+  out = p;
+  return true;
+}
 // The Bluetooth address of a pad. By cable the pad is asked; over Bluetooth that would change its reports, but Windows knows it.
 uint64_t hid_serial(HANDLE d, bool dualsense, const HIDP_CAPS& caps) {
   wchar_t s[128] = L"";
@@ -79,10 +98,12 @@ uint64_t hid_serial(HANDLE d, bool dualsense, const HIDP_CAPS& caps) {
   for (int i = 6; i > 0; i--) n = n << 8 | r[i];
   return n;
 }
-DWORD WINAPI hid_thread(void* second) {
-  HidPad& pad = g_hid[second ? 1 : 0];
-  const HidPad& other = g_hid[second ? 0 : 1];
-  while (second && !g_hid[0].path[0]) Sleep(1000);  // a single pad is always the first
+DWORD WINAPI hid_thread(void* number) {
+  const int index = int(uintptr_t(number)), kind = index & ~1;
+  const bool steam = kind == 2;
+  HidPad& pad = g_hid[index];
+  const HidPad& other = g_hid[index ^ 1];
+  while ((index & 1) && !g_hid[kind].path[0]) Sleep(1000);  // a single pad is always the first of its kind
   for (;;) {
     // Find a PlayStation pad that is not the other one.
     AcquireSRWLockExclusive(&g_hidFind);
@@ -105,13 +126,14 @@ DWORD WINAPI hid_thread(void* second) {
           HIDD_ATTRIBUTES a{sizeof a};
           PHIDP_PREPARSED_DATA pp = nullptr;
           HIDP_CAPS caps{};
-          bool ok = HidD_GetAttributes(d, &a) && a.VendorID == 0x054c &&
-                    (a.ProductID == 0x0ce6 || a.ProductID == 0x0df2 || a.ProductID == 0x05c4 || a.ProductID == 0x09cc) &&
+          bool ok = HidD_GetAttributes(d, &a) &&
+                    (steam ? a.VendorID == 0x28de && a.ProductID >= 0x1302 && a.ProductID <= 0x1305 : a.VendorID == 0x054c && (a.ProductID == 0x0ce6 || a.ProductID == 0x0df2 || a.ProductID == 0x05c4 || a.ProductID == 0x09cc)) &&
                     HidD_GetPreparsedData(d, &pp) && HidP_GetCaps(pp, &caps) == HIDP_STATUS_SUCCESS &&
-                    caps.UsagePage == 1 && (caps.Usage == 5 || caps.Usage == 4);  // the gamepad collection
+                    (steam ? caps.UsagePage == 0xff00 && caps.InputReportByteLength >= 18
+                           : caps.UsagePage == 1 && (caps.Usage == 5 || caps.Usage == 4));  // the gamepad collection
           if (pp) HidD_FreePreparsedData(pp);
           uint64_t serial = 0;
-          if (ok) {
+          if (ok && !steam) {
             dualsense = a.ProductID == 0x0ce6 || a.ProductID == 0x0df2;
             serial = hid_serial(d, dualsense, caps);
             ok = !serial || serial != other.serial;  // else the other pad, by cable and Bluetooth at once
@@ -119,7 +141,7 @@ DWORD WINAPI hid_thread(void* second) {
           if (ok) {
             h = d;
             len = caps.InputReportByteLength;
-            snprintf(pad.name, sizeof pad.name, "%s", dualsense ? "DualSense" : "DualShock 4");
+            snprintf(pad.name, sizeof pad.name, "%s", steam ? "Steam Controller" : dualsense ? "DualSense" : "DualShock 4");
             wcsncpy(pad.path, det->DevicePath, 259);
             pad.serial = serial;
           } else {
@@ -135,14 +157,14 @@ DWORD WINAPI hid_thread(void* second) {
       Sleep(2000);
       continue;
     }
-    logf("playstation pad %d found (%s, reports of %lu bytes)", second ? 2 : 1, pad.name, len);
+    logf("pad %d read directly: %s, reports of %lu bytes", index + 1, pad.name, len);
     uint8_t buf[1024];
     if (len < 10 || len > sizeof buf) len = sizeof buf;
     DWORD n = 0;
     while (ReadFile(h, buf, len, &n, nullptr)) {
       XPad p;
-      const bool shortReport = buf[0] == 0x01 && len != 64;
-      if (!hid_parse(buf, n, dualsense, shortReport, p)) continue;
+      const bool shortReport = !steam && buf[0] == 0x01 && len != 64;
+      if (!(steam ? steam_parse(buf, n, p) : hid_parse(buf, n, dualsense, shortReport, p))) continue;
       EnterCriticalSection(&pad.lock);
       pad.state = p;
       pad.open = true;
@@ -155,7 +177,7 @@ DWORD WINAPI hid_thread(void* second) {
     pad.state = XPad{};
     LeaveCriticalSection(&pad.lock);
     CloseHandle(h);
-    logf("playstation pad %d disconnected", second ? 2 : 1);
+    logf("pad %d disconnected", index + 1);
     Sleep(1000);
   }
 }
@@ -175,7 +197,7 @@ DWORD tick() {
 }
 
 struct Pad {
-  int slot = -1;  // XInput slot; 4, 5: a PlayStation pad read directly
+  int slot = -1;  // XInput slot; from 4 on: a pad read directly
   bool on = false;
   XPad now{};
 } g_pads[2];
@@ -215,9 +237,9 @@ bool pads_alike(PadTwin& t, const XPad& a, const XPad& b) {  // once per picture
 // Other programs make a second PlayStation pad of it: so slot 5 is also compared with slot 4.
 bool hid_is_double(int slot) {
   static struct {
-    PadTwin with[5];
+    PadTwin with[kSlots];
     bool yes, before;  // before: it was one until it was unplugged, so one press is enough
-  } seen[2] = {};
+  } seen[4] = {};
   auto& [with, yes, before] = seen[slot - 4];
   XPad hid, x;
   if (!pad_read(slot, hid)) {
@@ -226,39 +248,39 @@ bool hid_is_double(int slot) {
     return yes = false;
   }
   if (yes) {  // of nothing, once Steam stopped showing it
-    bool any = slot == 5 && pad_read(4, x);
+    bool any = false;
+    for (int i = 4; i < slot; i++) any |= pad_read(i, x);
     for (const bool used : g_slotUsed) any |= used;
     return yes = any;
   }
   for (int i = 0; i < slot; i++)
     if ((i >= 4 || g_slotUsed[i]) && pad_read(i, x) && pads_alike(with[i], x, hid)) {
       yes = true;
-      logf("PlayStation pad %d is also %s %d", slot - 3, i == 4 ? "PlayStation pad" : "XInput slot", i == 4 ? 1 : i);
+      logf("pad %d is also %s %d", slot - 3, i >= 4 ? "pad" : "XInput slot", i >= 4 ? i - 3 : i);
     }
   return yes;
 }
 void pads_assign() {  // the first one found is player 1's; who has one keeps it
-  bool there[6];
+  bool there[kSlots];
   XPad p;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < kSlots; i++) {
     there[i] = pad_read(i, p) && !(i >= 4 && hid_is_double(i));
     if (i < 4) g_slotUsed[i] = there[i];
   }
   for (int k = 0; k < 2; k++)
     if (g_pads[k].slot >= 0 && !there[g_pads[k].slot]) logf("player %d's pad is gone", k + 1), g_pads[k].slot = -1;
   for (int k = 0; k < 2; k++)
-    for (int i = 0; i < 6 && g_pads[k].slot < 0; i++)
+    for (int i = 0; i < kSlots && g_pads[k].slot < 0; i++)
       if (there[i] && i != g_pads[1 - k].slot) g_pads[k].slot = i, logf("player %d: %s %d", k + 1, i >= 4 ? g_hid[i - 4].name : "XInput slot", i);
 }
 void pads_poll() {  // once per picture
   static DWORD scan = 0;
-  hid_is_double(4);
-  hid_is_double(5);
+  for (int i = 4; i < kSlots; i++) hid_is_double(i);
   if (!scan || GetTickCount() - scan > 1000) scan = tick(), pads_assign();
   for (Pad& p : g_pads)
     if (!(p.on = pad_read(p.slot, p.now))) p.now = XPad{};
 }
 void pads_init() {
   for (HidPad& pad : g_hid) InitializeCriticalSection(&pad.lock);
-  for (HidPad& pad : g_hid) CloseHandle(CreateThread(nullptr, 0, hid_thread, &pad == g_hid ? nullptr : &pad, 0, nullptr));
+  for (int i = 0; i < 4; i++) CloseHandle(CreateThread(nullptr, 0, hid_thread, reinterpret_cast<void*>(uintptr_t(i)), 0, nullptr));
 }

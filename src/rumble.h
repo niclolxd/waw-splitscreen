@@ -7,9 +7,9 @@ bool g_rumble[2] = {true, true};
 struct RumbleOut { volatile int slot; volatile int low, high; } g_rumbleOut[2] = {{-1, 0, 0}, {-1, 0, 0}};  // 0 to 255: the heavy and the light motor
 volatile DWORD g_rumbleAt = 0;  // last picture that said something
 void ps_rumble(int index, int low, int high) {
-  static HANDLE h[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
-  static wchar_t path[2][260] = {};
-  static int length[2] = {};
+  static HANDLE h[4] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+  static wchar_t path[4][260] = {};
+  static int length[4] = {};
   AcquireSRWLockShared(&g_hidFind);
   const bool other = wcscmp(path[index], g_hid[index].path) != 0;
   if (other) wcscpy(path[index], g_hid[index].path);
@@ -27,13 +27,16 @@ void ps_rumble(int index, int low, int high) {
     length[index] = caps.OutputReportByteLength;
   }
   uint8_t r[64] = {};
-  if (length[index] == 48) r[0] = 0x02, r[1] = 0x03, r[3] = uint8_t(high), r[4] = uint8_t(low);       // DualSense
+  if (index >= 2 && length[index] >= 10 && length[index] <= 64) {  // Steam Controller: 0x80, kind, strength, then speed and gain of the left and the right side
+    r[0] = 0x80;
+    r[4] = uint8_t(low), r[5] = uint8_t(low), r[7] = uint8_t(high), r[8] = uint8_t(high);
+  } else if (length[index] == 48) r[0] = 0x02, r[1] = 0x03, r[3] = uint8_t(high), r[4] = uint8_t(low);       // DualSense
   else if (length[index] == 32) r[0] = 0x05, r[1] = 0x01, r[4] = uint8_t(high), r[5] = uint8_t(low);  // DualShock 4
   else return;
   DWORD n = 0;
   const BOOL sent = WriteFile(h[index], r, DWORD(length[index]), &n, nullptr);
-  static bool told[2] = {};
-  if (!told[index]) told[index] = true, logf("rumble of PlayStation pad %d: %s", index + 1, sent ? "ok" : "FAILED");
+  static bool told[4] = {};
+  if (!told[index]) told[index] = true, logf("rumble of pad %d: %s", index + 1, sent ? "ok" : "FAILED");
   if (!sent) CloseHandle(h[index]), h[index] = INVALID_HANDLE_VALUE, path[index][0] = 0;
 }
 DWORD WINAPI rumble_thread(void*) {
@@ -53,7 +56,7 @@ DWORD WINAPI rumble_thread(void*) {
       const int slot = g_rumbleOut[p].slot, low = alive ? g_rumbleOut[p].low : 0, high = alive ? g_rumbleOut[p].high : 0;
       if (slot != was[p].slot && (was[p].low || was[p].high)) send(was[p].slot, 0, 0);
       const bool moved = slot != was[p].slot ? low || high : abs(low - was[p].low) > 6 || abs(high - was[p].high) > 6 || (!low != !was[p].low) || (!high != !was[p].high);
-      if (moved || ((low || high) && now - was[p].at > 1000)) send(slot, low, high), was[p].at = now, was[p].low = low, was[p].high = high;
+      if (moved || ((low || high) && now - was[p].at > (slot >= 6 ? 40u : 1000u))) send(slot, low, high), was[p].at = now, was[p].low = low, was[p].high = high;
       was[p].slot = slot;
     }
   }

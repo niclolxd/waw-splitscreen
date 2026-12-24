@@ -322,7 +322,7 @@ bool g_inP2c = false;
 #define g_inP2 g_inP2c
 bool pad_for_hints(bool* playstation) {
   const Pad& p = g_pads[g_inP2 ? 1 : 0];
-  *playstation = p.slot >= 4;
+  *playstation = slot_ps(p.slot);
 #ifdef WAWSS_TEST
   if (g_inP2 || g_fakeOn) return true;
 #endif
@@ -854,6 +854,39 @@ void second_player() {  // every frame
   client_think_(cl, &c);
 }
 
+// Outside of games Steam makes a mouse and a keyboard of its controller, and that would move player 1, too. Such input is marked as made by a
+// program: while a Steam Controller is played with directly and the game is in front, it is taken away. Real mice and keyboards are not.
+bool steam_pad_played() {
+  for (const Pad& p : g_pads)
+    if (p.on && p.slot >= 6) return true;
+  return false;
+}
+volatile bool g_noInjected = false;
+LRESULT CALLBACK mouse_filter(int code, WPARAM w, LPARAM l) {
+  if (code == HC_ACTION && g_noInjected && (reinterpret_cast<MSLLHOOKSTRUCT*>(l)->flags & LLMHF_INJECTED)) return 1;
+  return CallNextHookEx(nullptr, code, w, l);
+}
+LRESULT CALLBACK key_filter(int code, WPARAM w, LPARAM l) {
+  if (code == HC_ACTION && g_noInjected && (reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->flags & LLKHF_INJECTED)) return 1;
+  return CallNextHookEx(nullptr, code, w, l);
+}
+DWORD WINAPI filter_thread(void*) {
+  HHOOK mouse = nullptr, keys = nullptr;
+  SetTimer(nullptr, 0, 200, nullptr);
+  for (MSG m; GetMessageA(&m, nullptr, 0, 0) > 0;) {
+    if (m.message != WM_TIMER) continue;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    g_noInjected = pid == GetCurrentProcessId() && steam_pad_played();
+    if (g_noInjected && !mouse) {  // only then: these filters cost every mouse movement a little
+      mouse = SetWindowsHookExA(WH_MOUSE_LL, mouse_filter, GetModuleHandleA(nullptr), 0), keys = SetWindowsHookExA(WH_KEYBOARD_LL, key_filter, GetModuleHandleA(nullptr), 0);
+      logf("mouse and keys made by Steam are left out: %s", mouse && keys ? "ok" : "FAILED");
+    } else if (!g_noInjected && mouse) {
+      UnhookWindowsHookEx(mouse), UnhookWindowsHookEx(keys), mouse = keys = nullptr;
+    }
+  }
+  return 0;
+}
 // ---- menus with a controller ----
 // The PC menus know arrows, Enter and Escape only. Buttons become those; the stick counts as D-pad.
 void key_event(int key, bool down) {  // 0x475890
@@ -951,7 +984,7 @@ extern "C" void on_overlay() {  // after the menus are drawn
   pointer(&x, &y);
   draw_entry(x, y);
   bool ps = false;
-  const bool pad = g_menuOf2 ? g_pads[1].slot >= 4 : g_pads[0].slot >= 4;
+  const bool pad = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
   ps = pad;
   draw_page(at<int>(0x3bed830), at<int>(0x3bed834), ps);
 }
@@ -1201,6 +1234,7 @@ DWORD WINAPI init(void*) {
   settings_load();
   g_ownSens = g_set.sens[0] != 4 || g_set.invert[0];
   CloseHandle(CreateThread(nullptr, 0, rumble_thread, nullptr, 0, nullptr));
+  CloseHandle(CreateThread(nullptr, 0, filter_thread, nullptr, 0, nullptr));
   logf("settings page: %s", install_page() ? "ok" : "FAILED");
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
