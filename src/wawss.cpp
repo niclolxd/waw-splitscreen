@@ -64,6 +64,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include "lobby.h"
 #include "dogs.h"
 #include "scripts.h"
+#include "limits.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -303,11 +304,13 @@ void share_frame() {
   g_share = from + (to - from) * t;
 }
 // Measured in the same place on both: the console's picture has 1.17 times the contrast, its shadows are deeper (Nacht der Untoten, window and shelf at the start).
-float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast, plus to the brightness, times the colours lost, times the tint of the dark
+// The game makes contrast * colour + (1 - contrast) / 2 + brightness of a colour. 1.17 times all of it, 0.051 less, is 1.17 times the contrast and 1.17 times the
+// brightness + 0.034. Without the second 1.17 maps with a brightness of their own (Der Riese: 0.34) came out too dark.
+float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast and the brightness, plus to the brightness, times the colours lost, times the tint of the dark
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
   if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
-    at<float>(0x35203dc) *= g_film[0], at<float>(0x35203d8) += g_film[1], at<float>(0x35203e0) *= g_film[2];
+    at<float>(0x35203dc) *= g_film[0], at<float>(0x35203d8) = at<float>(0x35203d8) * g_film[0] + g_film[1], at<float>(0x35203e0) *= g_film[2];
     for (int i = 0; i < 3; i++) at<float>(0x35203cc + i * 4) *= g_film[3];
   }
   static int said = 0;
@@ -2185,6 +2188,7 @@ DWORD WINAPI init(void*) {
   logf("settings page: %s", install_page() ? "ok" : "FAILED");
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
+  logf("more room for maps: %s", limits_raise() ? "ok" : "no");
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
                                 patch_call(0x44ca17, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x5b61dd, 0x6f6020, reinterpret_cast<void*>(hook_glow_text)) && patch_call(0x5b6223, 0x6f6160, reinterpret_cast<void*>(hook_plain_text)) && patch_call(0x42d1a5, 0x5acf20, reinterpret_cast<void*>(hook_reload)) && patch_call(0x43d7b5, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) && patch_call(0x43e154, 0x43d3e0, reinterpret_cast<void*>(hook_scope)) &&
