@@ -1,28 +1,30 @@
 // The lobby of the split screen: over the main menu, built like the console's (START MATCH, SETTINGS; the players on the right).
 #pragma once
 #include "settings.h"
+#include "maps.h"
 
-struct MapName { const char *file, *name, *picture; };
-const MapName kMaps[] = {{"nazi_zombie_prototype", "Nacht der Untoten", "loadscreen_zombie1"}, {"nazi_zombie_asylum", "Zombie Verr\xfc""ckt", "loadscreen_zombie_asylum"},
-                         {"nazi_zombie_sumpf", "Shi No Numa", "loadscreen_zombie_sumpf"}, {"nazi_zombie_factory", "Der Riese", "loadscreen_zombie_factory"}};
-constexpr int kMapCount = int(sizeof kMaps / sizeof *kMaps);
+int map_count() { return int(g_maps.size()); }
 bool map_there(int i) {  // the game runs in its own folder
-  char path[120];
-  snprintf(path, sizeof path, "zone\\english\\%s.ff", kMaps[i].file);
-  return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+  if (i < 0 || i >= map_count()) return false;
+  return !g_maps[size_t(i)].mod.empty() || is_file("zone\\english\\" + g_maps[size_t(i)].file + ".ff");
 }
 enum { B_START, B_MAP, B_SETTINGS, B_COUNT };
 struct Lobby {
   bool open = false, joined = false, picking = false, playing = false;  // playing: the match was started here, so player 2 takes part
   int line = B_START, map = 0, pick = 0;  // pick: the selected line while the list of maps is open
+  int top = 0;     // the first line of the list that is seen
   DWORD hint = 0;  // until when "player 2 has to join" stands out
 } g_lobby;
 void start_match(const char* map);  // wawss.cpp
-void lobby_open() { g_lobby.open = true, g_lobby.picking = false, g_lobby.line = B_START; }
+constexpr int kRows = 12;           // lines of the list that fit
+void lobby_open() {
+  maps_find();
+  if (g_lobby.map >= map_count()) g_lobby.map = 0;
+  g_lobby.open = true, g_lobby.picking = false, g_lobby.line = B_START; }
 void lobby_close() { g_lobby.open = false, g_lobby.joined = false; }
 void pick_step(int by) {  // to the next map that is installed
-  for (int i = 0; i < kMapCount; i++) {
-    g_lobby.pick = (g_lobby.pick + by + kMapCount) % kMapCount;
+  for (int i = 0; i < map_count(); i++) {
+    g_lobby.pick = (g_lobby.pick + by + map_count()) % map_count();
     if (map_there(g_lobby.pick)) return;
   }
 }
@@ -34,8 +36,9 @@ void lobby_press(int line) {
     case B_START:
       if (!g_lobby.joined) return void(g_lobby.hint = GetTickCount() + 1500);
       g_lobby.open = false, g_lobby.playing = true;
-      return start_match(kMaps[g_lobby.map].file);
-    case B_MAP: return void((g_lobby.picking = true, g_lobby.pick = g_lobby.map));
+      if (const MapEntry& m = g_maps[size_t(g_lobby.map)]; _stricmp(m.mod.c_str(), mod_now().c_str())) return mod_load(m.mod, m.file);
+      else return start_match(m.file.c_str());
+    case B_MAP: return void((maps_find(), g_lobby.map = g_lobby.map < map_count() ? g_lobby.map : 0, g_lobby.picking = true, g_lobby.pick = g_lobby.map));
     default: g_page = true, g_lines[0] = g_lines[1] = 0;
   }
 }
@@ -60,15 +63,15 @@ void lobby_pads(WORD pressed1, WORD pressed2) {  // buttons that went down, once
 }
 int lobby_line_at(float x, float y, int h) {
   const float k = float(h) / 720;
-  for (int i = 0; i < (g_lobby.picking ? kMapCount : int(B_COUNT)); i++) {
+  for (int i = 0; i < (g_lobby.picking ? (map_count() < kRows ? map_count() : kRows) : int(B_COUNT)); i++) {
     const float b = g_lobby.picking ? kUnder + 35 * float(i) : kFirst + kStep * float(i), l = g_lobby.picking ? 370.f : 90.f;
-    if (y / k > b - 25 && y / k <= b + 10 && x / k > l && x / k < l + 340) return i;
+    if (y / k > b - 25 && y / k <= b + 10 && x / k > l && x / k < l + 340) return g_lobby.picking ? i + g_lobby.top : i;
   }
   return -1;
 }
 // The pictures of the maps: their loading screens. The menus do not have them, so the game loads them for us (0x73c540, from its own files);
 // around each stands a copy of a material of the menus.
-struct MapPicture { uint32_t image[12]; uint32_t material[28]; uint32_t texture[4]; bool tried, there; } g_mapPictures[kMapCount];
+struct MapPicture { uint32_t image[12]; uint32_t material[28]; uint32_t texture[4]; bool tried, there; } g_mapPictures[kOwnMaps];
 void* picture(MapPicture& m, const char* name, const void* material) {  // material: what the copy is made of
   if (!material) return nullptr;
   const auto* like = static_cast<const uint32_t*>(material);
@@ -90,7 +93,7 @@ void* picture(MapPicture& m, const char* name, const void* material) {  // mater
   if (memcmp(now, m.material, sizeof now) || memcmp(texture, m.texture, sizeof texture)) memcpy(m.texture, texture, sizeof texture), memcpy(m.material, now, sizeof now);
   return m.material;
 }
-void* map_picture(int i) { return map_there(i) ? picture(g_mapPictures[i], kMaps[i].picture, g_art.back) : nullptr; }
+void* map_picture(int i) { return i < kOwnMaps && map_there(i) ? picture(g_mapPictures[i], g_maps[size_t(i)].picture, g_art.back) : nullptr; }
 void draw_map_picture(int i, float x, float y, float w, float h, float k) {
   if (void* const m = map_picture(i)) reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, const float*, void*)>(0x6f58e0)(x * k, y * k, w * k, h * k, 0, 0, 1, 1, kWhite, m);
 }
@@ -104,18 +107,27 @@ void draw_picker(int w, int h, bool ps) {  // the console's MISSION SELECT
   page_frame(float(w), float(h), k, dark, "SETTINGS");
   line_back(kUnder, false, ps, k);
   put(kWhite, "MISSION SELECT", kLeft, kUnder, k);
-  for (int i = 0; i < kMapCount; i++) {
+  int& top = g_lobby.top;
+  if (g_lobby.pick < top) top = g_lobby.pick;
+  if (g_lobby.pick >= top + kRows) top = g_lobby.pick - kRows + 1;
+  if (top > map_count() - kRows) top = map_count() > kRows ? map_count() - kRows : 0;
+  for (int i = top; i < map_count() && i < top + kRows; i++) {
     const bool on = i == g_lobby.pick;
-    const float y = kUnder + 35 * float(i);
+    const float y = kUnder + 35 * float(i - top);
     line_back(y, on, ps, k, 404);
-    put(on ? kGold : map_there(i) ? kGrey : kDark, kMaps[i].name, 404, y, k);
+    put(on ? kGold : map_there(i) ? kGrey : kDark, g_maps[size_t(i)].name.c_str(), 404, y, k);
+  }
+  if (map_count() > kRows) {  // where in the list
+    char t[40];
+    snprintf(t, sizeof t, "%d / %d", g_lobby.pick + 1, map_count());
+    put(kDark, t, 780, 612, k, kSmall);
   }
   const float x = right + 944;
   ui_rect((right + 915) * k, (kStripEnd + 1) * k, float(w) - (right + 915) * k, (kPictureEnd - kStripEnd - 1) * k, side);
   ui_rect((right + 915) * k, (kStripEnd + 1) * k, 1, (kPictureEnd - kStripEnd - 1) * k, line);
   draw_map_picture(g_lobby.pick, x, 151, 240, 150, k);
-  put(kGrey, "Nazi Zombies", x, 327, k, kSmall);
-  put(kGrey, kMaps[g_lobby.pick].name, x, 349, k, kSmall);
+  put(kGrey, g_lobby.pick < kOwnMaps ? "Nazi Zombies" : "Custom Map", x, 327, k, kSmall);
+  put(kGrey, g_maps[size_t(g_lobby.pick)].name.c_str(), x, 349, k, kSmall);
   fade(x * k, 374 * k, 120 * k, 1, 0.5f, 0.5f, 0.5f, 0.1f, 1), fade((x + 120) * k, 374 * k, 120 * k, 1, 0.5f, 0.5f, 0.5f, 1, 0.1f);
   static const char* const about[] = {"Fight for the survival of your", "team against the horde of", "undead Nazis."};
   for (int i = 0; i < 3; i++) put(soft, about[i], x, 402 + 25.5f * float(i), k, kSmall);
@@ -137,7 +149,7 @@ void draw_lobby(int w, int h) {
   }
   char t[120];
   draw_map_picture(g_lobby.map, 117, 423.5f, 320, 179, k);
-  snprintf(t, sizeof t, "Nazi Zombies on %s", kMaps[g_lobby.map].name);
+  snprintf(t, sizeof t, "Nazi Zombies on %s", g_maps[size_t(g_lobby.map)].name.c_str());
   put(kGrey, t, 117, 620, k, kSmall);
   // the players, on the right as wide as the console's list
   const float pl = float(w) / k - 504, pw = 408, x = pl + 23, top = (kStripEnd + 1) * k, high = (kPictureEnd - kStripEnd - 1) * k;

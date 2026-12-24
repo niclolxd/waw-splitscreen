@@ -1583,9 +1583,11 @@ void settings_apply() {
   if (const uintptr_t v = at<uintptr_t>(0x305840c)) at<float>(v + 0x10) = 0.2f + 0.2f * float(g_set.sens[0]);
   if (const uintptr_t v = at<uintptr_t>(0x300ffe4)) at<uint8_t>(v + 0x10) = g_set.invert[0];
 }
+bool g_letGo = false;  // after a swap the button still down belongs to the other player and would count as pressed anew: first everything has to be let go
 void swap_controllers() {
   if (g_pads[0].slot < 0 || g_pads[1].slot < 0) return;  // with one controller there is nothing to swap
   pads_swap();
+  g_letGo = true;
   if (g_lobby.open) settings_save();
   if (g_second >= 0) g_menuOf2 = !g_menuOf2;  // the menu stays with the one who holds it
   logf("controllers swapped: player 1 slot %d, player 2 slot %d", g_pads[0].slot, g_pads[1].slot);
@@ -1889,6 +1891,7 @@ void menu_first() {  // with a controller a new menu begins with a line selected
 constexpr struct { WORD button; int key; bool again; } kMenuKeys[] = {
     {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
 WORD menu_buttons(const XPad& p) {  // the stick counts as D-pad
+  if (g_letGo) return 0;
   return WORD(p.buttons | (p.ly > 18000 ? X_UP : 0) | (p.ly < -18000 ? X_DOWN : 0) | (p.lx < -18000 ? X_LEFT : 0) | (p.lx > 18000 ? X_RIGHT : 0));
 }
 void page_pads() {  // our settings: each player in their own column
@@ -1906,6 +1909,7 @@ void page_pads() {  // our settings: each player in their own column
   }
 }
 void menu_pad() {
+  if (g_letGo && !first_pad().buttons && !second_pad().buttons) g_letGo = false;
   const bool page = g_page;
   page_pads();
   static WORD was = 0;
@@ -1919,7 +1923,7 @@ void menu_pad() {
   if (up) pointer_frame((b & ~before) || second_pad().buttons), menu_first();
   if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
   static WORD was2 = 0;
-  const WORD b2 = second_pad().buttons, new2 = b2 & ~was2;
+  const WORD b2 = g_letGo ? 0 : second_pad().buttons, new2 = b2 & ~was2;
   was2 = b2;
   if (page || g_page) return;
   if (g_lobby.open) {
@@ -1990,7 +1994,7 @@ void pause_frame() {
 }
 void start_match(const char* map) {
   char t[400];
-  snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") != nullptr, map);
+  snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") || !mod_now().empty(), map);
   g_play = true;
   settings_apply();
   logf("starting %s", map);
@@ -2135,6 +2139,7 @@ void every_frame() {
     static bool started = false;
     static int told = -1;
     if (const int s = at<int>(0x305842c) * 0x10000 + at<int>(0x3058424); s != told) told = s, logf("state %d, keys %x, map \"%s\"", s >> 16, s & 0xffff, g_playMap);
+    started |= g_modWait.on;
     if (!started) {
       if (at<int>(0x305842c) > 2 || !(at<int>(0x3058424) & 0x10)) menu = 0;
       else if (!menu) menu = GetTickCount() | 1;
@@ -2166,7 +2171,20 @@ void every_frame() {
     if (static const uintptr_t v = setting("snd_volume"); v) g_tuneVolume = at<float>(v + 0x10);
     static bool played = false;
     played |= match;
-    if (played && main_menu() && !g_playMap[0]) played = g_lobby.playing = false, lobby_open();  // back where the match began
+    if (g_modWait.on && at<int>(0x305842c) <= 2 && GetTickCount() - g_modWait.asked > 1500) {  // the menu has to be back, and to have settled
+      if (!(at<int>(0x3058424) & 0x10) || _stricmp(mod_now().c_str(), g_modWait.mod.c_str())) g_modWait.ready = 0;
+      else if (!g_modWait.ready) g_modWait.ready = GetTickCount() | 1;
+      else if (GetTickCount() - g_modWait.ready > 2500) {
+        g_modWait.on = false;
+        if (g_modWait.map.empty()) lobby_open();
+        else start_match(g_modWait.map.c_str());
+      }
+    }
+    if (played && main_menu() && !g_playMap[0]) {
+      played = g_lobby.playing = false;
+      if (mod_now().empty()) lobby_open();
+      else mod_load("", "");  // the lobby is made of the game's own menus
+    }  // back where the match began
     was = match;
     g_views = g_second >= 0 ? 2 : 1;
   }
