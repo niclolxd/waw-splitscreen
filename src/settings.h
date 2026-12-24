@@ -15,21 +15,29 @@ struct Row { float x, y; int w; };  // a line the game has drawn: where, how wid
 struct MenuLook {
   void *font = nullptr, *titleFont = nullptr;
   float sx = 1, sy = 1, titleX = 0, titleY = 0, titleSx = 1, titleSy = 1;
-  Row quit{}, above{};
-  bool left = false;          // the main menu, whose lines begin on the left
-  DWORD aboveAt = 0;
+  Row quit{}, above{}, online{}, lan{};
+  bool left = false;          // the COOPERATIVE menu, whose lines begin on the left
+  DWORD aboveAt = 0, onlineAt = 0, lanAt = 0;
   DWORD at = 0;               // when QUIT was last drawn: only then is the entry there
 } g_look;
 bool g_page = false;          // the page is open
 int g_line = 0, g_whose = 0;  // selected line, player whose settings are shown
 void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy) {  // every text the game draws
   if (!strcmp(s, "QUIT")) g_look.font = font, g_look.sx = sx, g_look.sy = sy, g_look.quit = {x, y, raw_width(s, 0, font)}, g_look.at = GetTickCount();
-  else if (!strcmp(s, "RESTART LEVEL") || !strcmp(s, "CREDITS")) g_look.above = {x, y, 0}, g_look.aboveAt = GetTickCount(), g_look.left = *s == 'C';
+  else if (!strcmp(s, "RESTART LEVEL")) g_look.above = {x, y, 0}, g_look.aboveAt = GetTickCount();
+  else if (!strcmp(s, "HOST ONLINE")) g_look.online = {x, y, 0}, g_look.onlineAt = GetTickCount();
+  else if (!strcmp(s, "HOST LAN")) g_look.lan = {x, y, 0}, g_look.lanAt = GetTickCount();
   else if (!strcmp(s, "PAUSED") || !strcmp(s, "SOLO/CO-OP")) g_look.titleFont = font, g_look.titleSx = sx, g_look.titleSy = sy, g_look.titleX = x, g_look.titleY = y;
 }
 bool g_entryMenu = false;       // one of the menus with our entry is in front
-bool entry_there() { return g_entryMenu && g_look.font && g_look.titleFont && GetTickCount() - g_look.at < 200 && GetTickCount() - g_look.aboveAt < 200 && g_look.quit.y > g_look.above.y; }
-float line_step() { return g_look.quit.y - g_look.above.y; }
+bool entry_there() {
+  const DWORD now = GetTickCount();
+  if (!g_entryMenu || !g_look.font || !g_look.titleFont) return false;
+  if (g_look.left) return now - g_look.onlineAt < 200 && now - g_look.lanAt < 200 && g_look.lan.y > g_look.online.y;
+  return now - g_look.at < 200 && now - g_look.aboveAt < 200 && g_look.quit.y > g_look.above.y;
+}
+Row entry_above() { return g_look.left ? g_look.online : g_look.quit; }  // the line our entry stands below
+float line_step() { return g_look.left ? (g_look.lan.y - g_look.online.y) / 2 : g_look.quit.y - g_look.above.y; }  // HOST LAN was moved down by one line for us
 const float kGold[4] = {0.95f, 0.68f, 0.17f, 1}, kGrey[4] = {0.72f, 0.73f, 0.73f, 1}, kDark[4] = {0.45f, 0.46f, 0.46f, 1}, kWhite[4] = {1, 1, 1, 1};
 float text_w(const char* s, void* font, float sx) { return raw_width(s, 0, font) * sx; }
 bool g_hideTexts = false, g_ours = false;  // the texts of the main menu rest below our pages
@@ -44,8 +52,9 @@ void bar(float x, float y, float w, float h, bool right) {  // the light bar beh
 }
 struct EntryBox { float l, t, r, b, right; };
 EntryBox entry_box() {  // as wide as the game's own entries, one line below QUIT
-  const float right = g_look.quit.x + float(g_look.quit.w) * g_look.sx, step = line_step(), base = g_look.quit.y + step;
-  if (g_look.left) return {g_look.quit.x - step * 0.6f, base - step * 0.78f, g_look.quit.x + step * 8, base + step * 0.2f, right};
+  const Row a = entry_above();
+  const float right = a.x + float(a.w) * g_look.sx, step = line_step(), base = a.y + step;
+  if (g_look.left) return {a.x - step * 0.6f, base - step * 0.78f, a.x + step * 8, base + step * 0.2f, right};
   return {right - step * 9, base - step * 0.78f, right + step * 0.3f, base + step * 0.2f, right};
 }
 bool over_entry(float x, float y) {
@@ -57,7 +66,7 @@ void draw_entry(float px, float py) {
   const EntryBox b = entry_box();
   const bool on = over_entry(px, py);
   if (on) bar(b.l, b.t, b.r - b.l, b.b - b.t, !g_look.left);
-  shadowed(on ? kGold : kGrey, "SPLIT-SCREEN", g_look.font, g_look.left ? g_look.quit.x : b.right - text_w("SPLIT-SCREEN", g_look.font, g_look.sx), g_look.quit.y + line_step(), g_look.sx, g_look.sy);
+  shadowed(on ? kGold : kGrey, "SPLIT-SCREEN", g_look.font, g_look.left ? entry_above().x : b.right - text_w("SPLIT-SCREEN", g_look.font, g_look.sx), entry_above().y + line_step(), g_look.sx, g_look.sy);
 }
 
 enum { L_SENS, L_INVERT, L_FOV, L_RUMBLE, L_LAYOUT, L_PLACE, L_HUD, L_SWAP, L_COUNT };

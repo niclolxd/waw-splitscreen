@@ -1132,14 +1132,29 @@ uintptr_t front_menu() {
     if (const uintptr_t m = at<uintptr_t>(0x208e920 + 0x834 + i * 4); m && (at<int>(m + 0x50) & 6) == 6) return m;
   return 0;
 }
-bool entry_menu() {  // the two menus with our entry, and no question in front of them
+void make_room(uintptr_t menu) {  // COOPERATIVE: the lines from HOST LAN on go down by one, SPLIT-SCREEN stands there as on the console
+  const uintptr_t* const items = at<uintptr_t*>(menu + 0x11c);
+  const int n = at<int>(menu + 0xa4);
+  float from = 0;
+  for (int i = 0; i < n; i++)
+    if (const char* s = items[i] ? at<const char*>(items[i]) : nullptr; s && !strcmp(s, "hostlan")) from = at<float>(items[i] + 8);
+  if (fabsf(from - 148) > 1) return;  // done already, or another menu than the one we know
+  for (int i = 0; i < n; i++) {
+    const uintptr_t e = items[i];
+    if (!e || at<float>(e + 4) != 30 || at<float>(e + 16) != 22 || at<float>(e + 8) < from) continue;
+    at<float>(e + 8) += 24, at<float>(e + 32) += 24;
+  }
+}
+bool entry_menu() {  // the two menus with our entry (the pause menu and COOPERATIVE), and no question in front of them
   const uintptr_t m = front_menu();
   const char* name = m ? at<const char*>(m) : nullptr;
 #ifdef WAWSS_TEST
   static char told[64] = "";
   if (name && strncmp(told, name, 63)) snprintf(told, sizeof told, "%s", name), logf("menu in front: %s", name);
 #endif
-  return name && (!strcmp(name, "pausedmenu") || !strncmp(name, "main", 4));
+  g_look.left = name && !strcmp(name, "main_online");
+  if (g_look.left) make_room(m);
+  return name && (g_look.left || !strcmp(name, "pausedmenu"));
 }
 bool pointer(float* x, float* y) {  // in the picture
   const HWND w = GetForegroundWindow();
@@ -1234,13 +1249,29 @@ void rumble_frame() {  // once per picture
 void menu_step(int dx, int dy) {
   Spot s[200];
   int n = menu_spots(s, 190);
-  if (entry_there()) {  // below QUIT the menu has entries nobody sees; ours is there
-    int k = 0;
+  const uintptr_t m = front_menu();
+  if (m && at<const char*>(m) && !strncmp(at<const char*>(m), "main", 4)) {  // only the column of lines: not the online button in the corner, nor BACK
+    int most = 0, k = 0;
+    float column = 0;
+    for (int i = 0; i < n; i++) {
+      int same = 0;
+      for (int j = 0; j < n; j++) same += fabsf(s[j].x - s[i].x) < 4;
+      if (same > most) most = same, column = s[i].x;
+    }
     for (int i = 0; i < n; i++)
-      if (s[i].y < g_look.quit.y + line_step() * 0.3f) s[k++] = s[i];
+      if (fabsf(s[i].x - column) < 4) s[k++] = s[i];
     n = k;
+  }
+  if (entry_there()) {
+    if (!g_look.left) {  // below QUIT the pause menu has entries nobody sees; ours is there
+      int k = 0;
+      for (int i = 0; i < n; i++)
+        if (s[i].y < g_look.quit.y + line_step() * 0.3f) s[k++] = s[i];
+      n = k;
+    }
     const EntryBox b = entry_box();
-    s[n++] = {n > 1 ? s[0].x : (b.l + b.r) / 2, (b.t + b.b) / 2};
+    const float x = n ? s[0].x : (b.l + b.r) / 2;
+    s[n++] = {x > b.l && x < b.r ? x : (b.l + b.r) / 2, (b.t + b.b) / 2};
   }
   const HWND w = GetForegroundWindow();
   DWORD pid = 0;
@@ -1257,6 +1288,9 @@ void menu_step(int dx, int dy) {
     const float d = onOne ? along + beside * 2 : s[i].y * 4 + s[i].x;  // not on any yet: the first one
     if (d < least) least = d, best = i;
   }
+  if (best < 0 && dy)  // past the last line: around to the first, and back
+    for (int i = 0; i < n; i++)
+      if (const float d = (s[i].y - c.y) * dy + fabsf(s[i].x - c.x) * 2; d < least) least = d, best = i;
   if (best < 0) return;
   c = {LONG(s[best].x + 0.5f), LONG(s[best].y + 0.5f)};
   ClientToScreen(w, &c);
