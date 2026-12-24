@@ -208,6 +208,7 @@ struct Refdef { int x, y, w, h; float tanX, tanY, unknown, eye[3], more, axis[9]
 extern int g_second;
 uintptr_t player_state(int n);
 extern float g_p2Zoom, g_p2Gun[2], g_p2Most[2];
+float g_p2Look[2] = {};  // as last sent
 extern bool g_p2GunKnown;
 uintptr_t client(int n);
 extern "C" bool g_inP2c;  // player 2's client game is in place
@@ -542,6 +543,7 @@ void log_angles() {
 }
 #endif
 void notes_keep() { memcpy(g_notes, reinterpret_cast<void*>(0x307d668), sizeof g_notes); }
+float p2_yaw();
 bool g_smooth = false;  // "!smooth": where player 2 is, picture by picture
 void notes_back() {
 #ifdef WAWSS_TEST
@@ -551,7 +553,11 @@ void notes_back() {
     const float dx = hypotf(at<float>(0x351df70) - x, 0), nx = at<float>(0x351df74), ny = at<float>(0x351e078);
     (void)dx;
     static float y = 0;
-    snprintf(t + strlen(t), sizeof t - strlen(t), " %.1f/%.1f", double(hypotf(at<float>(0x351df70) - x, nx - y)), double(remainderf(ny - yaw, 360)));
+    static float want = 0;
+    static int last = 0, cg = 0;
+    const int c2 = *reinterpret_cast<int*>(g_cmds2 + (g_cmd2 & 127) * 0x38);
+    snprintf(t + strlen(t), sizeof t - strlen(t), " %.1f|%.2f,%.2f,c%d,g%d,s%d", double(hypotf(at<float>(0x351df70) - x, nx - y)), double(remainderf(ny - yaw, 360)), double(remainderf(p2_yaw() - want, 360)), c2 - last, at<int>(0x351df34) - cg, in<int>(g_snaps[g_snapNow], 8) - at<int>(0x351df34));
+    want = p2_yaw(), last = c2, cg = at<int>(0x351df34);
     x = at<float>(0x351df70), y = nx, yaw = ny;
     if (strlen(t) > 700) logf("STEPS%s", t), t[0] = 0;
   }
@@ -596,8 +602,18 @@ __attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in e
   __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; 1: pushl $0x6af610; ret");
 }
 int hook_check_paused();
+extern "C" void on_predicted() {  // player 2 looks where the stick says, also in the picture after a step of the server
+  const uintptr_t ps = 0x351df50;
+  if (!g_inP2c || (at<int>(ps + 4) != 0 && at<int>(ps + 4) != 6)) return;
+  const float pitch = remainderf(g_p2Look[0] + at<float>(ps + 0x7c), 360), yaw = remainderf(g_p2Look[1] + at<float>(ps + 0x80), 360);
+  if (fabsf(remainderf(pitch - at<float>(ps + 0x124), 360)) < 25 && fabsf(remainderf(yaw - at<float>(ps + 0x128), 360)) < 25) at<float>(ps + 0x124) = pitch, at<float>(ps + 0x128) = yaw;
+}
+__attribute__((naked)) void hook_predict() {  // 0x4625ef
+  __asm__("movl $0x666370, %ecx; call *%ecx; pushal; call _on_predicted; popal; ret");
+}
 bool install_once() {
   return patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
+         patch_call(0x4625ef, 0x666370, reinterpret_cast<void*>(hook_predict)) &&
          patch_call(0x4625dc, 0x5fa850, reinterpret_cast<void*>(once_mouse)) && patch_call(0x4625e3, 0x63e940, reinterpret_cast<void*>(once_command)) &&
          patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
          patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear)) && patch_call(0x636773, 0x635bb0, reinterpret_cast<void*>(hook_check_paused));
@@ -749,6 +765,9 @@ struct Player2 {
   DWORD last, crouchDown;
   bool sprint;
 } g_p2{};
+#ifdef WAWSS_TEST
+float p2_yaw() { return g_p2.yaw; }
+#endif
 #ifdef WAWSS_TEST
 XPad g_fake2{};
 DWORD g_fake2Until = 0;
@@ -940,6 +959,7 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
   else at<float>(0x307d6d0) = -at<float>(p + 0x7c), at<float>(0x307d6d4) = yaw - at<float>(p + 0x80);
 }
 #endif
+extern bool g_smooth;
 void second_player() {  // every frame
   if (!at<uintptr_t>(0x23d4ae8)) return void((g_second = -1, g_joinSoon = false));  // the match is over: its data is gone, and this runs while the menu loads, too
   if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
@@ -961,10 +981,19 @@ void second_player() {  // every frame
   if (g_p2New) g_p2New = false, g_p2 = {};
   server_messages(cl);
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server
-  if (time <= at<int>(cl + 0x11108)) return;
+  static int last = 0;  // our own note: a step of the server sets that of the client back, and one moment was sent twice
+  if (time == last || time <= at<int>(cl + 0x11108)) return;
+  last = time;
   const UserCmd c = p2_command(player_state(g_second), time);
   g_p2Weapon = reinterpret_cast<const uint8_t*>(&c)[0x14];
+  g_p2Look[0] = g_p2.pitch, g_p2Look[1] = g_p2.yaw;
   memcpy(g_cmds2 + (++g_cmd2 & 127) * 0x38, &c, 0x38);
+#ifdef WAWSS_TEST
+  if (g_smooth) {
+    static int n = 0;
+    if (n++ > 220 && n < 262) logf("CMD time %d, yaw %.3f, ms %d, delta %.3f, server %d, view %.3f", time, double(g_p2.yaw), at<int>(0x48ae4e0), double(at<float>(player_state(g_second) + 0x80)), at<int>(0x2547084), double(at<float>(player_state(g_second) + 0x128)));
+  }
+#endif
   client_think_(cl, &c);
 }
 
