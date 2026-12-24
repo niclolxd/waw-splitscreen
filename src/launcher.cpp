@@ -1,6 +1,8 @@
 // Starts World at War and loads wawss.dll into it. Usage: wawss.exe [-game FOLDER] [arguments for the game]
 #include <windows.h>
 #include <shellapi.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 static int fail(const wchar_t* text) { return MessageBoxW(nullptr, text, L"World at War split-screen", MB_ICONERROR), 1; }
 static std::wstring folder_of(std::wstring p) { return p.substr(0, p.find_last_of(L"\\/") + 1); }
@@ -10,6 +12,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   const std::wstring here = folder_of(self), dll = here + L"wawss.dll";
   int n = 0;
   wchar_t** a = CommandLineToArgvW(GetCommandLineW(), &n);
+  // Started without arguments (from Steam, or by a double-click): those in start.txt beside us.
+  if (n < 2) {
+    if (FILE* f = _wfopen((here + L"start.txt").c_str(), L"r")) {
+      char line[1000] = "";
+      if (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        wchar_t wide[1000];
+        if (MultiByteToWideChar(CP_UTF8, 0, line, -1, wide, 1000)) a = CommandLineToArgvW((std::wstring(L"start ") + wide).c_str(), &n);
+      }
+      fclose(f);
+    }
+  }
   std::wstring game = here, args;
   for (int i = 1; i < n; i++) {
     if (!wcscmp(a[i], L"-game") && i + 1 < n) game = std::wstring(a[++i]) + L"\\";
