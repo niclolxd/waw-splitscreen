@@ -50,9 +50,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
   __asm__ volatile("call *%2" : "+a"(text), "+c"(client) : "r"(fn) : "edx", "cc", "memory");
 }
 
-struct XPad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
-using XInputGetState_t = DWORD(WINAPI*)(DWORD, XPad*);
-XInputGetState_t g_xget = nullptr;
+#include "pads.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -69,20 +67,24 @@ DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 
     return ERROR_SUCCESS;
   }
 #endif
-  return g_xget(i, out);
+  if (i || !g_pads[0].on) return i ? g_xget(i, out) : DWORD(ERROR_DEVICE_NOT_CONNECTED);
+  static DWORD count = 0;
+  *out = g_pads[0].now;
+  out->packet = ++count;
+  return ERROR_SUCCESS;
 }
 
 using XInputGetCapabilities_t = DWORD(WINAPI*)(DWORD, DWORD, void*);
 XInputGetCapabilities_t g_xcaps = nullptr;
 DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game decides whether there is a controller (0x5f8e60)
+  bool on = !i && g_pads[0].on;
 #ifdef WAWSS_TEST
-  if (g_fakeOn) {
-    memset(out, 0xff, 20);
-    *static_cast<BYTE*>(out) = 1, static_cast<BYTE*>(out)[1] = 1;
-    return ERROR_SUCCESS;
-  }
+  on |= g_fakeOn;
 #endif
-  return g_xcaps(i, flags, out);
+  if (!on) return i ? g_xcaps(i, flags, out) : DWORD(ERROR_DEVICE_NOT_CONNECTED);
+  memset(out, 0xff, 20);
+  *static_cast<BYTE*>(out) = 1, static_cast<BYTE*>(out)[1] = 1;
+  return ERROR_SUCCESS;
 }
 
 extern int g_views;
@@ -117,6 +119,13 @@ void mailbox() {
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
     if (!strcmp(lines[i], "!join")) join();
+    if (!strcmp(lines[i], "!diff")) {  // player 1: as the server has it, as it arrives
+      int n = 0;
+      for (int o = 0x40; o < 0x20ac && n < 60; o += 4) {
+        const uintptr_t s = at<uintptr_t>(0x23d4ae8) + o, c = at<uintptr_t>(0x34732e0) + 0xc + o;
+        if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
+      }
+    }
     if (!strcmp(lines[i], "!ps"))
       for (int k = 0; k < 2; k++) {
         char t[2000] = "";
@@ -245,6 +254,7 @@ __attribute__((naked)) int __cdecl call_draw_frame(int time, int client, int a, 
 // ---- player 2's own client game ----
 // The PC version has one client game. World, effects and animations stay shared; eyes, gun and HUD of player 2 have a copy that lies in
 // place while their half is made. It is fed with what the server would send them (docs/NOTES.md).
+int g_p2Weapon = 0;  // in hand, as player 2 wants it
 struct Region { uintptr_t at; uint32_t size; };
 constexpr Region kOwn[] = {
     {0x34732b8, 0x2c},                 // client game: number of the player, snapshots in use
@@ -291,6 +301,11 @@ void take_snapshot() {  // the newest picture of the server for player 2
   in<int>(s, 4) = 0;
   in<int>(s, 8) = g_snapTime;
   memcpy(s + 0xc, reinterpret_cast<void*>(f), kPs);
+  // Sizes of texts go over the network as tenths above 1 in six bits: 32 arrives as 6.4, and the texts were made to look right that way.
+  for (int i = 0; i < 31; i++) {  // texts of the scripts: +0xbd4, 0xac each, size at +0x14
+    float& size = in<float>(s, 0xc + 0xbd4 + i * 0xac + 0x14);
+    if (in<int>(s, 0xc + 0xbd4 + i * 0xac)) size = 1 + float(int(floorf((size - 1) * 10 + 0.5f)) & 63) / 10;
+  }
   for (int i = 0; i < 3; i++) in<int>(s, 0x20b8 + i * 4) = n[i];
   in<int>(s, 0x20c4) = 0;  // marks of bullets on bodies (0x672560): on the shared bodies already
   s[0xe0c8] = 0;
@@ -318,6 +333,7 @@ void own_in() {
   if (!g_ownReady) own_begin();
   swap_own();
   g_inP2 = true;
+  if (g_p2Weapon && at<int>(0x352b584) != g_p2Weapon) at<int>(0x352b584) = g_p2Weapon, at<int>(0x352b588) = at<int>(0x351df34);  // ammo and name are about this one
   at<void*>(0x34732dc) = g_snaps[g_snapNow ^ 1];
   at<void*>(0x34732e0) = g_snaps[g_snapNow];
 }
@@ -471,8 +487,7 @@ XPad second_pad() {
 #ifdef WAWSS_TEST
   if (GetTickCount() < g_fake2Until) return g_fake2;
 #endif
-  if (!g_xget || g_xget(1, &p) != ERROR_SUCCESS) return XPad{};
-  return p;
+  return p = g_pads[1].now;
 }
 float stick(int v, int dead) {  // -1..1 outside the dead zone
   const float a = v < 0 ? -float(v) : float(v);
@@ -493,6 +508,15 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
     if (sscanf(text, "a %d", &n) == 1) g_p2.weapon = n;
   }
   at<int>(cl + 0x443d * 4) = newest;  // all received
+}
+void next_weapon(uintptr_t ps) {  // Y: the next real gun in the bag (+0x154 of a weapon: 0 gun, 1 grenade, 2 item, 3 second mode)
+  const int most = at<int>(0x46de3bc), now = g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104);
+  if (most < 1 || most > 128) return;
+  for (int i = 1; i < most; i++) {
+    const int w = (now - 1 + i) % most + 1;
+    const uintptr_t def = at<uintptr_t>(0x8f6770 + w * 4);
+    if ((at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) >> (w & 31) & 1) && def && at<int>(def + 0x154) == 0) return void(g_p2.weapon = w);
+  }
 }
 UserCmd p2_command(uintptr_t ps, int time) {
   UserCmd c{};
@@ -523,6 +547,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
     if (g_p2.stance) g_p2.stance = g_p2.stance == kProne ? kCrouch : 0;
     else b |= kJump;
   }
+  if (pressed & 0x8000) next_weapon(ps);
   if (pressed & 0x0040) g_p2.sprint = true;
   if (ly < 0.5f) g_p2.sprint = false;
   if (g_p2.sprint) b |= kSprint, g_p2.stance = 0;
@@ -560,10 +585,37 @@ void second_player() {  // every frame
   const int time = at<int>(0x2547084);
   if (time <= at<int>(cl + 0x11108)) return;
   const UserCmd c = p2_command(player_state(g_second), time);
+  g_p2Weapon = reinterpret_cast<const uint8_t*>(&c)[0x14];
   client_think_(cl, &c);
 }
 
+char g_playMap[64] = "";
+bool g_play = false;  // "-split" behind wawss.exe: player 2 joins every match by themselves, the picture splits
 void every_frame() {
+  pads_poll();
+  if (g_play) {
+    // "-map NAME": straight into it, once the menu has been there for a while (what is asked for earlier gets lost)
+    static DWORD menu = 0;
+    static bool started = false;
+    static int told = -1;
+    if (const int s = at<int>(0x305842c) * 0x10000 + at<int>(0x3058424); s != told) told = s, logf("state %d, keys %x, map \"%s\"", s >> 16, s & 0xffff, g_playMap);
+    if (!started && g_playMap[0]) {
+      if (at<int>(0x305842c) > 2 || !(at<int>(0x3058424) & 0x10)) menu = 0;
+      else if (!menu) menu = GetTickCount() | 1;
+      else if (GetTickCount() - menu > 4000) {
+        started = true;
+        char t[400];
+        snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(g_playMap, "zombie") != nullptr, g_playMap);
+        logf("starting %s", g_playMap);
+        console(t);
+      }
+    }
+    const bool match = at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4;
+    static bool was = false;
+    if (match && !was && g_second < 0) g_joinSoon = true;
+    was = match;
+    g_views = g_second >= 0 ? 2 : 1;
+  }
   second_player();
 #ifdef WAWSS_TEST
   mailbox();
@@ -604,6 +656,9 @@ DWORD WINAPI init(void*) {
   AddVectoredExceptionHandler(1, on_crash);
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
+  pads_init();
+  g_play = strstr(GetCommandLineA(), "-split") != nullptr;
+  if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
                                 patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&

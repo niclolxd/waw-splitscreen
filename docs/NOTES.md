@@ -63,3 +63,7 @@ Player 1's own body is not in player 1's list: it comes from player 2's.
 
 HUD: 0x47a1c0 (structure in edi; x, y, w, h on the stack) fills the placement 0x957318 for a picture of that size; 0x957360 and 0x9573a8 are those for
 the whole screen. Tried: a whole match of Nacht der Untoten (90 s) until game over, both players down, back in the menu.
+
+Sizes of script texts (31 in the playerState from +0xbd4, 0xac each, size at +0x14) travel as (size - 1) * 10 in six bits; `take_snapshot` does the same.
+Weapons: 0x8f6770 list of definitions, +0x154 kind (0 gun, 1 grenade, 2 item, 3 second mode), bag at playerState +0x7fc (bits), chosen one 0x352b584.
+Start: `wawss.exe -game FOLDER -split -map nazi_zombie_prototype`. Pads: src/pads.h, first one found is player 1's.
