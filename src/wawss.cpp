@@ -51,6 +51,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 }
 
 #include <mmsystem.h>
+#include <tlhelp32.h>
 #include "pads.h"
 #include "buttons.h"
 #ifdef WAWSS_TEST
@@ -811,10 +812,29 @@ void every_frame() {
 using PeekMessage_t = BOOL(WINAPI*)(MSG*, HWND, UINT, UINT, UINT);
 PeekMessage_t g_peek = nullptr;
 DWORD g_mainThread = 0;
+DWORD first_thread() {  // the one the program began with runs the main loop; others ask for messages too, while files load
+  DWORD id = 0;
+  ULONGLONG oldest = ~0ull;
+  const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  THREADENTRY32 e{sizeof e};
+  for (BOOL ok = Thread32First(all, &e); ok; ok = Thread32Next(all, &e)) {
+    if (e.th32OwnerProcessID != GetCurrentProcessId()) continue;
+    const HANDLE t = OpenThread(THREAD_QUERY_INFORMATION, FALSE, e.th32ThreadID);
+    FILETIME made, x, y, z;
+    if (t && GetThreadTimes(t, &made, &x, &y, &z)) {
+      const ULONGLONG at = ULONGLONG(made.dwHighDateTime) << 32 | made.dwLowDateTime;
+      if (at < oldest) oldest = at, id = e.th32ThreadID;
+    }
+    if (t) CloseHandle(t);
+  }
+  CloseHandle(all);
+  return id;
+}
 BOOL WINAPI hook_peek(MSG* m, HWND w, UINT a, UINT b, UINT remove) {
   const BOOL r = g_peek(m, w, a, b, remove);
   if (!r) {
-    if (!g_mainThread) g_mainThread = GetCurrentThreadId(), logf("main loop reached, thread %lu", g_mainThread);
+    static bool said = false;
+    if (!said) said = true, logf("first asked for messages by thread %lu, the program's own is %lu", GetCurrentThreadId(), g_mainThread);
     if (GetCurrentThreadId() == g_mainThread) every_frame();
   }
   return r;
@@ -850,6 +870,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
+  g_mainThread = first_thread();
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;
 }

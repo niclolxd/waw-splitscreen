@@ -24,13 +24,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   STARTUPINFOW si{sizeof si};
   PROCESS_INFORMATION pi;
   if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, game.c_str(), &si, &pi)) return fail(L"The game cannot be started.");
-  // Steam's wrapper unlocks the program first: wait until a known place reads as it should.
-  static const BYTE want[8] = {0x55,0x56,0x57,0x68,0xf8,0x90,0x29,0x02};
+  AllowSetForegroundWindow(pi.dwProcessId);  // in fullscreen the game sleeps until it is in front
+  // Steam's wrapper unlocks the program first, from the front to the end: wait until places all over it read as they should.
+  static const struct { DWORD at; BYTE want[8]; } places[] = {
+      {0x401010, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0xf3, 0x0f}}, {0x594200, {0x55, 0x56, 0x57, 0x68, 0xf8, 0x90, 0x29, 0x02}},
+      {0x6f5f10, {0x8b, 0x44, 0x24, 0x04, 0x80, 0x38, 0x00, 0x0f}}, {0x72bb30, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xc0, 0x83, 0xec}},
+      {0x7a1000, {0x89, 0x1f, 0x75, 0xcc, 0x5e, 0x5b, 0x89, 0x6f}}, {0x7e9000, {0x66, 0x0f, 0x6f, 0x05, 0x40, 0x1e, 0x8e, 0x00}}};
   bool ready = false;
   for (int i = 0; i < 3000 && !ready && WaitForSingleObject(pi.hProcess, 5) == WAIT_TIMEOUT; i++) {
-    BYTE b[8];
-    SIZE_T got = 0;
-    ready = ReadProcessMemory(pi.hProcess, reinterpret_cast<void*>(0x594200), b, 8, &got) && got == 8 && !memcmp(b, want, 8);
+    ready = true;
+    for (const auto& p : places) {
+      BYTE b[8];
+      SIZE_T got = 0;
+      ready = ready && ReadProcessMemory(pi.hProcess, reinterpret_cast<void*>(p.at), b, 8, &got) && got == 8 && !memcmp(b, p.want, 8);
+    }
   }
   if (!ready) return fail(L"This version of the game is not known, or Steam is not running. The mod needs version 1.7 from Steam.");
   const SIZE_T size = (dll.size() + 1) * 2;

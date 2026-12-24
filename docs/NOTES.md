@@ -72,3 +72,7 @@ Texts: 0x6f5f10 draws (colour in ecx), 0x6e8da0 measures (text in eax), 0x5c7530
 pictures there. The game keeps numbers in xmm registers across such calls: put them back.
 Menus: they follow the pointer only. 0x208e920 (+0x834 open ones, +0x874 how many), entries at menu +0x11c (+4 place, +0x4c, +0x50, +0xb4 type, +0xfc action);
 0x475890 key event. Bit 0x10 of 0x3058424: a menu is open. The pause shows the picture of who paused, on the full screen.
+
+Start: Steam's wrapper unlocks the code from the front to the end while the program begins: check places up to the end before patching. Several threads ask
+Windows for messages (0x5fec60, also while files load); the main loop is the oldest thread. In fullscreen the game sleeps until it is in front.
+Run in short tests: nazi_zombie_prototype, _asylum, _sumpf, _factory.
