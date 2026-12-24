@@ -655,7 +655,7 @@ void hud_place(int player) {  // -1: the whole screen
   p[4] = 1 / p[0], p[5] = 1 / p[1];
   const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
-  if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12];  // on the console everything stands further inside
+  if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12], p[15] -= 0.0895f * h * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50);  // on the console everything stands further inside
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 }
 
@@ -1467,9 +1467,9 @@ void ammo_text(const float* rgba, const char* s, void* font, float x, float y, f
   const float red[4] = {0.85f, 0.1f, 0.05f, rgba ? rgba[3] : 1.f};
   char t[16];
   snprintf(t, sizeof t, "%d", clip);
-  const float bar = x - digit * 2.2f;
+  const float bar = x - digit * 3.1f;
   raw_text(rgba, "|", 0x7fffffff, font, bar - float(raw_width("|", 0, font)) * sx / 2, y, sx, sy, 0, 3);
-  raw_text(size > 0 && clip * 3 <= size ? red : rgba, t, 0x7fffffff, font, bar - digit * 1.5f - float(raw_width(t, 0, font)) * sx, y, sx, sy, 0, 3);
+  raw_text(size > 0 && clip * 3 <= size ? red : rgba, t, 0x7fffffff, font, bar - digit * 2.1f - float(raw_width(t, 0, font)) * sx, y, sx, sy, 0, 3);
 }
 // Points: on the console each half shows those of its own player only, always at the same height.
 float g_scoreRow[2] = {-1e9f, -1e9f};
@@ -1487,7 +1487,27 @@ extern "C" { void* g_scoreOn = nullptr; }
 __attribute__((naked)) void hook_score() {  // 0x668a40: the height is the 5th on the stack, "own" the 9th
   __asm__("cmpl $2, _g_viewsShown; jl 1f; pushal; leal 52(%esp), %eax; pushl 68(%esp); pushl %eax; call _on_score; addl $8, %esp; testl %eax, %eax; popal; jz 1f; ret; 1: jmp *_g_scoreOn");
 }
+constexpr struct { int part; float x, y; } kParts[] = {{81, 17.8f, 24.1f}, {103, 60.8f, 28.3f}, {104, 60.8f, 28.3f}, {105, 60.8f, 28.3f}, {106, 60.8f, 28.3f}, {119, 37.2f, 38.8f}};
+// The console has the parts of the HUD further apart than the PC version. Classic layout: each where the console has it. y, w, h, two kinds of alignment and
+// x, y of the text are the 2nd to 8th on the stack, the number of the part is the 9th; x is in xmm0. In units of 480 for the height of a view.
+extern "C" { float g_partX = 0; }
+extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
+  const int part = int(a[9]);
+  float& y = reinterpret_cast<float&>(a[2]);
+#ifdef WAWSS_TEST
+  static bool told[400];
+  if (part > 0 && part < 400 && !told[part] && g_viewsShown > 1) told[part] = true, logf("HUD part %d at %.1f %.1f, %.1f x %.1f, kinds %d %d, text %.1f %.1f", part, double(g_partX), double(y), double(reinterpret_cast<float&>(a[3])), double(reinterpret_cast<float&>(a[4])), a[5], a[6], double(reinterpret_cast<float&>(a[7])), double(reinterpret_cast<float&>(a[8])));
+#endif
+  if (!g_set.classic || g_viewsShown < 2) return;
+  const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1);  // 0 on the full screen
+  for (const auto& p : kParts)
+    if (p.part == part) g_partX += p.x * k, y += p.y * k;
+}
+__attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0
+  __asm__("movss %xmm0, _g_partX; pushal; leal 32(%esp), %eax; pushl %eax; call _on_part; addl $4, %esp; popal; movss _g_partX, %xmm0; pushl $0x4529e0; ret");
+}
 bool install_hud() {
+  if (!patch_call(0x5d42a0, 0x4529e0, reinterpret_cast<void*>(hook_part))) return false;
   for (const uintptr_t call : {0x44c183u, 0x44c1beu, 0x44c252u})
     if (!patch_call(call, 0x44c070, reinterpret_cast<void*>(hook_line_place))) return false;
   static const uint8_t clip[] = {0x83, 0xec, 0x1c, 0xf3, 0x0f, 0x10, 0x00}, reserve[] = {0xa1, 0x1c, 0xe0, 0x51, 0x03, 0x83, 0xec, 0x50}, score[] = {0x83, 0xec, 0x48, 0xa1, 0xe4, 0x20, 0x05, 0x03};

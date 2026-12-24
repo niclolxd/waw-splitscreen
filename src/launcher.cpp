@@ -29,8 +29,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!wcscmp(a[i], L"-game") && i + 1 < n) game = std::wstring(a[++i]) + L"\\";
     else args += std::wstring(L" \"") + a[i] + L"\"";
   }
-  const std::wstring exe = game + L"CoDWaW.exe";
-  if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return fail(L"CoDWaW.exe is not in this folder.");
+  // Installed, this program has the name CoDWaW.exe, so that Play in Steam starts it, and the game is called CoDWaW_game.exe.
+  std::wstring exe = game + L"CoDWaW_game.exe";
+  if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) exe = game + L"CoDWaW.exe";
+  if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES || !_wcsicmp(exe.c_str(), self)) return fail(L"The game (CoDWaW_game.exe) is not in this folder. In Steam: right-click the game, Properties, Installed Files, Verify; then install the mod again.");
   if (GetFileAttributesW(dll.c_str()) == INVALID_FILE_ATTRIBUTES) return fail(L"wawss.dll is missing beside wawss.exe.");
   SetEnvironmentVariableW(L"SteamAppId", L"10090");  // else the game sends us to Steam and ends
   SetEnvironmentVariableW(L"SteamGameId", L"10090");

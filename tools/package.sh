@@ -1,0 +1,29 @@
+#!/bin/sh
+# package.sh VERSION: builds the mod and makes build/release/waw-splitscreen-VERSION.zip (to copy by hand) and
+# waw-splitscreen-setup-VERSION.exe (the same as one setup program). Stops when test commands or private paths are inside.
+set -e
+VER=${1:?usage: package.sh VERSION}
+cd "$(dirname "$0")/.."
+sh build.sh
+R=build/release/waw-splitscreen-$VER
+mkdir -p "$R"
+rm -f "$R.zip"
+cp build/wawss.exe build/wawss.dll "$R/"
+cp packaging/README.txt "$R/README.txt"
+(cd "$R" && /c/Windows/System32/tar.exe -a -c -f "../waw-splitscreen-$VER.zip" wawss.exe wawss.dll README.txt)
+BIN=${LLVM_MINGW:-$(ls -d /c/Tools/llvm-mingw-* | head -1)}/bin
+S=build/setup
+mkdir -p "$S"
+cp "$R/wawss.exe" "$R/wawss.dll" "$R/README.txt" packaging/setup/setup.manifest packaging/setup/setup.rc "$S/"
+(cd "$S" && "$BIN/x86_64-w64-mingw32-windres.exe" setup.rc -o setup.o)
+"$BIN/x86_64-w64-mingw32-clang++" -std=c++20 -O2 -Wall -static -s -mwindows -municode "-DSETUP_VERSION=L\"$VER\"" \
+  -o "build/release/waw-splitscreen-setup-$VER.exe" src/setup.cpp "$S/setup.o" -lcomctl32 -lshell32 -lole32 -luuid -ladvapi32
+for f in "$R/wawss.dll" "$R/wawss.exe" "build/release/waw-splitscreen-setup-$VER.exe"; do
+  if tr -d '\000' < "$f" | grep -aqE 'wawss_cmd|!pad |!start |[Uu]sers[/\\]'; then echo "NOT FOR RELEASE: $f"; exit 1; fi
+done
+echo "checked: no test commands, no private paths"
+ls -la build/release/
+
+# The installer for Linux loads the zip above from the release; it only has to lie beside it.
+cp packaging/linux-installer.sh "build/release/waw-splitscreen-linux-installer.sh"
+bash -n packaging/linux-installer.sh
