@@ -141,6 +141,10 @@ void mailbox() {
         if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
       }
     }
+    if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
+      for (int k = 0; k < 2; k++)
+        for (int o = 0x20ac; o < at<int>(0x23d4aec); o += 4)
+          if (int& v = at<int>(at<uintptr_t>(0x23d4ae8) + k * at<int>(0x23d4aec) + o); v == 500) logf("points of player %d at %x", k + 1, o), v = 20000;
     if (char what[64]; sscanf(lines[i], "!give %d %63s", &b, what) == 2) give(b, what);
     if (float x, y, z, yaw; sscanf(lines[i], "!go %d %f %f %f %f", &b, &x, &y, &z, &yaw) == 5) go_to(b, x, y, z, yaw);
     if (!strcmp(lines[i], "!ps"))
@@ -359,7 +363,7 @@ void take_snapshot() {  // the newest picture of the server for player 2
   if (said++ < 3) logf("snapshot %d of player 2: %d entities, %d players, %d actors, %d small; player %d", g_snapTime, n[0], n[1], n[2], n[3], in<int>(s, 0x104));
 #endif
 }
-void own_forget() { g_ownReady = false, g_snapCount = g_snapTime = 0; }
+void own_forget() { g_ownReady = false, g_snapCount = g_snapTime = 0, at<uint8_t>(0x4dc2ec4) = 0; }  // and no second pair of ears
 void own_begin() {  // player 1's as a start, with the state of player 2 and no gun yet
   uint8_t* q = g_own;
   for (const Region& r : kOwn) memcpy(q, reinterpret_cast<void*>(r.at), r.size), q += r.size;
@@ -476,6 +480,32 @@ struct OwnFov {  // the angle of view of a player, for the time of their picture
     if (v) *v = was;
   }
 };
+// ---- once per picture ----
+// Steps of 0x4621e0 that belong to the picture as a whole: with two halves they ran twice (physics at double speed, player 1's inputs taken twice).
+#define ONCE(name, target) \
+  __attribute__((naked)) void name() { __asm__("cmpb $0, _g_inP2c; jne 1f; pushl $" #target "; ret; 1: ret"); }
+ONCE(once_ropes, 0x6d90e0)     // at 0x4623cf
+ONCE(once_physics, 0x5ec3f0)   // 0x4623e9
+ONCE(once_mouse, 0x5fa850)     // 0x4625dc
+ONCE(once_command, 0x63e940)   // 0x4625e3
+ONCE(once_vehicles, 0x62a220)  // 0x462798
+ONCE(once_debug, 0x461520)     // 0x4627af
+// The sound part still knows two pairs of ears, 0x38 bytes each at 0x4dc2e58 (+0x34 in use), and takes the nearer one for every sound.
+__attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in edi
+  __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; 1: pushl $0x6af610; ret");
+}
+bool install_once() {
+  return patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
+         patch_call(0x4625dc, 0x5fa850, reinterpret_cast<void*>(once_mouse)) && patch_call(0x4625e3, 0x63e940, reinterpret_cast<void*>(once_command)) &&
+         patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
+         patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear));
+}
+// Helpers in other threads still work on the half just made, with pointers into the client game: done before it is exchanged.
+// 2 to 4 effects, 0x13 and 0x14 physics; 5 to 0xe are over with the picture (0x6dcec0) already.
+void wait_helpers() {
+  for (const int kind : {2, 3, 4, 0x13, 0x14, 6, 9, 0xe}) reinterpret_cast<void (*)(int)>(0x71eca0)(kind);
+}
+
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
   static int pictures = 0;
   static DWORD since = 0;
@@ -490,6 +520,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   if (views > 1 || halves) hud_place(halves = views > 1);
   if (menu_up() && g_menuOf2 && own_there()) {
     take_snapshot();
+    wait_helpers();
     notes_keep();
     own_in();
     int r;
@@ -497,6 +528,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
       const OwnFov fov(1);
       r = call_draw_frame(time, client, 1, b, c, running);
     }
+    wait_helpers();
     notes_back();
     own_out();
     return r;
@@ -514,12 +546,12 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     g_pass = 1;
     if (g_second >= 0) take_snapshot();
     const bool own = own_there();
-    if (own) notes_keep(), own_in();
+    if (own) wait_helpers(), notes_keep(), own_in();
     {
       const OwnFov fov(1);
       call_draw_frame(time, client, own ? 1 : a, b, c, running);  // 1: follows the snapshots instead of the commands of player 1
     }
-    if (own) notes_back(), own_out();
+    if (own) wait_helpers(), notes_back(), own_out();
     else if (g_second < 0) own_forget();
     g_pass = 0;
   }
@@ -750,6 +782,7 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
   const uintptr_t p = player_state(player == 2 ? g_second : 0);
   at<float>(p + 0x20) = x, at<float>(p + 0x24) = y, at<float>(p + 0x28) = z;
   if (player == 2) g_p2.yaw = yaw - at<float>(p + 0x80), g_p2.pitch = -at<float>(p + 0x7c);
+  else at<float>(0x307d6d0) = -at<float>(p + 0x7c), at<float>(0x307d6d4) = yaw - at<float>(p + 0x80);
 }
 #endif
 void second_player() {  // every frame
@@ -1108,6 +1141,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
+  logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;
 }
