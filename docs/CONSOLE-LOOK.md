@@ -17,3 +17,6 @@ Our halves fill the screen (top/bottom or side by side); the HUD and the behavio
   behind it, its HUD comes after the slide.
 - Game over: "GAME OVER / You Survived 1 Round" and the table (points, kills, headshots) in each half; each half has its own end camera.
 - Not seen yet: the progress bar while reviving.
+- Bleeding out: the picture of the one who is down gets darker and darker. At the end their half shows the teammate's view, and the
+  teammate's picture grows over it to the full screen in about 1 s (only seen with the slow recorder, player 2 dying). Assumed to be the same
+  the other way round: whoever is alive has the full screen.
