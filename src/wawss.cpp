@@ -66,6 +66,8 @@ DWORD g_fakeUntil = 0;
 bool g_fakeOn = false;
 #endif
 bool g_menuOf2 = false;
+WORD g_heldFromMenu[2] = {};
+void not_from_menu(int player, XPad& p) { p.buttons &= ~(g_heldFromMenu[player] &= p.buttons); }
 bool menu_up() { return *reinterpret_cast<int*>(0x3058424) & 0x10; }
 XPad second_pad();
 DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 only
@@ -81,6 +83,7 @@ DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 
   if (g_fakeOn) {
     static DWORD n = 0;
     *out = GetTickCount() < g_fakeUntil ? g_fake : XPad{};
+    if (!menu_up()) not_from_menu(0, *out);
     out->packet = ++n;
     return ERROR_SUCCESS;
   }
@@ -89,6 +92,7 @@ DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 
   static DWORD count = 0;
   *out = g_pads[0].now;
   out->packet = ++count;
+  if (!menu_up()) not_from_menu(0, *out);
   return ERROR_SUCCESS;
 }
 
@@ -111,6 +115,7 @@ extern bool g_joinSoon;
 void go_to(int player, float x, float y, float z, float yaw);
 void give(int player, const char* name);
 void go_near(int player);
+extern bool g_angles;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -147,6 +152,7 @@ void mailbox() {
         if (at<int>(s) != at<int>(c)) n++, logf("diff %x: %x (%.3f) -> %x (%.3f)", o, at<int>(s), double(at<float>(s)), at<int>(c), double(at<float>(c)));
       }
     }
+    if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
       for (int k = 0; k < 2; k++)
         for (int o = 0x20ac; o < at<int>(0x23d4aec); o += 4)
@@ -398,18 +404,18 @@ extern "C" int own_snapshots() {  // instead of 0x674480 in player 2's half
   const int was = in<int>(g_snaps[g_snapNow ^ 1], 8), next = in<int>(g_snaps[g_snapNow], 8), now = at<int>(0x351df34);
   float f = next > was ? float(now - was) / float(next - was) : 1.f;
   at<float>(0x351df2c) = f < 0 ? 0 : f > 1 ? 1 : f;
-  // Player 1's own body is not in player 1's list: its state comes from player 2's.
-  uint8_t* s = g_snaps[g_snapNow];
-  for (int i = 0, n = in<int>(s, 0x20b8); i < n; i++) {
-    uint8_t* e = s + 0xe4cc + i * 0x118;
-    if (in<int>(e, 0) != 0) continue;
+  // Player 1's own body is not in player 1's list, and player 1's half writes something of its own there in every picture (they seemed to
+  // spin): both states, the last and the next, come from player 2's pictures of the server, every time.
+  const auto find = [](uint8_t* s) -> uint8_t* {
+    for (int i = 0, n = in<int>(s, 0x20b8); i < n; i++)
+      if (in<int>(s, 0xe4cc + i * 0x118) == 0) return s + 0xe4cc + i * 0x118;
+    return nullptr;
+  };
+  if (uint8_t* e = find(g_snaps[g_snapNow])) {
     const uintptr_t cent = 0x35d39f0;
-    static int last = 0;
-    if (last != next) {
-      memcpy(reinterpret_cast<void*>(cent + 0x1e8), reinterpret_cast<void*>(cent + 0xd8), 0x8c);
-      memcpy(reinterpret_cast<void*>(cent + 0xd0), e, 0x118);
-      last = next;
-    }
+    uint8_t* before = find(g_snaps[g_snapNow ^ 1]);
+    memcpy(reinterpret_cast<void*>(cent + 0x1e8), (before ? before : e) + 8, 0x8c);
+    memcpy(reinterpret_cast<void*>(cent + 0xd0), e, 0x118);
   }
   return 1;
 }
@@ -464,8 +470,24 @@ __attribute__((naked)) void hook_scope() {  // 0x43d7b5, 0x43e154: around 0x43d3
 uint8_t g_notes[0x88];
 float g_p2Zoom = 1, g_p2Gun[2] = {};
 bool g_p2GunKnown = false;
+#ifdef WAWSS_TEST
+bool g_angles = false;  // "!angles": how player 2 sees player 1 turn
+void log_angles() {
+  static DWORD last = 0;
+  if (!g_angles || GetTickCount() - last < 150) return;
+  last = GetTickCount();
+  const uintptr_t e = 0x35d39f0, i = 0x35b7e48;
+  char t[600] = "";
+  for (int o = 0x380; o < 0x420; o += 4) snprintf(t + strlen(t), sizeof t - strlen(t), " %.0f", double(at<float>(i + o)));
+  logf("ANGLES server %.0f, new %d %.0f, old %d %.0f, entity %.0f, between %.2f, info 380:%s", double(at<float>(player_state(0) + 0x128)), at<int>(e + 0x100), double(at<float>(e + 0x110)), at<int>(e + 0x210),
+       double(at<float>(e + 0x220)), double(at<float>(e + 0x34)), double(at<float>(0x351df2c)), t);
+}
+#endif
 void notes_keep() { memcpy(g_notes, reinterpret_cast<void*>(0x307d668), sizeof g_notes); }
 void notes_back() {
+#ifdef WAWSS_TEST
+  log_angles();
+#endif
   const float z = at<float>(0x307d690);
   g_p2Zoom = z > 0.02f && z < 4 ? z : 1;
   g_p2Gun[0] = at<float>(0x307d67c), g_p2Gun[1] = at<float>(0x307d680), g_p2GunKnown = true;
@@ -503,11 +525,12 @@ ONCE(once_debug, 0x461520)     // 0x4627af
 __attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in edi
   __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; 1: pushl $0x6af610; ret");
 }
+int hook_check_paused();
 bool install_once() {
   return patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
          patch_call(0x4625dc, 0x5fa850, reinterpret_cast<void*>(once_mouse)) && patch_call(0x4625e3, 0x63e940, reinterpret_cast<void*>(once_command)) &&
          patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
-         patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear));
+         patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear)) && patch_call(0x636773, 0x635bb0, reinterpret_cast<void*>(hook_check_paused));
 }
 // Helpers in other threads still work on the half just made, with pointers into the client game: done before it is exchanged.
 // 2 to 4 effects, 0x13 and 0x14 physics; 5 to 0xe are over with the picture (0x6dcec0) already.
@@ -715,7 +738,8 @@ void next_weapon(uintptr_t ps) {  // Y: the next real gun in the bag (+0x154 of 
 UserCmd p2_command(uintptr_t ps, int time) {
   UserCmd c{};
   c.time = time;
-  const XPad p = g_menuOf2 || (at<int>(0x3058424) & 0x10) ? XPad{} : second_pad();
+  XPad p = g_menuOf2 || menu_up() ? XPad{} : second_pad();
+  if (!menu_up()) not_from_menu(1, p);
   const DWORD now = GetTickCount();
   const float dt = g_p2.last && now - g_p2.last < 200 ? (now - g_p2.last) / 1000.f : 0.f;
   g_p2.last = now;
@@ -1047,8 +1071,35 @@ void second_pause() {  // START of player 2: the pause menu, for them
   if (g_menuOf2 && !menu_up() && GetTickCount() - since > 500 && !now) g_menuOf2 = false;
   if (start && !menu_up() && !g_menuOf2 && at<int>(0x305842c) == 10) g_menuOf2 = true, since = GetTickCount(), console("togglemenu\n");
 }
+// The game pauses only if every client is on this machine (address type 2, 0x635bb0); player 2 has type 0.
+int hook_check_paused() {  // 0x636773
+  const auto check = reinterpret_cast<int (*)()>(0x635bb0);
+  if (g_second < 0 || at<int>(client(g_second)) < 2) return check();
+  int& type = at<int>(client(g_second) + 0x24);
+  const int was = type;
+  type = 2;
+  const int paused = check();
+  type = was;
+  return paused;
+}
+void pause_frame() {
+  static bool ours = false;
+  const uintptr_t v = at<uintptr_t>(0x1f552c4), s = at<uintptr_t>(0x1f9645c);  // cl_paused, sv_paused
+  if (!v || !s) return;
+  if (g_second >= 0 && at<int>(0x305842c) == 10) {
+    ours = true;
+    at<int>(v + 0x10) = menu_up();
+  } else if (ours) {  // after the match it stayed on: the main menu had no music, as sounds rest in a pause
+    ours = false;
+    at<int>(v + 0x10) = at<int>(s + 0x10) = 0;
+  }
+  if (g_second < 0 && (g_ownReady || at<uint8_t>(0x4dc2ec4))) own_forget();
+}
 void every_frame() {
   pads_poll();
+  if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
+    for (int i = 0; i < 2; i++) g_heldFromMenu[i] = (i ? second_pad() : first_pad()).buttons;
+  pause_frame();
   second_pause();
   menu_pad();
   rumble_frame();
