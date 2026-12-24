@@ -60,3 +60,6 @@ first ones, +0x20c4 / +0x20c8 small things, +0x20d8 time. Lists of client c (rin
 (*0x300dc18), 0x300dc50 actors (*0x300dc1c), 0x300dc88 + 4c small things (*0x300dc84).
 Player 1's own body is not in player 1's list: it comes from player 2's.
 0x6f56e0 ends the list of flat things of a view: once for each view, else the first goes on with the list of the second. Behind 0x92c0ec (8 bytes) lie settings, not swapped. The small things stay empty for player 2 (marks on the shared bodies, 0x672560).
+
+HUD: 0x47a1c0 (structure in edi; x, y, w, h on the stack) fills the placement 0x957318 for a picture of that size; 0x957360 and 0x9573a8 are those for
+the whole screen. Tried: a whole match of Nacht der Untoten (90 s) until game over, both players down, back in the menu.
