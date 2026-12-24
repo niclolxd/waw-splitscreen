@@ -29,13 +29,14 @@ template <size_t N> bool sizes_put(const SizeInCode (&sizes)[N], const char* wha
   }
   return true;
 }
-bool limits_buffers() {  // what a picture may need at most. With two halves everything is needed twice.
+bool limits_buffers() {  // what a picture may need at most. With two halves everything is needed twice. Windows keeps up to seven of each: 24 MB
+  // for the moving models took 170 MB of the 2 GB.
   constexpr uint32_t MB = 1 << 20;
   static const SizeInCode sizes[] = {
-      {0x70ec1d, MB, 4 * MB}, {0x70ec42, MB, 4 * MB}, {0x70ed2d, MB, 4 * MB},                                      // flat and other passing things: corners
+      {0x70ec1d, MB, 2 * MB}, {0x70ec42, MB, 2 * MB}, {0x70ed2d, MB, 2 * MB},                                      // flat and other passing things: corners
       {0x70ecfb, MB, 2 * MB}, {0x70eda7, 2 * MB, 4 * MB}, {0x70ee1f, 2 * MB, 4 * MB},                              // their order: number of 2 bytes, bytes
       {0x70eded, MB, 2 * MB}, {0x70ee7e, 2 * MB, 4 * MB},                                                          // that of water and the like
-      {0x70ec78, 6 * MB, 24 * MB}, {0x71dd97, 6 * MB, 24 * MB}, {0x71dd7e, 0x480000, 18 * MB}, {0x6f52a8, 6 * MB, 24 * MB}};  // moving models; from 3/4 on it warns
+      {0x70ec78, 6 * MB, 12 * MB}, {0x71dd97, 6 * MB, 12 * MB}, {0x71dd7e, 0x480000, 9 * MB}, {0x6f52a8, 6 * MB, 12 * MB}};  // moving models; from 3/4 on it warns
   if (at<uintptr_t>(0x3bf3b08)) return logf("limits: the picture is set up already"), false;
   return sizes_put(sizes, "buffers");
 }
