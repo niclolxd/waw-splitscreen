@@ -39,3 +39,23 @@ Before the map: `sv_maxclients 4` (1..4 possible), `party_joinInProgressAllowed 
 | 0x52e910 / 0x52e9e0 | getnumexpectedplayers / getnumconnectedplayers |
 | 0x23d4ae8 + n * *0x23d4aec | playerState: +4 kind (0 playing, 4 watching), +0x20 place, +0x7c angles of the server, +0xfc grenade, +0x104 weapon, +0x124 view, +0x134 height of the eyes |
 | 0x2547084 | time of the server; 0x234fc08 its state (2 = running) |
+
+## Plan: player 2's own client game (read in the program, NOT tried yet)
+Share the world (entities, effects, scripts, animations), swap only eyes, gun and HUD, and feed it with the server's own picture for client 1.
+| Address | What |
+|---|---|
+| 0x34732b8, 0x15dab8 bytes | client game: +0x18 newest snapshot, +0x24 / +0x28 the two in use (snap, next), +0x2c two buffers of 0x55620 |
+| 0x351df2c.. | between the two (0..1), +4 time of the frame, 0x351df34 time; 0x351df50 predicted playerState (0x20ac), 0x351fffc own body, 0x3520338 camera |
+| 0x3530420.. | animations and the data of players (0x35b7e48, 0x594 each) and actors (0x35b9498, 0x458 each): shared |
+| 0x35d39f0 | entities, 0x2d4 each, numbers below 0x400; 0x339cc40 above, 0x31c each: shared |
+| 0x674480 | takes in new snapshots (called at 0x4622e1); 0x673380 next, 0x673030 step on, 0x672e00 the first |
+| 0x63a490 | copies snapshot N (stack) to esi |
+| 0x666370 | predicts player 1 from the commands (called at 0x4625ef) |
+| 0x461170 | moves the animations on (called at 0x462498): once per picture |
+| 0x464bf0, 0x465160 | gun in hand; objects 0x1fe58c8 (2 bytes each, the gun from 0x800 on), 0x3463c40 per weapon 0x48 |
+Snapshot: +0 flags, +4 ping, +8 time, +0xc playerState, +0x20b8 numbers of entities, players, actors, small things (+0x20c8, 0x2c each),
++0xe4cc entities (0x118), +0x544cc players (0x94), +0x5471c actors (0x78), +0x5561c number of the last message.
+Server: frames of a client at +0x11624 + (n & 15) * 0x20dc, n = +0x14: playerState, +0x20ac numbers of entities, players, actors, +0x20b8 their
+first ones, +0x20c4 / +0x20c8 small things, +0x20d8 time. Lists of client c (rings): 0x300dc30 + 4c entities (length *0x300dc14), 0x300dc40 players
+(*0x300dc18), 0x300dc50 actors (*0x300dc1c), 0x300dc88 + 4c small things (*0x300dc84).
+Player 1's own body is not in player 1's list: it comes from player 2's.
