@@ -22,3 +22,5 @@ Our halves fill the screen (top/bottom or side by side); the HUD and the behavio
   the other way round: whoever is alive has the full screen.
 - Measured: the slide when the teammate dies takes just under 1 s; their half shows the survivor's view meanwhile, their HUD is gone at once,
   the REVIVE marker goes when the slide ends. The survivor's points dropped by about 10 % (2000 -> 1800), counting down during the slide.
+- Seen the other way round too (player 1 bled out): player 2's picture grows from its half to the full screen.
+- Game over while one player is already dead: once, on the full screen (no slide back). Both down at the same time: in each half.
