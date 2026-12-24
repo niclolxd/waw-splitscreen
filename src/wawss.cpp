@@ -117,6 +117,7 @@ void go_to(int player, float x, float y, float z, float yaw);
 void give(int player, const char* name);
 void go_near(int player);
 extern bool g_angles;
+extern bool g_strong;
 extern bool g_smooth;
 extern int g_fakeDead;
 extern XPad g_fake2;
@@ -157,6 +158,7 @@ void mailbox() {
     }
     if (!strncmp(lines[i], "!dead ", 6)) g_fakeDead = atoi(lines[i] + 6);
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
+    if (!strcmp(lines[i], "!strong")) g_strong = !g_strong;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
       for (int k = 0; k < 2; k++)
@@ -371,6 +373,7 @@ extern "C" void on_error(const int* a) {  // a[0] from where, a[1] kind, a[2] te
   char t[600];
   _vsnprintf(t, sizeof t, reinterpret_cast<const char*>(a[2]), reinterpret_cast<va_list>(const_cast<int*>(a + 3)));
   t[sizeof t - 1] = 0;
+  if (!t[0]) return;  // a change of map ends the old one this way, without a text
   logf("GAME ERROR %d from %x, player 2's half %d: %s", a[1], a[0], g_inP2, t);
 }
 __attribute__((naked)) void hook_error() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_error; addl $4, %esp; popal; jmp *_g_errorOn"); }
@@ -924,6 +927,25 @@ UserCmd p2_command(uintptr_t ps, int time) {
 }
 
 #ifdef WAWSS_TEST
+bool g_strong = false;  // "!strong": nobody dies, the ammo does not run out
+void strong_frame() {
+  if (!g_strong || !at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
+  static int offset = 0;
+  for (int k = 0; k < 2; k++) {
+    const int n = k ? g_second : 0;
+    const uintptr_t ps = player_state(n), e = at<uintptr_t>(0x23d4ad8) + uintptr_t(n) * at<int>(0x23d4adc);
+    if (!offset) {  // the health of the entity: 100 for both, beside a second 100
+      const uintptr_t e1 = at<uintptr_t>(0x23d4ad8) + uintptr_t(g_second) * at<int>(0x23d4adc);
+      char t[300] = "";
+      for (int o = 0x118; o < at<int>(0x23d4adc); o += 4)
+        if (at<int>(e + o) == 100 && at<int>(e1 + o) == 100) snprintf(t + strlen(t), sizeof t - strlen(t), " %x", o), offset = offset ? offset : o;
+      logf("health of an entity at%s", t);
+      if (!offset) return;
+    }
+    if (at<int>(ps + 4) == 0) at<int>(e + offset) = at<int>(e + offset + 4) = 100000;
+    if (const int w = at<int>(ps + 0x104); weapon_def(w)) at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4) = 60;
+  }
+}
 void go_near(int player) {  // "!near 2": player 2 beside player 1, looking down at them
   if (g_second < 0 || at<int>(0x305842c) != 10) return logf("no match");
   const uintptr_t me = player_state(player == 2 ? g_second : 0), other = player_state(player == 2 ? 0 : g_second);
@@ -1371,6 +1393,7 @@ void every_frame() {
   second_player();
 #ifdef WAWSS_TEST
   mailbox();
+  strong_frame();
 #endif
 }
 // The main loop asks Windows for messages once per picture: a place to work from until the game's own loop is hooked.
