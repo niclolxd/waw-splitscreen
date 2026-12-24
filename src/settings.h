@@ -27,7 +27,8 @@ void note_menu_text(const char* s, void* font, float x, float y, float sx, float
   else if (!strcmp(s, "RESTART LEVEL") || !strcmp(s, "CREDITS")) g_look.above = {x, y, 0}, g_look.aboveAt = GetTickCount(), g_look.left = *s == 'C';
   else if (!strcmp(s, "PAUSED") || !strcmp(s, "SOLO/CO-OP")) g_look.titleFont = font, g_look.titleSx = sx, g_look.titleSy = sy, g_look.titleX = x, g_look.titleY = y;
 }
-bool entry_there() { return g_look.font && g_look.titleFont && GetTickCount() - g_look.at < 200 && GetTickCount() - g_look.aboveAt < 200 && g_look.quit.y > g_look.above.y; }
+bool g_entryMenu = false;       // one of the menus with our entry is in front
+bool entry_there() { return g_entryMenu && g_look.font && g_look.titleFont && GetTickCount() - g_look.at < 200 && GetTickCount() - g_look.aboveAt < 200 && g_look.quit.y > g_look.above.y; }
 float line_step() { return g_look.quit.y - g_look.above.y; }
 const float kGold[4] = {0.95f, 0.68f, 0.17f, 1}, kGrey[4] = {0.72f, 0.73f, 0.73f, 1}, kDark[4] = {0.45f, 0.46f, 0.46f, 1}, kWhite[4] = {1, 1, 1, 1};
 float text_w(const char* s, void* font, float sx) { return raw_width(s, 0, font) * sx; }
