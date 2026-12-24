@@ -1,6 +1,7 @@
 // Split screen for the PC version of Call of Duty: World at War (2008), solo / co-op / zombies: CoDWaW.exe 1.7.1263, 32 bit.
 // Loaded into the running game by wawss.exe. Addresses are those of the program at its fixed place 0x400000.
 #include <windows.h>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -84,6 +85,8 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
 
 extern int g_views;
 extern bool g_joinSoon;
+extern XPad g_fake2;
+extern DWORD g_fake2Until;
 bool join();
 #ifdef WAWSS_TEST
 // wawss_cmd.txt beside the mod: lines for the console, or with "!" for the mod.
@@ -111,7 +114,24 @@ void mailbox() {
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
     if (!strcmp(lines[i], "!join")) join();
+    if (!strcmp(lines[i], "!ps"))
+      for (int k = 0; k < 2; k++) {
+        char t[2000] = "";
+        for (int o = 0x28; o < 0x240; o += 4) {
+          const uintptr_t p = at<uintptr_t>(0x23d4ae8) + k * at<int>(0x23d4aec) + o;
+          const int v = at<int>(p);
+          const float f = at<float>(p);
+          if (v) ((f > 1e-3f && f < 1e6f) || (f < -1e-3f && f > -1e6f)) ? snprintf(t + strlen(t), sizeof t - strlen(t), " %x:%.2f", o, double(f)) : snprintf(t + strlen(t), sizeof t - strlen(t), " %x:#%x", o, v);
+        }
+        logf("ps %d:%s", k + 1, t);
+        const auto c = reinterpret_cast<const int*>(0x2547090 + k * 0x58d30 + 0x11108);
+        logf("cmd %d: %d %x %x %x %x %x %x %x %x %x %x %x %x %x", k + 1, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11], c[12], c[13]);
+      }
     if (!strcmp(lines[i], "!joinsoon")) g_joinSoon = true;
+    if (sscanf(lines[i], "!pad2 %x %d %d %d %d %d %d %d", &b, &lx, &ly, &rx, &ry, &lt, &rt, &ms) == 8) {
+      g_fake2 = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
+      g_fake2Until = GetTickCount() + DWORD(ms);
+    }
     if (!strncmp(lines[i], "!views ", 7)) g_views = atoi(lines[i] + 7);
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
@@ -246,6 +266,7 @@ void untokenize() {
   at<int>(0x1f4451c) -= at<int>(0x1f444f8 + n * 4);
   n--;
 }
+bool g_p2New = false;  // player 2 begins anew
 int g_second = -1;  // the client number of player 2
 bool g_joinSoon = false;
 uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x1c place
@@ -271,10 +292,96 @@ bool join() {
       enter_world(client(i), &c);
       logf("in the world: state %d", at<int>(client(i)));
       g_second = i;
+      g_p2New = true;
       return true;
     }
   return logf("nobody was let in"), false;
 }
+// ---- what player 2 does: controller 2 becomes commands like those of player 1 ----
+enum : int { kFire = 1, kSprint = 2, kMelee = 4, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000 };
+struct Player2 {
+  float pitch, yaw;  // sent angles; the view is these plus those of the server (+0x7c)
+  int weapon, stance, received;
+  WORD before;
+  DWORD last, crouchDown;
+  bool sprint;
+} g_p2{};
+#ifdef WAWSS_TEST
+XPad g_fake2{};
+DWORD g_fake2Until = 0;
+#endif
+XPad second_pad() {
+  XPad p{};
+#ifdef WAWSS_TEST
+  if (GetTickCount() < g_fake2Until) return g_fake2;
+#endif
+  if (!g_xget || g_xget(1, &p) != ERROR_SUCCESS) return XPad{};
+  return p;
+}
+float stick(int v, int dead) {  // -1..1 outside the dead zone
+  const float a = v < 0 ? -float(v) : float(v);
+  if (a <= dead) return 0;
+  const float r = (a - dead) / (32767.f - dead);
+  return (v < 0 ? -1.f : 1.f) * (r > 1 ? 1 : r);
+}
+int to_short(float a) { return int(a * (65536.f / 360.f)) & 0xffff; }
+void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in hand; the others are for the HUD
+  const int newest = at<int>(cl + 0x443c * 4);
+  if (newest - g_p2.received > 127 || newest < g_p2.received) g_p2.received = newest > 127 ? newest - 127 : 0;
+  while (g_p2.received < newest) {
+    auto text = reinterpret_cast<const char*>(cl + 0x33c * 4 + (++g_p2.received & 0x7f) * 0x208);
+#ifdef WAWSS_TEST
+    logf("to player 2: %.120s", text);
+#endif
+    int n = 0;
+    if (sscanf(text, "a %d", &n) == 1) g_p2.weapon = n;
+  }
+  at<int>(cl + 0x443d * 4) = newest;  // all received
+}
+UserCmd p2_command(uintptr_t ps, int time) {
+  UserCmd c{};
+  c.time = time;
+  const XPad p = second_pad();
+  const DWORD now = GetTickCount();
+  const float dt = g_p2.last && now - g_p2.last < 200 ? (now - g_p2.last) / 1000.f : 0.f;
+  g_p2.last = now;
+  const float lx = stick(p.lx, 7849), ly = stick(p.ly, 7849), rx = stick(p.rx, 8689), ry = stick(p.ry, 8689);
+  const float zoom = p.lt > 60 ? 0.5f : 1.f;
+  g_p2.yaw -= rx * fabsf(rx) * 200 * zoom * dt;
+  g_p2.pitch -= ry * fabsf(ry) * 120 * zoom * dt;
+  const float base = at<float>(ps + 0x7c);
+  if (g_p2.pitch + base > 85) g_p2.pitch = 85 - base;
+  if (g_p2.pitch + base < -85) g_p2.pitch = -85 - base;
+  const WORD pressed = p.buttons & ~g_p2.before;
+  g_p2.before = p.buttons;
+  int b = 0;
+  if (p.rt > 60) b |= kFire;
+  if (p.lt > 60) b |= kAim;
+  if (p.buttons & 0x4000) b |= kUse;
+  if (p.buttons & 0x0080) b |= kMelee;
+  if (p.buttons & 0x0200) b |= kFrag;
+  if (p.buttons & 0x0100) b |= kSpecial;
+  if (pressed & 0x2000) g_p2.crouchDown = now, g_p2.stance = g_p2.stance ? 0 : kCrouch;  // B: crouch, held: lie down
+  if ((p.buttons & 0x2000) && g_p2.crouchDown && now - g_p2.crouchDown > 350) g_p2.stance = kProne, g_p2.crouchDown = 0;
+  if (pressed & 0x1000) {  // A: up first, then jump
+    if (g_p2.stance) g_p2.stance = g_p2.stance == kProne ? kCrouch : 0;
+    else b |= kJump;
+  }
+  if (pressed & 0x0040) g_p2.sprint = true;
+  if (ly < 0.5f) g_p2.sprint = false;
+  if (g_p2.sprint) b |= kSprint, g_p2.stance = 0;
+  auto bytes = reinterpret_cast<uint8_t*>(&c);
+  auto words = reinterpret_cast<uint16_t*>(&c);
+  auto ints = reinterpret_cast<int*>(&c);
+  ints[1] = b | g_p2.stance;
+  ints[2] = to_short(g_p2.pitch), ints[3] = to_short(g_p2.yaw);
+  bytes[0x14] = uint8_t(g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104));
+  bytes[0x15] = uint8_t(at<int>(ps + 0xfc));
+  bytes[0x16] = uint8_t(int8_t(ly * 127)), bytes[0x17] = uint8_t(int8_t(lx * 127));
+  words[0x0e] = uint16_t(to_short(g_p2.pitch + base)), words[0x0f] = uint16_t(to_short(g_p2.yaw + at<float>(ps + 0x80)));  // where the gun points
+  return c;
+}
+
 void second_player() {  // every frame
   if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
 #ifdef WAWSS_TEST
@@ -291,11 +398,13 @@ void second_player() {  // every frame
   const uintptr_t cl = client(g_second);
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
   at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
-  at<int>(cl + 0x443d * 4) = at<int>(cl + 0x443c * 4);  // messages: all received
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
-  UserCmd c{};
-  c.time = at<int>(0x2547084);
-  if (c.time > at<int>(cl + 0x11108)) client_think_(cl, &c);
+  if (g_p2New) g_p2New = false, g_p2 = {};
+  server_messages(cl);
+  const int time = at<int>(0x2547084);
+  if (time <= at<int>(cl + 0x11108)) return;
+  const UserCmd c = p2_command(player_state(g_second), time);
+  client_think_(cl, &c);
 }
 
 void every_frame() {
