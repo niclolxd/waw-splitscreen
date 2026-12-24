@@ -63,6 +63,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include "settings.h"
 #include "lobby.h"
 #include "dogs.h"
+#include "scripts.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -142,6 +143,7 @@ void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
 void nuke();
+bool g_healthLog = false;
 int g_pointsAt = 0x20bc;
 bool g_strong1 = false;  // only player 1
 bool g_weakNow = false;
@@ -188,6 +190,7 @@ void mailbox() {
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
+    if (!strcmp(lines[i], "!health")) g_healthLog = true;
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -732,6 +735,18 @@ extern "C" int on_noise(const uintptr_t* sound) {
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
   __asm__("pushal; pushl %eax; call _on_noise; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_noiseOn; 1: orl $-1, %eax; ret");
 }
+// While the picture of a pause slides, its menu is drawn in two places in turn, and the pointer goes on and off a line with each: a rattle of clicks.
+extern "C" { void* g_uiSoundOn = nullptr; }
+extern "C" int on_ui_sound(const uintptr_t* sound) {
+  static bool was = false;
+  static DWORD since = 0;
+  const DWORD now = GetTickCount();
+  if (const bool up = menu_up(); up != was) was = up, since = now;
+  return g_second >= 0 && sound && *sound && now - since < 400 && !strncmp(reinterpret_cast<const char*>(*sound), "mouse_over", 10);
+}
+__attribute__((naked)) void hook_ui_sound() {  // 0x6b24e0: sound in eax
+  __asm__("pushal; pushl %eax; call _on_ui_sound; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_uiSoundOn; 1: orl $-1, %eax; ret");
+}
 extern "C" { void* g_soundOn = nullptr; }
 extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
   const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
@@ -750,7 +765,7 @@ extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sou
 }
 __attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
 extern "C" { uintptr_t g_scriptBack = 0, g_scriptOn = 0x68b040; }
-extern "C" void on_script(char* text) { dogs_script(text); }
+extern "C" void on_script(char* text) { dogs_script(text), scripts_repair(text); }
 __attribute__((naked)) void hook_script() {  // 0x689b53, instead of 0x68b040: gives the text of a script
   __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; popal; ret");
 }
@@ -759,6 +774,8 @@ bool install_effects() {
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
   static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+  static const uint8_t ui[] = {0x83, 0xec, 0x14, 0x56, 0xd9, 0xe8};
+  if (!detour(0x6b24e0, ui, sizeof ui, reinterpret_cast<void*>(hook_ui_sound), &g_uiSoundOn)) return false;
   if (!detour(0x6b23f0, noise, sizeof noise, reinterpret_cast<void*>(hook_noise), &g_noiseOn)) return false;
   static const uint8_t zero[] = {0x33, 0xc0, 0xc3, 0xcc, 0xcc}, on[] = {0x83, 0xec, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x14};
   static const uint8_t draw[] = {0x83, 0xec, 0x14, 0x53, 0x55, 0x56};
@@ -1128,6 +1145,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
 #ifdef WAWSS_TEST
 bool g_strong = false;  // "!strong": nobody dies, the ammo does not run out
 void nuke() {  // "!nuke": everything that is not a player and can be hurt dies, as by player 1
+  if (!at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
   const uintptr_t base = at<uintptr_t>(0x23d4ad8);
   const int size = at<int>(0x23d4adc);
   int n = 0;
@@ -1768,7 +1786,34 @@ bool second_awaited() {
   last = now;
   return now - since < 15000;  // should they not come, it goes on without them
 }
+// At its first start the game measures the PC and chooses what to show. It cannot make sense of today's processors (0.03 GHz, it says) and switches off shadows,
+// glow, shine and distortion, all of which the console has. Seen to once; whoever switches them off afterwards has it their way.
+void looks_frame() {
+  if (g_set.looks || !main_menu()) return;
+  g_set.looks = true;
+  const uintptr_t speed = setting("sys_configureGHz");
+  static const char* const names[] = {"sm_enable", "r_glow_allowed", "r_specular", "r_distortion"};
+  int off = 0;
+  for (const char* n : names)
+    if (const uintptr_t v = setting(n)) off += !at<uint8_t>(v + 0x10);
+  const bool wrong = speed && at<float>(speed + 0x10) < 1.5f && off >= 3;
+  logf("graphics: the game took this for a PC of %.2f GHz, %d of 4 effects off%s", speed ? double(at<float>(speed + 0x10)) : 0., off, wrong ? ": on now" : "");
+  if (wrong)
+    for (const char* n : names) {
+      char t[60];
+      snprintf(t, sizeof t, "seta %s 1\n", n);
+      console(t);
+    }
+  settings_save();
+}
 void hud_stays() {  // the game takes ammo and grenades off the screen after a while; not in split screen
+  // and the blur of what is far away while aiming works with depths of the whole screen: in the second half it covered a wrong part. Off in both, then.
+  static uint8_t dof = 2;
+  if (static const uintptr_t d = setting("r_dof_enable"); d) {
+    uint8_t& now = at<uint8_t>(d + 0x10);
+    if (g_views > 1 && now) dof = now, now = 0;
+    if (g_views < 2 && dof != 2) now = dof, dof = 2;
+  }
   static uintptr_t v[2] = {};
   static float was[2] = {-1, -1};
   if (!v[0]) v[0] = setting("hud_fade_ammodisplay"), v[1] = setting("hud_fade_offhand");
@@ -1781,6 +1826,7 @@ void hud_stays() {  // the game takes ammo and grenades off the screen after a w
 }
 void every_frame() {
   hud_stays();
+  looks_frame();
   aim_apply(0);
   pads_poll();
   if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
@@ -1833,6 +1879,11 @@ void every_frame() {
   second_player();
 #ifdef WAWSS_TEST
   mailbox();
+  if (static int was = 0; g_healthLog && at<uintptr_t>(0x23d4ad8)) {
+    const int h = at<int>(at<uintptr_t>(0x23d4ad8) + 0x1c8), m = at<int>(at<uintptr_t>(0x23d4ad8) + 0x1cc);
+    if (h * 1000 + m != was) was = h * 1000 + m, logf("health of player 1: %d of %d", h, m);
+  }
+  if (static DWORD film = 0; at<int>(0x305842c) == 1 && GetTickCount() - film > 700) film = GetTickCount(), key_event(0x1b, true), key_event(0x1b, false);  // tests skip the film at the start
   strong_frame();
 #endif
 }

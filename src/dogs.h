@@ -112,16 +112,16 @@ void tune_play(Tune& t, bool loop, float level) {
   static bool thread = false;
   AcquireSRWLockExclusive(&g_tuneLock);
   const bool there = !t.data.empty();
-  if (there) t.at = 0, t.loop = loop, t.level = loop ? 0 : level, t.want = level, t.on = true;
+  if (there) t.at = 0, t.loop = loop, t.level = t.want = level, t.on = true;
   ReleaseSRWLockExclusive(&g_tuneLock);
   if (there && !thread) thread = true, CloseHandle(CreateThread(nullptr, 0, tune_thread, nullptr, 0, nullptr));
 }
 void tunes_end() { g_howl.want = g_dogs.want = 0; }
 bool g_dogsAwaited = false, g_dogsFactory = false;
 DWORD g_howlAt = 0;
-void dogs_music() { g_dogsAwaited = false, tune_play(g_dogs, true, 0.95f); }
+void dogs_music() { g_dogsAwaited = false, tune_play(g_dogs, true, g_dogsFactory ? 1.13f : 0.95f); }
 void dogs_frame() {  // the song of Der Riese begins quietly: into the end of the howl, or there is a hole
-  if (g_dogsAwaited && g_dogsFactory && !g_tunePause && GetTickCount() - g_howlAt > 9500) dogs_music();
+  if (g_dogsAwaited && g_dogsFactory && !g_tunePause && GetTickCount() - g_howlAt > 11500) dogs_music();
 }
 void dogs_sound(const char* name) {  // every sound the game starts
   static DWORD howl = 0;

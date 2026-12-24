@@ -11,6 +11,7 @@ struct Settings {
   bool sideBySide = false, swapped = false;  // swapped: player 1 has the lower or the right half
   bool aim[2] = {true, true};  // aim assist
   int hud = 100;              // percent
+  bool looks = false;          // the pictures' quality has been seen to, once
 } g_set;
 struct Row { float x, y; int w; };  // a line the game has drawn: where, how wide
 struct MenuLook {
@@ -190,7 +191,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_aim_assist %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.aim[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot);
+  fprintf(f, "side_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\n", g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks);
   fclose(f);
 }
 void settings_load() {
@@ -213,6 +214,7 @@ void settings_load() {
     if (!strcmp(key, "player1_controller")) g_firstSlot = in(v, -1, kSlots - 1);
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
+    if (!strcmp(key, "graphics_checked")) g_set.looks = v != 0;
     if (!strcmp(key, "hud_size")) g_set.hud = in(v, 70, 150);
   }
   fclose(f);
