@@ -128,6 +128,7 @@ void capital_place(void* font, float* middle, float* height) {
 // Texts of the PC version that ask for a click: with a controller they name the button.
 bool pad_for_hints(bool* playstation);
 const char* for_pad(const char* s, char (&own)[128]) {
+  if (bool ps; s && !strcmp(s, "Back") && pad_for_hints(&ps)) return ps ? "\x01""b Back" : "\x01""B Back";  // the foot of the game's own menus
   if (!s || (s[0] != 'C' && s[0] != 'c') || _strnicmp(s, "Click to ", 9) || strlen(s) > 90) return s;
   bool ps = false;
   if (!pad_for_hints(&ps)) return s;

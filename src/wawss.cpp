@@ -655,7 +655,7 @@ void hud_place(int player) {  // -1: the whole screen
   p[4] = 1 / p[0], p[5] = 1 / p[1];
   const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
-  if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole), p[14] = w - p[12];  // on the console everything stands further inside
+  if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12];  // on the console everything stands further inside
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 }
 
@@ -1433,6 +1433,16 @@ Spot on_screen(const float* rect) {  // the middle, in pixels (0x47a450)
 extern "C" { int g_viewsShown = 1; int g_reserveNext = 0; void *g_clipOn = nullptr, *g_reserveOn = nullptr; }
 __attribute__((naked)) void hook_clip() { __asm__("cmpl $2, _g_viewsShown; jge 1f; jmp *_g_clipOn; 1: ret"); }  // 0x42cb60
 __attribute__((naked)) void hook_reserve() { __asm__("movl $1, _g_reserveNext; jmp *_g_reserveOn"); }           // 0x42bf20
+// Lines of the scripts far below the upper edge, of 480 (the seconds of Insta-Kill and Double Points on Nacht der Untoten): a half shows fewer or more than
+// 480 of them, and the lines stood below its end or in the middle.
+extern "C" void on_line_place(const float* p, uint32_t align, float* y) {
+  if (g_viewsShown < 2 || (align & 7) != 1 || *y <= 240 || *y > 480 || p[1] <= 0) return;
+  const float shown = p[11] / p[1];
+  *y = shown < 480 ? *y * shown / 480 : *y + shown - 480;
+}
+__attribute__((naked)) void hook_line_place() {  // the calls of 0x44c070: place in eax, kind in edx; on the stack corner, x, y, ..
+  __asm__("pushal; leal 44(%esp), %ecx; pushl %ecx; pushl %edx; pushl %eax; call _on_line_place; addl $12, %esp; popal; pushl $0x44c070; ret");
+}
 // The number of the points is larger on the console, in the middle of its red field.
 int g_scoreNext = 0;
 bool score_text(const char* s, void* font, float* y, float* sx, float* sy) {
@@ -1478,6 +1488,8 @@ __attribute__((naked)) void hook_score() {  // 0x668a40: the height is the 5th o
   __asm__("cmpl $2, _g_viewsShown; jl 1f; pushal; leal 52(%esp), %eax; pushl 68(%esp); pushl %eax; call _on_score; addl $8, %esp; testl %eax, %eax; popal; jz 1f; ret; 1: jmp *_g_scoreOn");
 }
 bool install_hud() {
+  for (const uintptr_t call : {0x44c183u, 0x44c1beu, 0x44c252u})
+    if (!patch_call(call, 0x44c070, reinterpret_cast<void*>(hook_line_place))) return false;
   static const uint8_t clip[] = {0x83, 0xec, 0x1c, 0xf3, 0x0f, 0x10, 0x00}, reserve[] = {0xa1, 0x1c, 0xe0, 0x51, 0x03, 0x83, 0xec, 0x50}, score[] = {0x83, 0xec, 0x48, 0xa1, 0xe4, 0x20, 0x05, 0x03};
   return detour(0x42cb60, clip, sizeof clip, reinterpret_cast<void*>(hook_clip), &g_clipOn) && detour(0x42bf20, reserve, sizeof reserve, reinterpret_cast<void*>(hook_reserve), &g_reserveOn) && detour(0x668a40, score, sizeof score, reinterpret_cast<void*>(hook_score), &g_scoreOn);
 }
