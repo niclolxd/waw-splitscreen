@@ -1999,6 +1999,16 @@ void looks_frame() {
     }
   settings_save();
 }
+// The song of the main menu goes on in a match if a map begins while the menu is still opening: the game ends all sounds before the song has begun.
+void menu_song() {
+  if (at<int>(0x305842c) != 10) return;
+  for (int i = 0x3c; i < 0x3c + at<int>(0x4dca39c) && i < 0x50; i++) {  // the voices for music and other long sounds
+    const uintptr_t sound = at<uintptr_t>(0x4dc3348 + i * 0x18c);
+    if (!sound || !at<const char*>(sound) || strcmp(at<const char*>(sound), "music_mainmenu")) continue;
+    logf("the song of the menu was still on (voice %d)", i);
+    reinterpret_cast<void (*)(int)>(0x6bb920)(i);
+  }
+}
 // To save work the game leaves out effects that begin out of sight, and judges that by the last camera, which is that of player 2: hits of player 1 left no
 // hole and no dust unless player 2 looked there, too. In split screen every effect begins.
 void effects_begin() {
@@ -2027,6 +2037,7 @@ void hud_stays() {  // the game takes ammo and grenades off the screen after a w
 void every_frame() {
   hud_stays();
   effects_begin();
+  menu_song();
   looks_frame();
   aim_apply(0);
   pads_poll();
