@@ -47,6 +47,41 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
   __asm__ volatile("call *%2" : "+a"(text), "+c"(client) : "r"(fn) : "edx", "cc", "memory");
 }
 
+struct XPad { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+using XInputGetState_t = DWORD(WINAPI*)(DWORD, XPad*);
+XInputGetState_t g_xget = nullptr;
+#ifdef WAWSS_TEST
+XPad g_fake{};
+DWORD g_fakeUntil = 0;
+bool g_fakeOn = false;
+#endif
+DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 only
+#ifdef WAWSS_TEST
+  static int asked = 0;
+  if (asked++ < 2) logf("the game asks for controller %lu: %lu", i, g_xget(i, out));
+  if (g_fakeOn) {
+    static DWORD n = 0;
+    *out = GetTickCount() < g_fakeUntil ? g_fake : XPad{};
+    out->packet = ++n;
+    return ERROR_SUCCESS;
+  }
+#endif
+  return g_xget(i, out);
+}
+
+using XInputGetCapabilities_t = DWORD(WINAPI*)(DWORD, DWORD, void*);
+XInputGetCapabilities_t g_xcaps = nullptr;
+DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game decides whether there is a controller (0x5f8e60)
+#ifdef WAWSS_TEST
+  if (g_fakeOn) {
+    memset(out, 0xff, 20);
+    *static_cast<BYTE*>(out) = 1, static_cast<BYTE*>(out)[1] = 1;
+    return ERROR_SUCCESS;
+  }
+#endif
+  return g_xcaps(i, flags, out);
+}
+
 #ifdef WAWSS_TEST
 // wawss_cmd.txt beside the mod: lines for the console, or with "!" for the mod.
 void mailbox() {
@@ -67,6 +102,11 @@ void mailbox() {
   DeleteFileA(path);
   for (int i = 0; i < n; i++) {
     logf("command: %s", lines[i]);
+    int b = 0, lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0, ms = 0;
+    if (sscanf(lines[i], "!pad %x %d %d %d %d %d %d %d", &b, &lx, &ly, &rx, &ry, &lt, &rt, &ms) == 8) {
+      g_fake = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
+      g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
+    }
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
 }
@@ -110,6 +150,8 @@ bool hook_import(const char* dll, const char* name, void* hook, void** original)
 DWORD WINAPI init(void*) {
   logf("wawss, pid %lu, %s", GetCurrentProcessId(), at<uint32_t>(0x594200) == 0x68575655 ? "known version" : "UNKNOWN VERSION");
   AddVectoredExceptionHandler(1, on_crash);
+  logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
+  logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;
 }
