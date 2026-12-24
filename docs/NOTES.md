@@ -67,3 +67,8 @@ the whole screen. Tried: a whole match of Nacht der Untoten (90 s) until game ov
 Sizes of script texts (31 in the playerState from +0xbd4, 0xac each, size at +0x14) travel as (size - 1) * 10 in six bits; `take_snapshot` does the same.
 Weapons: 0x8f6770 list of definitions, +0x154 kind (0 gun, 1 grenade, 2 item, 3 second mode), bag at playerState +0x7fc (bits), chosen one 0x352b584.
 Start: `wawss.exe -game FOLDER -split -map nazi_zombie_prototype`. Pads: src/pads.h, first one found is player 1's.
+
+Texts: 0x6f5f10 draws (colour in ecx), 0x6e8da0 measures (text in eax), 0x5c7530 names the key of a command (room in eax): src/buttons.h puts our button
+pictures there. The game keeps numbers in xmm registers across such calls: put them back.
+Menus: they follow the pointer only. 0x208e920 (+0x834 open ones, +0x874 how many), entries at menu +0x11c (+4 place, +0x4c, +0x50, +0xb4 type, +0xfc action);
+0x475890 key event. Bit 0x10 of 0x3058424: a menu is open. The pause shows the picture of who paused, on the full screen.

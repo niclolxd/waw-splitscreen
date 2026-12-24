@@ -50,6 +50,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
   __asm__ volatile("call *%2" : "+a"(text), "+c"(client) : "r"(fn) : "edx", "cc", "memory");
 }
 
+#include <mmsystem.h>
 #include "pads.h"
 #include "buttons.h"
 #ifdef WAWSS_TEST
@@ -57,7 +58,16 @@ XPad g_fake{};
 DWORD g_fakeUntil = 0;
 bool g_fakeOn = false;
 #endif
+bool g_menuOf2 = false;
+bool menu_up() { return *reinterpret_cast<int*>(0x3058424) & 0x10; }
+XPad second_pad();
 DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 only
+  if (!i && g_menuOf2) {  // player 2 opened the menu: it listens to them
+    static DWORD n = 0;
+    *out = second_pad();
+    out->packet = ++n;
+    return ERROR_SUCCESS;
+  }
 #ifdef WAWSS_TEST
   static int asked = 0;
   if (asked++ < 2) logf("the game asks for controller %lu: %lu", i, g_xget(i, out));
@@ -181,7 +191,7 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   static int said = 0;
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
-  if (g_views < 2) return;
+  if (g_views < 2 || menu_up()) return;
   if (g_pass && g_second >= 0 && !g_inP2c) {  // through the eyes of player 2
     Refdef& r = at<Refdef>(0x3520338);
     const uintptr_t ps = player_state(g_second);
@@ -415,9 +425,17 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   }
   g_pass = 0;
   static bool halves = false;
-  if (g_views > 1 || halves) hud_place(halves = g_views > 1);
+  const int views = menu_up() ? 1 : g_views;  // the pause fills the screen, with the picture of who paused
+  if (views > 1 || halves) hud_place(halves = views > 1);
+  if (menu_up() && g_menuOf2 && own_there()) {
+    take_snapshot();
+    own_in();
+    const int r = call_draw_frame(time, client, 1, b, c, running);
+    own_out();
+    return r;
+  }
   int r = call_draw_frame(time, client, a, b, c, running);
-  if (r && g_views > 1) {
+  if (r && views > 1) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
@@ -544,7 +562,7 @@ void next_weapon(uintptr_t ps) {  // Y: the next real gun in the bag (+0x154 of 
 UserCmd p2_command(uintptr_t ps, int time) {
   UserCmd c{};
   c.time = time;
-  const XPad p = second_pad();
+  const XPad p = g_menuOf2 || (at<int>(0x3058424) & 0x10) ? XPad{} : second_pad();
   const DWORD now = GetTickCount();
   const float dt = g_p2.last && now - g_p2.last < 200 ? (now - g_p2.last) / 1000.f : 0.f;
   g_p2.last = now;
@@ -619,10 +637,137 @@ void second_player() {  // every frame
   client_think_(cl, &c);
 }
 
+// ---- menus with a controller ----
+// The PC menus know arrows, Enter and Escape only. Buttons become those; the stick counts as D-pad.
+void key_event(int key, bool down) {  // 0x475890
+  reinterpret_cast<void (*)(int, int, int, int, int, int)>(0x475890)(0, 0, key, down, int(timeGetTime() - at<DWORD>(0x22bec34)), 0);
+}
+XPad first_pad() {
+#ifdef WAWSS_TEST
+  if (g_fakeOn) return GetTickCount() < g_fakeUntil ? g_fake : XPad{};
+#endif
+  return g_pads[0].now;
+}
+// The menus follow the pointer only: the D-pad puts it on the next entry, A clicks.
+// 0x208e920: +0x834 open menus, +0x874 how many. Menu: +0x50 state (4 visible, 2 in front), +0xa4 number of entries, +0x11c the entries.
+// Entry: +4 place (x, y, w, h, how x and y are meant), +0x4c kind of window, +0x50 state, +0xb4 type, +0xfc what a click does.
+struct Spot { float x, y; };
+Spot on_screen(const float* rect) {  // the middle, in pixels (0x47a450)
+  const float* p = &at<float>(0x957318);
+  const int ax = reinterpret_cast<const int*>(rect)[4], ay = reinterpret_cast<const int*>(rect)[5];
+  const float x = rect[0] + rect[2] / 2, y = rect[1] + rect[3] / 2;
+  const auto place = [](float v, int how, const float* q, float unit, float full, float back) {  // q: first edge, size, last edge, corner
+    switch (how) {
+      case 1: return v * unit + q[0];
+      case 2: return v * unit + q[1] / 2;
+      case 3: return v * unit + q[2];
+      case 4: return v * full;
+      case 5: return v;
+      case 6: return v * back;
+      case 7: return v * unit + (q[0] + q[2]) / 2;
+      default: return v * unit + q[3];
+    }
+  };
+  const float qx[4] = {p[12], p[10], p[14], p[16]}, qy[4] = {p[13], p[11], p[15], p[17]};
+  return {place(x, ax, qx, p[0], p[2], p[4]), place(y, ay, qy, p[1], p[3], p[5])};
+}
+int menu_spots(Spot* out, int most) {
+  uintptr_t menu = 0;
+  for (int i = at<int>(0x208e920 + 0x874) - 1; i >= 0 && !menu; i--)
+    if (const uintptr_t m = at<uintptr_t>(0x208e920 + 0x834 + i * 4); m && (at<int>(m + 0x50) & 6) == 6) menu = m;
+  if (!menu) return 0;
+  int n = 0;
+  for (int i = 0; i < at<int>(menu + 0xa4) && n < most; i++) {
+    const uintptr_t e = at<uintptr_t>(at<uintptr_t>(menu + 0x11c) + i * 4);
+    if (!e || !(at<int>(e + 0x50) & 4) || (at<int>(e + 0x4c) & 0x100000)) continue;
+    const int type = at<int>(e + 0xb4);
+    if (!(at<int>(e + 0xfc) || type == 4 || (type >= 6 && type <= 18)) || at<float>(e + 12) <= 0) continue;
+    out[n++] = on_screen(&at<float>(e + 4));
+#ifdef WAWSS_TEST
+    static int said = 0;
+    if (said++ < 30) logf("entry %d of %s: type %d, %.0f %.0f %.0f x %.0f (%d %d) -> %.0f %.0f", i, at<const char*>(menu) ? at<const char*>(menu) : "-", type, at<float>(e + 4), at<float>(e + 8), at<float>(e + 12), at<float>(e + 16), at<int>(e + 20), at<int>(e + 24), out[n - 1].x, out[n - 1].y);
+#endif
+  }
+  return n;
+}
+void menu_step(int dx, int dy) {
+  Spot s[200];
+  const int n = menu_spots(s, 200);
+  const HWND w = GetForegroundWindow();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(w, &pid);
+  POINT c;
+  if (!n || pid != GetCurrentProcessId() || !GetCursorPos(&c) || !ScreenToClient(w, &c)) return;
+  int best = -1;
+  float least = 1e9f;
+  bool onOne = false;
+  for (int i = 0; i < n; i++) onOne |= fabsf(s[i].x - c.x) < 3 && fabsf(s[i].y - c.y) < 3;
+  for (int i = 0; i < n; i++) {
+    const float x = s[i].x - c.x, y = s[i].y - c.y, along = x * dx + y * dy, beside = fabsf(dx ? y : x);
+    if (onOne && along < 4) continue;
+    const float d = onOne ? along + beside * 2 : s[i].y * 4 + s[i].x;  // not on any yet: the first one
+    if (d < least) least = d, best = i;
+  }
+  if (best < 0) return;
+  c = {LONG(s[best].x + 0.5f), LONG(s[best].y + 0.5f)};
+  ClientToScreen(w, &c);
+  SetCursorPos(c.x, c.y);
+}
+void menu_pad() {
+  static WORD was = 0;
+  static DWORD next = 0;
+  const XPad p = g_menuOf2 ? second_pad() : first_pad();
+  WORD b = p.buttons;
+  if (p.ly > 18000) b |= X_UP;
+  if (p.ly < -18000) b |= X_DOWN;
+  if (p.lx < -18000) b |= X_LEFT;
+  if (p.lx > 18000) b |= X_RIGHT;
+  const WORD before = was;
+  was = b;
+  static bool open = false;
+  const bool up = menu_up();
+  if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
+  static const struct { WORD button; int key; bool again; } keys[] = {
+      {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
+  const DWORD now = GetTickCount();
+  for (const auto& k : keys) {
+    const bool fresh = (b & k.button) && !(before & k.button), again = k.again && (b & before & k.button) && next && int(now - next) >= 0;
+    if (!fresh && !again) continue;
+    next = now + (fresh ? 400 : 120);
+#ifdef WAWSS_TEST
+    logf("menu key %x, player %d, catcher %x, menus open %d", k.key, g_menuOf2 + 1, at<int>(0x3058424), at<int>(0x208f150));
+#endif
+    switch (k.key) {
+      case 0x9a: menu_step(0, -1); break;
+      case 0x9b: menu_step(0, 1); break;
+      case 0x9c: menu_step(-1, 0); break;
+      case 0x9d: menu_step(1, 0); break;
+      case 0x0d: key_event(200, true), key_event(200, false); break;  // a click
+      default: key_event(k.key, true), key_event(k.key, false);
+    }
+    if (!menu_up()) break;
+  }
+}
+extern "C" int on_pad_key(int down) { return down && menu_up(); }  // the game's own way for buttons: not while a menu is open
+__attribute__((naked)) void hook_pad_key() {  // 0x5fa48e: the call of 0x475890, "down" is the 4th on the stack
+  __asm__("pushl %ebp; movl %esp, %ebp; pushal; pushl 20(%ebp); call _on_pad_key; addl $4, %esp; testl %eax, %eax; popal; popl %ebp; jnz 1f; pushl $0x475890; ret; 1: ret");
+}
 char g_playMap[64] = "";
 bool g_play = false;  // "-split" behind wawss.exe: player 2 joins every match by themselves, the picture splits
+void second_pause() {  // START of player 2: the pause menu, for them
+  static WORD was = 0;
+  static DWORD since = 0;
+  const WORD now = second_pad().buttons;
+  const bool start = (now & 0x10) && !(was & 0x10);
+  was = now;
+  if (g_second < 0) return void(g_menuOf2 = false);
+  if (g_menuOf2 && !menu_up() && GetTickCount() - since > 500 && !now) g_menuOf2 = false;
+  if (start && !menu_up() && !g_menuOf2 && at<int>(0x305842c) == 10) g_menuOf2 = true, since = GetTickCount(), console("togglemenu\n");
+}
 void every_frame() {
   pads_poll();
+  second_pause();
+  menu_pad();
   if (g_play) {
     // "-map NAME": straight into it, once the menu has been there for a while (what is asked for earlier gets lost)
     static DWORD menu = 0;
@@ -702,7 +847,7 @@ DWORD WINAPI init(void*) {
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
   if (const char* m = strstr(GetCommandLineA(), "-map\" \"")) sscanf(m + 7, "%63[A-Za-z0-9_]", g_playMap);
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
-                                patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
+                                patch_call(0x5fa48e, 0x475890, reinterpret_cast<void*>(hook_pad_key)) && patch_call(0x4622e1, 0x674480, reinterpret_cast<void*>(hook_snapshots)) && patch_call(0x462498, 0x461170, reinterpret_cast<void*>(hook_anims)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
