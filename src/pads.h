@@ -78,8 +78,8 @@ bool steam_parse(const uint8_t* r, DWORD n, XPad& out) {
   uint32_t is;
   int16_t v[6];
   memcpy(&is, r + 2, 4), memcpy(v, r + 6, 12);
-  static const struct { uint32_t bit; WORD button; } map[] = {{1, X_A}, {2, X_B}, {4, X_X}, {8, X_Y}, {0x20, X_R3}, {0x40, X_BACK}, {0x200, X_RB}, {0x400, X_DOWN}, {0x800, X_RIGHT},
-                                                              {0x1000, X_LEFT}, {0x2000, X_UP}, {0x4000, X_START}, {0x8000, X_L3}, {0x80000, X_LB}};
+  static const struct { uint32_t bit; WORD button; } map[] = {{1, X_A}, {2, X_B}, {4, X_X}, {8, X_Y}, {0x20, X_R3}, {0x40, X_START}, {0x200, X_RB}, {0x400, X_DOWN}, {0x800, X_RIGHT},
+                                                              {0x1000, X_LEFT}, {0x2000, X_UP}, {0x4000, X_BACK}, {0x8000, X_L3}, {0x80000, X_LB}};
   XPad p{};
   for (const auto& m : map)
     if (is & m.bit) p.buttons |= m.button;

@@ -1,5 +1,6 @@
 // Split screen for the PC version of Call of Duty: World at War (2008), solo / co-op / zombies: CoDWaW.exe 1.7.1263, 32 bit.
 // Loaded into the running game by wawss.exe. Addresses are those of the program at its fixed place 0x400000.
+#include <algorithm>
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
@@ -215,6 +216,7 @@ extern bool g_p2GunKnown;
 uintptr_t client(int n);
 extern "C" bool g_inP2c;  // player 2's client game is in place
 int g_views = 1;  // how many halves are drawn
+extern "C" { extern int g_viewsShown; }
 int g_pass = 0;   // which one is being drawn
 Refdef g_whole;
 // How the screen is shared, as on the console: who pauses gets all of it, quickly, and so does, slowly, the one who is left when the other has
@@ -464,12 +466,26 @@ void own_in() {
   at<void*>(0x34732dc) = g_snaps[g_snapNow ^ 1];
   at<void*>(0x34732e0) = g_snaps[g_snapNow];
 }
+__attribute__((naked)) void set_hands(int w, int variant, int client, int hands, int a, int b, int c, int again) {  // 0x464f90: gun in eax, variant in cl, 6 on the stack
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl %esp, %ebp; pushl 48(%ebp); pushl 44(%ebp); pushl 40(%ebp); pushl 36(%ebp); pushl 32(%ebp); pushl 28(%ebp);"
+          "movl 20(%ebp), %eax; movl 24(%ebp), %ecx; movl $0x464f90, %edx; call *%edx; movl %ebp, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+int hands_of(uintptr_t ps) {  // the model of a player's hands, as at 0x674271
+  const int i = at<int>(ps + 0x120);
+  if (i <= 0) return 0;
+  const auto find = reinterpret_cast<int (*)(const char*, int, int)>(at<uint8_t>(at<uintptr_t>(0x1f552fc) + 0x10) ? 0x618eb0 : 0x618e20);
+  return find(reinterpret_cast<const char*>(0x305d5fc + at<int>(0x305bc74 + i * 4)), 0x6d9a30, 0x6d9a30);
+}
 void own_weapons() {  // every weapon in one of the two bags has to be prepared in player 2's client game, too, before anything happens with it
+  const int hands = hands_of(player_state(g_second));
   for (int k = 0; k < 2; k++) {
     const uintptr_t ps = player_state(k ? g_second : 0);
     for (int w = 1; w <= at<int>(0x46de3bc) && w < 128; w++)
       if ((at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) >> (w & 31) & 1) && !at<int>(0x3463c74 + w * 0x48)) reinterpret_cast<void (*)(int, int)>(0x464bf0)(0, w);
   }
+  for (int w = 1; hands && w <= at<int>(0x46de3bc) && w < 128; w++)  // the game does this with each snapshot of player 1 only
+    if (const uintptr_t e = 0x3463c40 + w * 0x48; at<int>(e + 0x34) && at<int>(e) && at<int>(e + 4) != hands)
+      set_hands(w, at<uint8_t>(e + 0x14), 0, hands, at<int>(e + 8), at<int>(e + 12), at<int>(e + 16), 1);
 }
 void own_out() {
   swap_own();
@@ -641,6 +657,66 @@ bool install_once() {
          patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
          patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear)) && patch_call(0x636773, 0x635bb0, reinterpret_cast<void*>(hook_check_paused));
 }
+// Effects at the gun in hand (flash, smoke, casings) hang on object 0x800 + gun, and both players have such an object. An effect has two bits
+// for the owner (+0x18, 20 and 21; type in 30 and 31, object in the lowest 12): 1 for player 2. Each is moved and drawn in its owner's half only.
+extern "C" int gun_effect_owner() { return g_inP2 ? 1 : 0; }
+__attribute__((naked)) void hook_effect_owner() { __asm__("pushl %ecx; pushl %edx; call _gun_effect_owner; popl %edx; popl %ecx; ret"); }  // 0x4b2500
+bool of_other_half(uint32_t v, bool half2) {
+  const int object = int(v & 0xfff);
+  if (v >> 30 != 1 || object == 0xfff || g_second < 0) return false;
+  if (object >= 0x800) return (v >> 20 & 3) != uint32_t(half2);
+  return g_both && object < 4 && object == (half2 ? g_second : 0);  // on a player's own body, as the flash the others see: not for their own eyes
+}
+extern "C" int not_our_effect(uint32_t v) { return of_other_half(v, g_inP2); }
+// They are drawn later by a helper, each half on its own: the job (eye and so on, 0x4a48d0) takes along whose it is, in a byte nobody uses.
+extern "C" { int g_drawHalf = 0; void* g_effectDraw = nullptr; }
+extern "C" void on_effect_job(uint8_t* job) { job[0x45] = g_inP2; }
+extern "C" int not_drawn(uint32_t v) { return of_other_half(v, g_drawHalf == 1); }
+__attribute__((naked)) void hook_effect_job() { __asm__("pushal; pushl %eax; call _on_effect_job; addl $4, %esp; popal; pushl $0x4a48d0; ret"); }          // 0x6f6f33: job in eax
+__attribute__((naked)) void hook_effect_draw() { __asm__("pushl %ecx; movzbl 0x45(%eax), %ecx; movl %ecx, _g_drawHalf; popl %ecx; jmp *_g_effectDraw"); }  // 0x4a4740: job in eax
+__attribute__((naked)) void hook_one_effect() {  // 0x4a4628, instead of 0x4a4240: effect in ecx
+  __asm__("pushal; pushl 0x18(%ecx); call _not_drawn; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; pushl $0x4a4240; ret; 1: ret");
+}
+extern "C" { void *g_effectOn1 = nullptr, *g_effectOn2 = nullptr; }
+#define EFFECT(name, on) __attribute__((naked)) void name() { __asm__("pushal; pushl 0x18(%eax); call _not_our_effect; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_" #on "; 1: ret"); }
+EFFECT(hook_effect1, g_effectOn1)  // 0x4b2ae0: effect in eax
+EFFECT(hook_effect2, g_effectOn2)  // 0x4b2be0
+// Player 2's half would add noises of the surroundings of its own to those of player 1: twice as many as there should be.
+extern "C" { void* g_noiseOn = nullptr; }
+extern "C" int on_noise(const uintptr_t* sound) { return g_inP2 && sound && *sound && !strncmp(reinterpret_cast<const char*>(*sound), "amb_", 4); }
+__attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
+  __asm__("pushal; pushl %eax; call _on_noise; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_noiseOn; 1: orl $-1, %eax; ret");
+}
+#ifdef WAWSS_TEST
+extern "C" { void* g_soundOn = nullptr; }
+extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
+  const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
+  logf("SOUND %s from %x, half %d", name ? name : "-", unsigned(a[0]), g_inP2);
+  if (name && !strcmp(name, "mouse_over")) {
+    char t[300] = "";
+    for (int i = 2, n = 0; i < 700 && n < 16; i++)
+      if (a[i] > 0x401000 && a[i] < 0x7e0000 && (*reinterpret_cast<uint8_t*>(a[i] - 5) == 0xe8 || *reinterpret_cast<uint8_t*>(a[i] - 2) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 3) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 6) == 0xff)) snprintf(t + strlen(t), sizeof t - strlen(t), " %x", unsigned(a[i])), n++;
+    logf("  by%s", t);
+  }
+}
+__attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
+#endif
+bool install_effects() {
+#ifdef WAWSS_TEST
+  static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+  detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
+#endif
+  static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+  if (!detour(0x6b23f0, noise, sizeof noise, reinterpret_cast<void*>(hook_noise), &g_noiseOn)) return false;
+  static const uint8_t zero[] = {0x33, 0xc0, 0xc3, 0xcc, 0xcc}, on[] = {0x83, 0xec, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x14};
+  static const uint8_t draw[] = {0x83, 0xec, 0x14, 0x53, 0x55, 0x56};
+  static void* unused;
+  if (!detour(0x4a4740, draw, sizeof draw, reinterpret_cast<void*>(hook_effect_draw), &g_effectDraw) || !patch_call(0x6f6f33, 0x4a48d0, reinterpret_cast<void*>(hook_effect_job)) ||
+      !patch_call(0x4a4628, 0x4a4240, reinterpret_cast<void*>(hook_one_effect)))
+    return false;
+  return detour(0x4b2500, zero, sizeof zero, reinterpret_cast<void*>(hook_effect_owner), &unused) && detour(0x4b2ae0, on, sizeof on, reinterpret_cast<void*>(hook_effect1), &g_effectOn1) &&
+         detour(0x4b2be0, on, sizeof on, reinterpret_cast<void*>(hook_effect2), &g_effectOn2);
+}
 // Helpers in other threads still work on the half just made, with pointers into the client game: done before it is exchanged.
 // 2 to 4 effects, 0x13 and 0x14 physics; 5 to 0xe are over with the picture (0x6dcec0) already.
 void wait_helpers() {
@@ -662,12 +738,14 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   // In a pause the picture of who paused is enough once it fills the screen; without one, player 1's is always made (the world lives from it).
   const bool only1 = split && g_share >= 1, only2 = split && g_share <= 0 && menu_up() && own_there();
   g_both = split && !only1 && !only2;
+  g_viewsShown = g_views;
   struct Whole {  // menus are drawn next, over the whole screen
     ~Whole() {
       if (placed && (menu_up() || g_views < 2)) hud_place(-1), placed = g_views > 1;
     }
   } whole;
-  if (split) hud_place(only2 ? 1 : 0), placed = true;
+  // the game draws the menu of a pause here already and once more on top: seen double unless both are at the same place
+  if (split) hud_place((only1 || only2) && menu_up() ? -1 : only2 ? 1 : 0), placed = true;
   if (only2) {
     take_snapshot();
     wait_helpers();
@@ -875,6 +953,10 @@ static_assert(sizeof(AimIn) == 0x30);
 __attribute__((naked)) void aim_(const AimIn*, AimOut*) {  // 0x4036c0: input in esi, output in edi
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %esi; movl 24(%esp), %edi; movl $0x4036c0, %eax; call *%eax; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
+void aim_apply(int player) {  // aim assist as this player wants it. Following a target is off in the PC version, on the console it is on.
+  for (const uintptr_t a : {0x8e9a48u, 0x8e9a20u, 0x8e9a40u})  // aim_lockon_enabled, aim_slowdown_enabled, aim_autoaim_enabled
+    if (const uintptr_t v = at<uintptr_t>(a)) at<uint8_t>(v + 0x10) = g_set.aim[player];
+}
 UserCmd p2_command(uintptr_t ps, int time) {
   UserCmd c{};
   c.time = time;
@@ -917,7 +999,9 @@ UserCmd p2_command(uintptr_t ps, int time) {
     const float was = at<float>(sens + 0x10);
     at<float>(sens + 0x10) = speed;
     own_in();
+    aim_apply(1);
     aim_(&in, &out);
+    aim_apply(0);
     own_out();
     at<float>(sens + 0x10) = was;
     g_p2.pitch = out.pitch, g_p2.yaw = out.yaw;
@@ -1106,6 +1190,47 @@ Spot on_screen(const float* rect) {  // the middle, in pixels (0x47a450)
   const float qx[4] = {p[12], p[10], p[14], p[16]}, qy[4] = {p[13], p[11], p[15], p[17]};
   return {place(x, ax, qx, p[0], p[2], p[4]), place(y, ay, qy, p[1], p[3], p[5])};
 }
+// The console shows the ammo as "8 | 32", the PC version draws bullets beside the reserve: those are left out, and what belongs in front of the reserve
+// is written with its number.
+extern "C" { int g_viewsShown = 1; int g_reserveNext = 0; void *g_clipOn = nullptr, *g_reserveOn = nullptr; }
+__attribute__((naked)) void hook_clip() { __asm__("cmpl $2, _g_viewsShown; jge 1f; jmp *_g_clipOn; 1: ret"); }  // 0x42cb60
+__attribute__((naked)) void hook_reserve() { __asm__("movl $1, _g_reserveNext; jmp *_g_reserveOn"); }           // 0x42bf20
+void ammo_text(const float* rgba, const char* s, void* font, float x, float y, float sx, float sy) {
+  if (!g_reserveNext || g_views < 2) return;
+  while (*s == ' ') x += float(raw_width(" ", 1, font)) * sx, s++;
+  if (*s < '0' || *s > '9') return;
+  const int w = at<int>(0x351e054);
+  const uintptr_t def = weapon_def(w);
+  if (!def || s[strspn(s, "0123456789")] || atoi(s) != at<int>(0x351e0cc + at<int>(def + 0x3f4) * 4)) return;
+  g_reserveNext = 0;
+  const float digit = float(raw_width("0", 0, font)) * sx;
+  const int clip = at<int>(0x351e54c + at<int>(def + 0x3fc) * 4), size = at<int>(def + 0x408);
+  const float red[4] = {0.85f, 0.1f, 0.05f, rgba ? rgba[3] : 1.f};
+  char t[16];
+  snprintf(t, sizeof t, "%d", clip);
+  const float bar = x - digit * 2.2f;
+  raw_text(rgba, "|", 0x7fffffff, font, bar - float(raw_width("|", 0, font)) * sx / 2, y, sx, sy, 0, 3);
+  raw_text(size > 0 && clip * 3 <= size ? red : rgba, t, 0x7fffffff, font, bar - digit * 1.5f - float(raw_width(t, 0, font)) * sx, y, sx, sy, 0, 3);
+}
+// Points: on the console each half shows those of its own player only, always at the same height.
+float g_scoreRow[2] = {-1e9f, -1e9f};
+extern "C" int on_score(float* y, int own) {  // 1: not drawn
+  float& row = g_scoreRow[g_inP2];
+  static DWORD at[2];
+  if (GetTickCount() - at[g_inP2] > 2000) row = -1e9f;
+  at[g_inP2] = GetTickCount();
+  if (*y > row) row = *y;
+  if (own) *y = row;
+  return !own;
+}
+extern "C" { void* g_scoreOn = nullptr; }
+__attribute__((naked)) void hook_score() {  // 0x668a40: the height is the 5th on the stack, "own" the 9th
+  __asm__("cmpl $2, _g_viewsShown; jl 1f; pushal; leal 52(%esp), %eax; pushl 68(%esp); pushl %eax; call _on_score; addl $8, %esp; testl %eax, %eax; popal; jz 1f; ret; 1: jmp *_g_scoreOn");
+}
+bool install_hud() {
+  static const uint8_t clip[] = {0x83, 0xec, 0x1c, 0xf3, 0x0f, 0x10, 0x00}, reserve[] = {0xa1, 0x1c, 0xe0, 0x51, 0x03, 0x83, 0xec, 0x50}, score[] = {0x83, 0xec, 0x48, 0xa1, 0xe4, 0x20, 0x05, 0x03};
+  return detour(0x42cb60, clip, sizeof clip, reinterpret_cast<void*>(hook_clip), &g_clipOn) && detour(0x42bf20, reserve, sizeof reserve, reinterpret_cast<void*>(hook_reserve), &g_reserveOn) && detour(0x668a40, score, sizeof score, reinterpret_cast<void*>(hook_score), &g_scoreOn);
+}
 int menu_spots(Spot* out, int most) {
   uintptr_t menu = 0;
   for (int i = at<int>(0x208e920 + 0x874) - 1; i >= 0 && !menu; i--)
@@ -1152,9 +1277,9 @@ bool entry_menu() {  // the two menus with our entry (the pause menu and COOPERA
   static char told[64] = "";
   if (name && strncmp(told, name, 63)) snprintf(told, sizeof told, "%s", name), logf("menu in front: %s", name);
 #endif
-  g_look.left = name && !strcmp(name, "main_online");
-  if (g_look.left) make_room(m);
-  return name && (g_look.left || !strcmp(name, "pausedmenu"));
+  g_look.kind = !name ? 0 : !strcmp(name, "main_online") ? 1 : !strcmp(name, "options_new_pc") ? 2 : 0;
+  if (g_look.kind == 1) make_room(m);
+  return g_look.kind != 0;
 }
 bool pointer(float* x, float* y) {  // in the picture
   const HWND w = GetForegroundWindow();
@@ -1177,12 +1302,25 @@ void swap_controllers() {
   if (g_second >= 0) g_menuOf2 = !g_menuOf2;  // the menu stays with the one who holds it
   logf("controllers swapped: player 1 slot %d, player 2 slot %d", g_pads[0].slot, g_pads[1].slot);
 }
-void page_open() { g_page = true, g_line = 0, g_whose = g_menuOf2 ? 1 : 0; }
+void page_open() { g_page = true, g_lines[0] = g_lines[1] = 0; }
 void page_close() { g_page = false, settings_save(); }
-void page_change(int by, bool around) {
-  line_change(g_line, g_whose, by, around);
-  if (!g_whose && g_line <= L_INVERT) g_ownSens = true;
+void page_change(int player, int by, bool around) {
+  line_change(g_lines[player], player, by, around);
+  if (!player && g_lines[0] <= L_INVERT) g_ownSens = true;
   settings_apply();
+  menu_sound("mouse_click", 0);
+}
+void page_key(int player, int key) {
+  const int n = page_lines(player);
+  int& line = g_lines[player];
+  switch (key) {
+    case 0x9a: line = (line + n - 1) % n; break;
+    case 0x9b: line = (line + 1) % n; break;
+    case 0x9c: page_change(player, -1, false); break;
+    case 0x9d: page_change(player, 1, false); break;
+    case 0x0d: page_change(player, 1, true); break;
+    case 0x1b: page_close();
+  }
 }
 using UiKey_t = void (*)(int, int, int);
 void* g_uiKey = nullptr;
@@ -1192,31 +1330,85 @@ void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks 
   const bool there = pointer(&x, &y);
   if (g_page) {  // the menu below gets nothing
     if (!down) return;
-    if (key == 0x1b) return page_close();
-    if ((key == 200 || key == 201) && there)
-      if (const int i = page_line_at(x, y, at<int>(0x3bed834)); i >= 0) g_line = i, page_change(key == 200 ? 1 : -1, key == 200);
+    int p = 0;
+    if ((key == 200 || key == 201) && there) {
+      if (const int i = page_line_at(x, y, at<int>(0x3bed834), &p); i >= 0) g_lines[p] = i, page_change(p, key == 200 ? 1 : -1, key == 200);
+      return;
+    }
+    return page_key(0, key);
     return;
   }
   if (g_lobby.open) {
     if (!down) return;
+    if (g_lobby.picking) {
+      if (key == 0x1b) g_lobby.picking = false;
+      if (key == 0x9a || key == 0x9b) pick_step(key == 0x9a ? -1 : 1);
+      if (key == 0x0d) pick_take(g_lobby.pick);
+      if (key == 200 && there)
+        if (const int i = lobby_line_at(x, y, at<int>(0x3bed834)); i >= 0) pick_take(g_lobby.pick = i);
+      return;
+    }
     if (key == 0x1b) return lobby_close();
     if (key == 0x9a || key == 0x9b) g_lobby.line = (g_lobby.line + (key == 0x9a ? B_COUNT - 1 : 1)) % B_COUNT;
-    if (key == 0x9c || key == 0x9d) lobby_map(key == 0x9c ? -1 : 1);
     if (key == 0x0d) lobby_press(g_lobby.line);
     if (key == 200 && there)
       if (const int i = lobby_line_at(x, y, at<int>(0x3bed834)); i >= 0) lobby_press(g_lobby.line = i);
     return;
   }
-  if (down && key == 200 && there && over_entry(x, y)) return main_menu() ? lobby_open() : page_open();
+  if (down && key == 200 && there && over_entry(x, y)) return g_look.kind == 1 ? lobby_open() : page_open();
   reinterpret_cast<UiKey_t>(g_uiKey)(client, key, down);
 }
+void rest_of_menu(bool hide) {  // below our pages the lines, bars and the logo of the menu itself would shine through: only its background stays
+  static uintptr_t hidden[300];
+  static int n = 0;
+  if (!hide) {
+    for (int i = 0; i < n; i++) at<int>(hidden[i] + 0x50) |= 4;
+    n = 0;
+    return;
+  }
+  for (int k = at<int>(0x208e920 + 0x874) - 1; k >= 0; k--) {
+    const uintptr_t m = at<uintptr_t>(0x208e920 + 0x834 + k * 4);
+    for (int i = 0; m && i < at<int>(m + 0xa4) && n < 300; i++) {
+      const uintptr_t e = at<uintptr_t>(at<uintptr_t>(m + 0x11c) + i * 4);
+      if (e && (at<int>(e + 0x50) & 4) && at<float>(e + 12) < 600) at<int>(e + 0x50) &= ~4, hidden[n++] = e;
+    }
+  }
+}
+void art_frame() {  // the pictures behind the lines, from the menu in front
+  const uintptr_t m = front_menu();
+  if (!m) return;
+  LineArt a;
+  for (int i = 0; i < at<int>(m + 0xa4) && !(a.back && a.light); i++) {
+    const uintptr_t e = at<uintptr_t>(at<uintptr_t>(m + 0x11c) + i * 4), pic = e ? at<uintptr_t>(e + 0x98) : 0;
+    const char* name = pic ? at<const char*>(pic) : nullptr;
+    if (!name || strncmp(name, "menu_button_backing", 19)) continue;
+    (strstr(name, "highlight") ? a.light : a.back) = reinterpret_cast<void*>(pic);
+    a.right = strstr(name, "_right") != nullptr;
+  }
+  if (a.back && a.light) g_art = a;
+}
+void sounds_frame(float x, float y) {  // our lines sound like the game's own: a new one selected, one chosen
+  static bool over = false;
+  static int state = 0;
+  const bool now = !g_lobby.open && !g_page && over_entry(x, y);
+  const int s = g_page ? 100 + g_lines[0] + 10 * g_lines[1] : g_lobby.open ? (g_lobby.picking ? 300 + g_lobby.pick : 200 + g_lobby.line) : 0;
+  if (now && !over) menu_sound("mouse_over", 0);
+  if (s != state) {
+    if (s / 100 != state / 100) menu_sound("mouse_click", 0);
+    else if (s) menu_sound("mouse_over", 0);
+  }
+  over = now, state = s;
+}
 extern "C" void on_overlay() {  // after the menus are drawn
-  if (!menu_up()) return void(g_page = g_hideTexts = false);
+  if (!menu_up()) return void((g_page = g_hideTexts = false, rest_of_menu(false)));
   if (!main_menu()) g_lobby.open = false;
   g_hideTexts = main_menu() && (g_lobby.open || g_page);
   float x = -1, y = -1;
   pointer(&x, &y);
   g_entryMenu = entry_menu();
+  art_frame();
+  rest_of_menu((g_lobby.open || g_page) && g_look.font && g_look.titleFont);
+  sounds_frame(x, y);
   if (!g_lobby.open) draw_entry(x, y);
   draw_lobby(at<int>(0x3bed830), at<int>(0x3bed834));
   bool ps = false;
@@ -1227,9 +1419,10 @@ extern "C" void on_overlay() {  // after the menus are drawn
 __attribute__((naked)) void hook_overlay() {  // 0x4792a5, instead of 0x6d7250
   __asm__("pushal; call _on_overlay; popal; pushl $0x6d7250; ret");
 }
+void hook_no_pointer();
 bool install_page() {
   static const uint8_t key[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
-  return patch_call(0x4792a5, 0x6d7250, reinterpret_cast<void*>(hook_overlay)) && detour(0x5d6a90, key, sizeof key, reinterpret_cast<void*>(hook_ui_key), &g_uiKey);
+  return patch_call(0x5b68ff, 0x5b5960, reinterpret_cast<void*>(hook_no_pointer)) && patch_call(0x4792a5, 0x6d7250, reinterpret_cast<void*>(hook_overlay)) && detour(0x5d6a90, key, sizeof key, reinterpret_cast<void*>(hook_ui_key), &g_uiKey);
 }
 void rumble_frame() {  // once per picture
   g_rumbleAt = GetTickCount();
@@ -1246,11 +1439,29 @@ void rumble_frame() {  // once per picture
     rumble_player(p, g_pads[p].on ? g_pads[p].slot : -1, shots[p], health, at<int>(ps + 4) == 6);
   }
 }
+// The menus follow the pointer, so a controller moves it. It is not drawn then, until the mouse is moved.
+extern "C" volatile bool g_noPointer;
+volatile bool g_noPointer = true;
+POINT g_pointerAt = {-1, -1};
+__attribute__((naked)) void hook_no_pointer() {  // 0x5b68ff, instead of 0x5b5960: "is the pointer switched off?"
+  __asm__("cmpb $0, _g_noPointer; jne 1f; pushl $0x5b5960; ret; 1: movl $1, %eax; ret");
+}
+void pointer_frame(bool pad) {
+  POINT c;
+  if (!GetCursorPos(&c)) return;
+  if (pad) g_noPointer = true;
+  const int d = abs(c.x - g_pointerAt.x) + abs(c.y - g_pointerAt.y);
+  if (d > 120 || pad) g_pointerAt = c;  // the game puts it somewhere when a menu opens
+  else if (d > 3) {
+    g_pointerAt = c;
+    g_noPointer = false;
+  }
+}
 void menu_step(int dx, int dy) {
   Spot s[200];
   int n = menu_spots(s, 190);
   const uintptr_t m = front_menu();
-  if (m && at<const char*>(m) && !strncmp(at<const char*>(m), "main", 4)) {  // only the column of lines: not the online button in the corner, nor BACK
+  if (m && at<const char*>(m) && (!strncmp(at<const char*>(m), "main", 4) || !strcmp(at<const char*>(m), "options_new_pc"))) {  // only the column of lines: not the online button in the corner, nor BACK
     int most = 0, k = 0;
     float column = 0;
     for (int i = 0; i < n; i++) {
@@ -1262,13 +1473,13 @@ void menu_step(int dx, int dy) {
       if (fabsf(s[i].x - column) < 4) s[k++] = s[i];
     n = k;
   }
+  if (m && at<const char*>(m) && !strcmp(at<const char*>(m), "pausedmenu") && GetTickCount() - g_look.at < 200 && g_look.quit.y > g_look.above.y) {  // below QUIT it has entries nobody sees
+    int k = 0;
+    for (int i = 0; i < n; i++)
+      if (s[i].y < g_look.quit.y + (g_look.quit.y - g_look.above.y) * 0.3f) s[k++] = s[i];
+    n = k;
+  }
   if (entry_there()) {
-    if (!g_look.left) {  // below QUIT the pause menu has entries nobody sees; ours is there
-      int k = 0;
-      for (int i = 0; i < n; i++)
-        if (s[i].y < g_look.quit.y + line_step() * 0.3f) s[k++] = s[i];
-      n = k;
-    }
     const EntryBox b = entry_box();
     const float x = n ? s[0].x : (b.l + b.r) / 2;
     s[n++] = {x > b.l && x < b.r ? x : (b.l + b.r) / 2, (b.t + b.b) / 2};
@@ -1295,53 +1506,86 @@ void menu_step(int dx, int dy) {
   c = {LONG(s[best].x + 0.5f), LONG(s[best].y + 0.5f)};
   ClientToScreen(w, &c);
   SetCursorPos(c.x, c.y);
+  g_pointerAt = c;
+}
+void menu_first() {  // with a controller a new menu begins with a line selected: its first, or where one was in the main menus
+  static struct { uintptr_t menu; POINT at; } seen[8];
+  static uintptr_t last = 0;
+  static int wait = 0;
+  static unsigned next = 0;
+  const uintptr_t m = g_page || g_lobby.open ? 0 : front_menu();
+  if (m != last) last = m, wait = 4;  // its lines need a moment
+  if (!m || !g_noPointer) return;
+  auto* s = seen;
+  while (s < seen + 8 && s->menu != m) s++;
+  const char* name = at<const char*>(m);
+  const bool keep = name && !strncmp(name, "main", 4);
+  if (wait > 0) {
+    if (--wait) return;
+    if (keep && s < seen + 8) return void((SetCursorPos(s->at.x, s->at.y), g_pointerAt = s->at));
+    POINT corner = {0, 0};
+    DWORD pid = 0;
+    const HWND w = GetForegroundWindow();
+    GetWindowThreadProcessId(w, &pid);
+    if (pid != GetCurrentProcessId() || !ClientToScreen(w, &corner)) return;
+    SetCursorPos(corner.x, corner.y), g_pointerAt = corner;
+    return menu_step(0, 1);
+  }
+  if (!keep) return;
+  if (s == seen + 8) s = &seen[next++ % 8];
+  s->menu = m, s->at = g_pointerAt;
+}
+constexpr struct { WORD button; int key; bool again; } kMenuKeys[] = {
+    {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
+WORD menu_buttons(const XPad& p) {  // the stick counts as D-pad
+  return WORD(p.buttons | (p.ly > 18000 ? X_UP : 0) | (p.ly < -18000 ? X_DOWN : 0) | (p.lx < -18000 ? X_LEFT : 0) | (p.lx > 18000 ? X_RIGHT : 0));
+}
+void page_pads() {  // our settings: each player in their own column
+  static struct { WORD was; DWORD next; } s[2];
+  const DWORD now = GetTickCount();
+  for (int p = 0; p < 2; p++) {
+    const WORD b = menu_buttons(p ? second_pad() : first_pad()), before = s[p].was;
+    s[p].was = b;
+    for (const auto& k : kMenuKeys) {
+      const bool fresh = (b & k.button) && !(before & k.button), again = k.again && (b & before & k.button) && s[p].next && int(now - s[p].next) >= 0;
+      if (!g_page || (!fresh && !again)) continue;
+      s[p].next = now + (fresh ? 400 : 120);
+      page_key(p, k.key);
+    }
+  }
 }
 void menu_pad() {
+  const bool page = g_page;
+  page_pads();
   static WORD was = 0;
   static DWORD next = 0;
   const XPad p = g_menuOf2 ? second_pad() : first_pad();
-  WORD b = p.buttons;
-  if (p.ly > 18000) b |= X_UP;
-  if (p.ly < -18000) b |= X_DOWN;
-  if (p.lx < -18000) b |= X_LEFT;
-  if (p.lx > 18000) b |= X_RIGHT;
+  const WORD b = menu_buttons(p);
   const WORD before = was;
   was = b;
   static bool open = false;
   const bool up = menu_up();
+  if (up) pointer_frame((b & ~before) || second_pad().buttons), menu_first();
   if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
-  static const struct { WORD button; int key; bool again; } keys[] = {
-      {X_UP, 0x9a, true}, {X_DOWN, 0x9b, true}, {X_LEFT, 0x9c, true}, {X_RIGHT, 0x9d, true}, {X_A, 0x0d, false}, {X_B, 0x1b, false}, {X_START, 0x1b, false}};
   static WORD was2 = 0;
   const WORD b2 = second_pad().buttons, new2 = b2 & ~was2;
   was2 = b2;
-  if (g_lobby.open && !g_page) {
+  if (page || g_page) return;
+  if (g_lobby.open) {
     const DWORD t = GetTickCount();
     WORD fresh = b & ~before;
     if (fresh) next = t + 400;
     else if (next && int(t - next) >= 0) fresh = b & (X_UP | X_DOWN | X_LEFT | X_RIGHT), next = t + 120;
     return lobby_pads(fresh, new2);
   }
-  if (g_page && (b & ~before & (X_LB | X_RB))) g_whose = !g_whose;
   const DWORD now = GetTickCount();
-  for (const auto& k : keys) {
+  for (const auto& k : kMenuKeys) {
     const bool fresh = (b & k.button) && !(before & k.button), again = k.again && (b & before & k.button) && next && int(now - next) >= 0;
     if (!fresh && !again) continue;
     next = now + (fresh ? 400 : 120);
 #ifdef WAWSS_TEST
     logf("menu key %x, player %d, catcher %x, menus open %d", k.key, g_menuOf2 + 1, at<int>(0x3058424), at<int>(0x208f150));
 #endif
-    if (g_page) {
-      switch (k.key) {
-        case 0x9a: g_line = (g_line + L_COUNT - 1) % L_COUNT; break;
-        case 0x9b: g_line = (g_line + 1) % L_COUNT; break;
-        case 0x9c: page_change(-1, false); break;
-        case 0x9d: page_change(1, false); break;
-        case 0x0d: page_change(1, true); break;
-        default: page_close();
-      }
-      continue;
-    }
     switch (k.key) {
       case 0x9a: menu_step(0, -1); break;
       case 0x9b: menu_step(0, 1); break;
@@ -1402,6 +1646,7 @@ void start_match(const char* map) {
   console(t);
 }
 void every_frame() {
+  aim_apply(0);
   pads_poll();
   if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
     for (int i = 0; i < 2; i++) g_heldFromMenu[i] = (i ? second_pad() : first_pad()).buttons;
@@ -1503,6 +1748,8 @@ DWORD WINAPI init(void*) {
   logf("wawss, pid %lu, %s", GetCurrentProcessId(), at<uint32_t>(0x594200) == 0x68575655 ? "known version" : "UNKNOWN VERSION");
   AddVectoredExceptionHandler(1, on_crash);
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
+  logf("ammo and points: %s", install_hud() ? "ok" : "FAILED");
+  logf("effects at the guns: %s", install_effects() ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   pads_init();
   settings_load();

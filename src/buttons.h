@@ -111,6 +111,12 @@ __attribute__((naked)) int raw_width(const char*, int, void*) {  // text in eax,
 void ui_rect(float x, float y, float w, float h, const float* rgba) {
   reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, const float*, void*)>(0x6f58e0)(x, y, w, h, 0, 0, 1, 1, rgba, *reinterpret_cast<void**>(0x4da8f4c));
 }
+// A sound of the menus, as their own lines play it ("play" in a menu script, 0x5c1a80): name in eax, player on the stack.
+extern "C" void* g_soundCall;
+void* g_soundCall = reinterpret_cast<void*>(0x5cac10);
+__attribute__((naked)) void menu_sound(const char*, int) {
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl %esp, %ebp; movl 20(%ebp), %eax; pushl 24(%ebp); call *_g_soundCall; movl %ebp, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
 // The font: +4 height, +0x14 its letters of 0x18 bytes from the space on (+3 top from the line, +6 height).
 float button_height(void* font) { return static_cast<float>(*reinterpret_cast<int*>(uintptr_t(font) + 4)) * 1.12f; }
 float button_room(char id, void* font) { return button_height(font) * (button_aspect(id) + 0.12f); }
@@ -147,8 +153,9 @@ extern "C" int on_width(const char* s, int max, void* font) {
 }
 extern bool g_hideTexts, g_ours;
 void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy);  // settings.h
+void ammo_text(const float* rgba, const char* s, void* font, float x, float y, float sx, float sy);  // wawss.cpp
 extern "C" void on_text(const float* rgba, const char* s, int max, void* font, float x, float y, float sx, float sy, float rot, int style) {
-  if (s) note_menu_text(s, font, x, y, sx, sy);
+  if (s) note_menu_text(s, font, x, y, sx, sy), ammo_text(rgba, s, font, x, y, sx, sy);
   if (g_hideTexts && !g_ours) return;
   char own[128];
   s = for_pad(s, own);
