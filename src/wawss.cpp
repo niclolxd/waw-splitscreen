@@ -128,7 +128,7 @@ bool patch_call(uintptr_t site, uintptr_t was, void* now) {
 }
 
 // ---- two pictures ----
-struct Refdef { int x, y, w, h; float tanX, tanY; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
+struct Refdef { int x, y, w, h; float tanX, tanY, unknown, eye[3], more, axis[9]; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
 int g_views = 1;  // how many halves are drawn
 int g_pass = 0;   // which one is being drawn
 Refdef g_whole;
@@ -138,11 +138,50 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
   if (g_views < 2) return;
+#ifdef WAWSS_TEST
+  if (g_views == 3 && g_pass) {  // another direction, to see that nothing is shared: a quarter turn to the left
+    float* a = &at<float>(0x3520338 + 0x2c);
+    float forward[3];
+    memcpy(forward, a, 12);
+    memcpy(a, a + 3, 12);
+    for (int i = 0; i < 3; i++) a[3 + i] = -forward[i];
+  }
+#endif
   r.h = g_whole.h / 2;
   r.y = g_whole.y + g_pass * r.h;
   r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
 }
 extern "C" void scene_end() { at<Refdef>(0x3520338) = g_whole; }
+// The world's triangles of a frame are gathered in one buffer. Every view emptied it, and the first was drawn with those of the last.
+struct BatchBuffer { int used, capacity; void** ib; void* data; };
+extern "C" void on_lock_batches() {  // instead of 0x6dd4ce..0x6dd50f
+  BatchBuffer* b = at<BatchBuffer*>(0x42c2030);
+  const bool first = at<int>(at<uintptr_t>(0x3dcb498) + 0x144dcc) == 0;
+  void* data = nullptr;
+  auto lock = reinterpret_cast<long(__stdcall*)(void*, unsigned, unsigned, void**, unsigned long)>((*reinterpret_cast<void***>(b->ib))[11]);
+  const long hr = lock(b->ib, 0, unsigned(b->capacity) * 2, &data, first ? 0x2000 : 0x1000);  // discard; no overwrite
+  if (hr < 0) logf("batches: lock failed %lx", hr), data = nullptr;
+  static int most = 0;
+  if (first && b->used > most + 200000) logf("batches: %d of %d used", most = b->used, b->capacity);
+  if (first) b->used = 0;
+  b->data = data;
+  if (!data) b->used = b->capacity;  // full: the game then draws without batches
+}
+__attribute__((naked)) void hook_lock_batches() { __asm__("pushal; call _on_lock_batches; popal; ret"); }
+bool put_lock_batches() {
+  auto p = reinterpret_cast<uint8_t*>(0x6dd4ce);
+  static const uint8_t want[6] = {0xa1, 0x30, 0x20, 0x2c, 0x04, 0x8b}, end[6] = {0xc7, 0x00, 0, 0, 0, 0};
+  if (memcmp(p, want, 6) || memcmp(reinterpret_cast<void*>(0x6dd50a), end, 6)) return logf("batches: not as expected"), false;
+  uint8_t code[10] = {0xe8, 0, 0, 0, 0, 0xe9, 0, 0, 0, 0};
+  const int32_t to = int32_t(uintptr_t(hook_lock_batches) - 0x6dd4ce - 5), on = 0x6dd510 - 0x6dd4d3 - 5;
+  memcpy(code + 1, &to, 4), memcpy(code + 6, &on, 4);
+  DWORD old;
+  VirtualProtect(p, 10, PAGE_EXECUTE_READWRITE, &old);
+  memcpy(p, code, 10);
+  VirtualProtect(p, 10, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), p, 10);
+  return true;
+}
 // The drawing part prepares and draws only the last view of a frame: here every one, and only the first clears the colours.
 extern "C" { int g_drawing = 0; }
 extern "C" void __cdecl on_prepare(uintptr_t) {  // 0x6fc112, 0x6fc4f8, instead of 0x6e8b90
@@ -221,7 +260,7 @@ DWORD WINAPI init(void*) {
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
   logf("picture: %s", patch_call(0x478d71, 0x4621e0, reinterpret_cast<void*>(hook_draw)) && patch_call(0x462918, 0x438b10, reinterpret_cast<void*>(hook_scene)) &&
                                 patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
-                                patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) ? "ok" : "FAILED");
+                                patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && put_lock_batches() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;
 }

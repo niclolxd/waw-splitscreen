@@ -14,3 +14,14 @@ The code is locked in the file (Steam's wrapper) and readable only in the runnin
 - `set zombiemode 1`, `map nazi_zombie_prototype` starts Nacht der Untoten from the console.
 - Left over from the consoles: menus and texts of split screen (also "Vertical Splitscreen"), pictures of Xbox and PlayStation buttons,
   button layouts, default_controller.cfg, gpad_* settings with rumble, scripts as readable text that ask for split screen.
+
+## Two views (tried in the game)
+| Address | What |
+|---|---|
+| 0x4621e0 | CG_DrawActiveFrame: time in eax; client, 0, 0, 0, running. Called at 0x478d71. Does once-per-frame work only for client 0 |
+| 0x438b10 | hands the finished camera (refdef 0x3520338: x y w h, tan x y, eye +0x1c, axes +0x2c) to the renderer, called at 0x462918 |
+| *0x3dcb498 | frame being built: +0x144dcc last view, +0x144dd0 number of views, +0x144dd4 views of 0x6d80 bytes, +0x58cc in each: its flat things |
+| *0x3dcb4cc | the same for the drawing part |
+| 0x6e8b90 | prepares and draws the 3D part of one view; the game does it for the last only (0x6fc112, 0x6fc4f8) |
+| 0x72bb30 | clear (device, what, depth, stencil); 0x6e858d clears the whole screen for every view |
+| 0x6dd4ce | empties the buffer of batched triangles (*0x42c2030) for every view |
