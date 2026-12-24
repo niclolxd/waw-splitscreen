@@ -153,6 +153,8 @@ bool patch_call(uintptr_t site, uintptr_t was, void* now) {
 
 // ---- two pictures ----
 struct Refdef { int x, y, w, h; float tanX, tanY, unknown, eye[3], more, axis[9]; };  // 0x3520338; the eye at +0x1c, its axes at +0x2c
+extern int g_second;
+uintptr_t player_state(int n);
 int g_views = 1;  // how many halves are drawn
 int g_pass = 0;   // which one is being drawn
 Refdef g_whole;
@@ -162,6 +164,15 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
   g_whole = r;
   if (g_views < 2) return;
+  if (g_pass && g_second >= 0) {  // through the eyes of player 2
+    Refdef& r = at<Refdef>(0x3520338);
+    const uintptr_t ps = player_state(g_second);
+    for (int i = 0; i < 3; i++) r.eye[i] = at<float>(ps + 0x20 + i * 4);
+    r.eye[2] += at<float>(ps + 0x134);  // height of the eyes
+    const float k = 3.14159265f / 180, p = at<float>(ps + 0x124) * k, y = at<float>(ps + 0x128) * k;
+    const float axes[9] = {cosf(p) * cosf(y), cosf(p) * sinf(y), -sinf(p), -sinf(y), cosf(y), 0, sinf(p) * cosf(y), sinf(p) * sinf(y), cosf(p)};
+    memcpy(r.axis, axes, sizeof axes);
+  }
 #ifdef WAWSS_TEST
   if (g_views == 3 && g_pass) {  // another direction, to see that nothing is shared: a quarter turn to the left
     float* a = &at<float>(0x3520338 + 0x2c);
@@ -269,7 +280,7 @@ void untokenize() {
 bool g_p2New = false;  // player 2 begins anew
 int g_second = -1;  // the client number of player 2
 bool g_joinSoon = false;
-uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x1c place
+uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x20 place
 bool join() {
   const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
   logf("join: %d clients possible, server state %d, client 0 state %d", most, at<int>(0x234fc08), at<int>(client(0)));
@@ -390,7 +401,7 @@ void second_player() {  // every frame
     told = GetTickCount();
     for (int i = 0; i < 2; i++) {
       const uintptr_t p = player_state(i ? g_second : 0);
-      logf("player %d: kind %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<float>(p + 0x1c), at<float>(p + 0x20), at<float>(p + 0x24), at<int>(p));
+      logf("player %d: kind %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<float>(p + 0x20), at<float>(p + 0x24), at<float>(p + 0x28), at<int>(p));
     }
   }
 #endif

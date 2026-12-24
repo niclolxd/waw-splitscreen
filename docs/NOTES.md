@@ -37,5 +37,5 @@ Before the map: `sv_maxclients 4` (1..4 possible), `party_joinInProgressAllowed 
 | 0x62fc30 | into the world (client in eax, command on the stack) |
 | 0x630bf0 | carries out one command of 0x38 bytes (client in eax, command on the stack) |
 | 0x52e910 / 0x52e9e0 | getnumexpectedplayers / getnumconnectedplayers |
-| 0x23d4ae8 + n * *0x23d4aec | playerState: +4 kind (0 playing, 4 watching), +0x1c place |
+| 0x23d4ae8 + n * *0x23d4aec | playerState: +4 kind (0 playing, 4 watching), +0x20 place, +0x7c angles of the server, +0xfc grenade, +0x104 weapon, +0x124 view, +0x134 height of the eyes |
 | 0x2547084 | time of the server; 0x234fc08 its state (2 = running) |
