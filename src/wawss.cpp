@@ -83,6 +83,7 @@ DWORD WINAPI hook_xcaps(DWORD i, DWORD flags, void* out) {  // by this the game 
 }
 
 extern int g_views;
+bool join();
 #ifdef WAWSS_TEST
 // wawss_cmd.txt beside the mod: lines for the console, or with "!" for the mod.
 void mailbox() {
@@ -108,6 +109,7 @@ void mailbox() {
       g_fake = {0, WORD(b), BYTE(lt), BYTE(rt), SHORT(lx), SHORT(ly), SHORT(rx), SHORT(ry)};
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
+    if (!strcmp(lines[i], "!join")) join();
     if (!strncmp(lines[i], "!views ", 7)) g_views = atoi(lines[i] + 7);
     if (lines[i][0] != '!') strcat(lines[i], "\n"), console(lines[i]);
   }
@@ -218,7 +220,70 @@ __attribute__((naked)) void hook_draw() {  // 0x478d71, instead of 0x4621e0
   __asm__("pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl 20(%esp); pushl %eax; call _on_draw; addl $24, %esp; ret");
 }
 
+// ---- the second player on the server ----
+// The game can take in up to four clients. Its own test clients (no network connection, address type 0) are still possible:
+// connect, send the state of the game (nobody receives it), enter the world.
+constexpr uintptr_t kClients = 0x2547090, kClientSize = 0x58d30;  // +0 state (2 connected, 3 loading, 4 in the world), +0x11108 last command
+struct UserCmd { int time; uint8_t rest[0x34]; };  // 0x38
+struct NetAdr { int type; uint8_t ip[4]; uint16_t port; uint8_t rest[14]; };
+static_assert(sizeof(UserCmd) == 0x38 && sizeof(NetAdr) == 24);
+uintptr_t client(int n) { return kClients + n * kClientSize; }
+
+__attribute__((naked)) void enter_world(uintptr_t, const UserCmd*) {  // 0x62fc30: client in eax, command on the stack
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %eax; pushl 24(%esp); movl $0x62fc30, %ecx; call *%ecx; addl $4, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+__attribute__((naked)) void client_think_(uintptr_t, const UserCmd*) {  // 0x630bf0: client in eax, command on the stack
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %eax; pushl 24(%esp); movl $0x630bf0, %ecx; call *%ecx; addl $4, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+__attribute__((naked)) void tokenize(const char*) {  // 0x594d50: text in ecx
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %ecx; movl $0x594d50, %eax; call *%eax; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+void untokenize() {
+  int& n = at<int>(0x1f52938);
+  at<int>(0x1f44518) -= at<int>(0x1f5297c + n * 4);
+  at<int>(0x1f4451c) -= at<int>(0x1f444f8 + n * 4);
+  n--;
+}
+int g_second = -1;  // the client number of player 2
+bool join() {
+  const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
+  logf("join: %d clients possible, server state %d, client 0 state %d", most, at<int>(0x234fc08), at<int>(client(0)));
+  char text[600];
+  snprintf(text, sizeof text, "connect \"\\protocol\\62\\challenge\\0\\qport\\4242\\rate\\25000\\snaps\\20\\name\\Player 2\"");
+  tokenize(text);
+  NetAdr a{};
+  a.port = 4242;
+  reinterpret_cast<void (*)(NetAdr)>(0x62e3a0)(a);
+  untokenize();
+  for (int i = 1; i < most && i < 4; i++)
+    if (at<int>(client(i)) == 2) {
+      logf("player 2 is client %d", i);
+      at<int>(client(i) + 0x52bfc) = 1;  // a test client: without it the statistics of the profile would have to be there
+      reinterpret_cast<void (*)(uintptr_t)>(0x62f500)(client(i));
+      at<int>(client(i) + 0x52bfc) = 0;  // from here a normal one, so that the messages for the HUD come
+      logf("loading: state %d", at<int>(client(i)));
+      UserCmd c{};
+      c.time = at<int>(0x2547084);
+      enter_world(client(i), &c);
+      logf("in the world: state %d", at<int>(client(i)));
+      g_second = i;
+      return true;
+    }
+  return logf("nobody was let in"), false;
+}
+void second_player() {  // every frame
+  if (g_second < 0) return;
+  const uintptr_t cl = client(g_second);
+  if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
+  at<int>(cl + 0x443d * 4) = at<int>(cl + 0x443c * 4);  // messages: all received
+  at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
+  UserCmd c{};
+  c.time = at<int>(0x2547084);
+  if (c.time > at<int>(cl + 0x11108)) client_think_(cl, &c);
+}
+
 void every_frame() {
+  second_player();
 #ifdef WAWSS_TEST
   mailbox();
 #endif
