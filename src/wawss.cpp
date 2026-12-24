@@ -655,6 +655,7 @@ void hud_place(int player) {  // -1: the whole screen
   p[4] = 1 / p[0], p[5] = 1 / p[1];
   const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
+  if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole), p[14] = w - p[12];  // on the console everything stands further inside
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 }
 
@@ -940,7 +941,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     const OwnFov fov(0);
     r = call_draw_frame(time, client, a, b, c, running);
   }
-  if (r && g_both && share_of(0) <= (g_set.classic ? 0.f : 0.1f)) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
+  if (r && g_both && share_of(0) < (g_set.classic ? 0.49f : 0.1f)) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
   if (r && g_both) {
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
@@ -952,10 +953,12 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     if (g_second >= 0) take_snapshot();
     const bool own = own_there();
     if (own) wait_helpers(), notes_keep(), own_in();
+    const int second = at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0);
     {
       const OwnFov fov(1);
       call_draw_frame(time, client, a, b, c, running);
     }
+    if (g_set.classic && share_of(1) < 0.49f && at<int>(frame + 0x144dd0) > second) at<int>(uintptr_t(second) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = 0;  // as on the console, at once
     if (own) wait_helpers(), notes_back(), own_out();
     else if (g_second < 0) own_forget();
     g_sheet = 0;
@@ -1430,6 +1433,17 @@ Spot on_screen(const float* rect) {  // the middle, in pixels (0x47a450)
 extern "C" { int g_viewsShown = 1; int g_reserveNext = 0; void *g_clipOn = nullptr, *g_reserveOn = nullptr; }
 __attribute__((naked)) void hook_clip() { __asm__("cmpl $2, _g_viewsShown; jge 1f; jmp *_g_clipOn; 1: ret"); }  // 0x42cb60
 __attribute__((naked)) void hook_reserve() { __asm__("movl $1, _g_reserveNext; jmp *_g_reserveOn"); }           // 0x42bf20
+// The number of the points is larger on the console, in the middle of its red field.
+int g_scoreNext = 0;
+bool score_text(const char* s, void* font, float* y, float* sx, float* sy) {
+  if (!g_scoreNext || g_views < 2 || !*s || s[strspn(s, "0123456789")]) return false;
+  g_scoreNext = 0;
+  float middle, tall;
+  capital_place(font, &middle, &tall);
+  constexpr float k = 1.55f;
+  *y -= middle * *sy * (k - 1), *sx *= k, *sy *= k;
+  return true;
+}
 void ammo_text(const float* rgba, const char* s, void* font, float x, float y, float sx, float sy) {
   if (!g_reserveNext || g_views < 2) return;
   while (*s == ' ') x += float(raw_width(" ", 1, font)) * sx, s++;
@@ -1456,6 +1470,7 @@ extern "C" int on_score(float* y, int own) {  // 1: not drawn
   at[g_inP2] = GetTickCount();
   if (*y > row) row = *y;
   if (own) *y = row;
+  g_scoreNext = own ? 2 : 0;
   return !own;
 }
 extern "C" { void* g_scoreOn = nullptr; }
