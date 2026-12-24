@@ -62,6 +62,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include "buttons.h"
 #include "settings.h"
 #include "lobby.h"
+#include "dogs.h"
 #ifdef WAWSS_TEST
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
@@ -72,6 +73,25 @@ WORD g_heldFromMenu[2] = {};
 void not_from_menu(int player, XPad& p) { p.buttons &= ~(g_heldFromMenu[player] &= p.buttons); }
 bool menu_up() { return *reinterpret_cast<int*>(0x3058424) & 0x10; }
 XPad second_pad();
+// Reload and revive are one button. Beside a teammate who is down, with rounds missing in the gun: a tap reloads, holding revives.
+bool reload_beside_downed(int player);
+int use_button(int player, bool down) {  // 0 nothing, 1 use (or reload, as usual), 2 only reload
+  static struct { bool was, wait; DWORD at, pulse; } s[2];
+  auto& u = s[player];
+  const DWORD now = GetTickCount();
+  if (down && !u.was) u.at = now, u.wait = reload_beside_downed(player);
+  if (!down && u.was && u.wait && now - u.at < 250) u.pulse = now + 100;
+  u.was = down;
+  if (u.pulse && int(u.pulse - now) > 0) return 2;
+  u.pulse = 0;
+  return down && (!u.wait || now - u.at >= 250);
+}
+void use_filter(XPad& p) {  // player 1: their buttons go to the game, only the reload is a command
+  static bool reload = false;
+  const int u = menu_up() ? (p.buttons & X_X ? 1 : 0) : use_button(0, p.buttons & X_X);
+  if (u != 1) p.buttons &= WORD(~X_X);
+  if ((u == 2) != reload) reload = u == 2, console(reload ? "+reload\n" : "-reload\n");
+}
 DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 only
   if (!i && g_menuOf2) {  // player 2 opened the menu: it listens to them
     static DWORD n = 0;
@@ -86,6 +106,7 @@ DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 
     static DWORD n = 0;
     *out = GetTickCount() < g_fakeUntil ? g_fake : XPad{};
     if (!menu_up()) not_from_menu(0, *out);
+    use_filter(*out);
     out->packet = ++n;
     return ERROR_SUCCESS;
   }
@@ -95,6 +116,7 @@ DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 
   *out = g_pads[0].now;
   out->packet = ++count;
   if (!menu_up()) not_from_menu(0, *out);
+  use_filter(*out);
   return ERROR_SUCCESS;
 }
 
@@ -119,6 +141,10 @@ void give(int player, const char* name);
 void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
+int g_pointsAt = 0x20bc;
+bool g_strong1 = false;  // only player 1
+bool g_weakNow = false;
+bool g_soundLog = false;
 extern bool g_smooth;
 extern int g_fakeDead;
 extern XPad g_fake2;
@@ -159,7 +185,11 @@ void mailbox() {
     }
     if (!strncmp(lines[i], "!dead ", 6)) g_fakeDead = atoi(lines[i] + 6);
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
+    if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
+    if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
     if (!strcmp(lines[i], "!strong")) g_strong = true;
+    if (!strcmp(lines[i], "!strong1")) g_strong = g_strong1 = true, g_weakNow = true;
+    if (!strcmp(lines[i], "!weak")) g_strong = false;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
       for (int k = 0; k < 2; k++)
@@ -457,7 +487,10 @@ bool own_there() { return g_second >= 0 && at<uintptr_t>(0x23d4ae8) && g_snapCou
 void own_weapons();
 void own_in() {
   if (!g_ownReady) own_begin();
+  static uint8_t points[0xd0];  // of all players, brought up to date in player 1's half only (0x673380)
+  memcpy(points, reinterpret_cast<void*>(0x352b408), sizeof points);
   swap_own();
+  memcpy(reinterpret_cast<void*>(0x352b408), points, sizeof points);
   g_inP2 = true;
   own_weapons();
   if (g_p2Weapon && at<int>(0x352b584) != g_p2Weapon) at<int>(0x352b584) = g_p2Weapon, at<int>(0x352b588) = at<int>(0x351df34);  // ammo and name are about this one
@@ -687,25 +720,26 @@ extern "C" int on_noise(const uintptr_t* sound) { return g_inP2 && sound && *sou
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
   __asm__("pushal; pushl %eax; call _on_noise; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_noiseOn; 1: orl $-1, %eax; ret");
 }
-#ifdef WAWSS_TEST
 extern "C" { void* g_soundOn = nullptr; }
 extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
   const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
+  if (name) dogs_sound(name);
+#ifdef WAWSS_TEST
+  if (g_soundLog) {
   logf("SOUND %s from %x, half %d", name ? name : "-", unsigned(a[0]), g_inP2);
   if (name && !strcmp(name, "mouse_over")) {
     char t[300] = "";
-    for (int i = 2, n = 0; i < 700 && n < 16; i++)
+    for (int i = 2, n = 0; i < 4000 && n < 24; i++)
       if (a[i] > 0x401000 && a[i] < 0x7e0000 && (*reinterpret_cast<uint8_t*>(a[i] - 5) == 0xe8 || *reinterpret_cast<uint8_t*>(a[i] - 2) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 3) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 6) == 0xff)) snprintf(t + strlen(t), sizeof t - strlen(t), " %x", unsigned(a[i])), n++;
     logf("  by%s", t);
   }
+  }
+#endif
 }
 __attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
-#endif
 bool install_effects() {
-#ifdef WAWSS_TEST
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
-#endif
   static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   if (!detour(0x6b23f0, noise, sizeof noise, reinterpret_cast<void*>(hook_noise), &g_noiseOn)) return false;
   static const uint8_t zero[] = {0x33, 0xc0, 0xc3, 0xcc, 0xcc}, on[] = {0x83, 0xec, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x14};
@@ -821,6 +855,14 @@ bool g_p2New = false;  // player 2 begins anew
 int g_second = -1;  // the client number of player 2
 bool g_joinSoon = false;
 uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x20 place
+// The scripts begin a match when as many players are there as they expect, and count only who is connected already. Player 2 comes a moment later and
+// missed what is done for everybody at the start of round 1 (their points for repaired barriers, for example): a few seconds longer, then.
+bool second_awaited();
+extern "C" { void* g_expectedOn = nullptr; }
+extern "C" int on_expected() { return second_awaited(); }
+__attribute__((naked)) void hook_expected() {  // 0x52e910, getnumexpectedplayers: 0x69a610 gives a number to the script
+  __asm__("call _on_expected; testl %eax, %eax; jz 1f; pushl $2; xorl %eax, %eax; movl $0x69a610, %ecx; call *%ecx; addl $4, %esp; ret; 1: jmp *_g_expectedOn");
+}
 #ifdef WAWSS_TEST
 int g_fakeDead = 0;  // "!dead 2": as if player 2 had bled out
 #endif
@@ -828,7 +870,10 @@ int kind_of(int player) {
 #ifdef WAWSS_TEST
   if (g_fakeDead == player + 1) return 4;
 #endif
-  return at<uintptr_t>(0x23d4ae8) && g_second >= 0 ? at<int>(player_state(player ? g_second : 0) + 4) : 0;
+  if (!at<uintptr_t>(0x23d4ae8) || g_second < 0) return 0;
+  const int n = player ? g_second : 0, kind = at<int>(player_state(n) + 4);
+  // who has bled out watches the other: their state is a copy of that player's, together with the number (+0xf8)
+  return kind != 5 && at<int>(player_state(n) + 0xf8) != n ? 4 : kind;
 }
 bool join() {
   const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
@@ -858,7 +903,7 @@ bool join() {
   return logf("nobody was let in"), false;
 }
 // ---- what player 2 does: controller 2 becomes commands like those of player 1 ----
-enum : int { kFire = 1, kSprint = 2, kMelee = 4, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000 };
+enum : int { kFire = 1, kSprint = 2, kMelee = 4, kReload = 0x10, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000 };
 struct Player2 {
   float pitch, yaw;  // sent angles; the view is these plus those of the server (+0x7c)
   int weapon, stance, received;
@@ -917,6 +962,15 @@ void action_slot(uintptr_t ps, int n) {  // D-pad, as 0x46a400: +0x8ec what lies
     if (const int other = at<int>(weapon_def(now) + 0x63c); weapon_def(other)) g_p2.weapon = other;
   }
 }
+bool reload_beside_downed(int player) {
+  if (g_second < 0 || !at<uintptr_t>(0x23d4ae8)) return false;
+  const int other = kind_of(1 - player);
+  if (other != 6 && other != 7) return false;
+  const uintptr_t me = player_state(player ? g_second : 0), they = player_state(player ? 0 : g_second), def = weapon_def(at<int>(me + 0x104));
+  float d = 0;
+  for (int i = 0; i < 3; i++) d += (at<float>(me + 0x20 + i * 4) - at<float>(they + 0x20 + i * 4)) * (at<float>(me + 0x20 + i * 4) - at<float>(they + 0x20 + i * 4));
+  return d < 110 * 110 && def && at<int>(me + 0x5fc + at<int>(def + 0x3fc) * 4) < at<int>(def + 0x408) && at<int>(me + 0x17c + at<int>(def + 0x3f4) * 4) > 0;
+}
 void weapon_check(uintptr_t ps) {  // gone or empty: another one, as the game does for player 1 (0x469f20)
   const int w = g_p2.weapon;
   static DWORD since = 0;
@@ -972,7 +1026,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   int b = 0;
   if (p.rt > 60) b |= kFire;
   if (p.lt > 60) b |= kAim;
-  if (p.buttons & 0x4000) b |= kUse;
+  if (const int u = use_button(1, p.buttons & 0x4000)) b |= u == 2 ? kReload : kUse;
   if (p.buttons & 0x0080) b |= kMelee;
   if (p.buttons & 0x0200) b |= kFrag;
   if (p.buttons & 0x0100) b |= kSpecial;
@@ -1046,6 +1100,10 @@ void strong_frame() {
       logf("health of an entity at%s", t);
       if (!offset) return;
     }
+    if (g_strong1 && k) {
+      if (g_weakNow) g_weakNow = false, at<int>(e + offset) = at<int>(e + offset + 4) = 100;
+      break;
+    }
     if (at<int>(ps + 4) == 0) at<int>(e + offset) = at<int>(e + offset + 4) = 100000;
     if (const int w = at<int>(ps + 0x104); weapon_def(w)) at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4) = 60;
   }
@@ -1095,6 +1153,7 @@ void second_player() {  // every frame
     told = GetTickCount();
     for (int i = 0; i < 2; i++) {
       const uintptr_t p = player_state(i ? g_second : 0);
+      logf("keys %d: points %d, now %x, before %x, latched %x %x, command %x", i + 1, at<int>(p + g_pointsAt), at<int>(p + 0x2248), at<int>(p + 0x224c), at<int>(p + 0x2250), at<int>(p + 0x2254), at<int>(client(i ? g_second : 0) + 0x11108 + 4));
       logf("player %d: kind %d, health %d, bits %x %x, gun %d, at %.0f %.0f %.0f, time %d", i + 1, at<int>(p + 4), at<int>(p + 0x164), at<int>(p + 0xc), at<int>(p + 0xcc), at<int>(p + 0x104), at<float>(p + 0x20), at<float>(p + 0x24), at<float>(p + 0x28), at<int>(p));
     }
   }
@@ -1645,6 +1704,15 @@ void start_match(const char* map) {
   logf("starting %s", map);
   console(t);
 }
+uintptr_t setting(const char* name) { return reinterpret_cast<uintptr_t (*)(const char*)>(0x5ede30)(name); }  // a setting of the game, value at +0x10
+bool second_awaited() {
+  static DWORD since = 0, last = 0;
+  if (!g_play || g_second >= 0 || !(g_playMap[0] || g_lobby.playing)) return false;
+  const DWORD now = GetTickCount();
+  if (now - last > 5000) since = now;
+  last = now;
+  return now - since < 15000;  // should they not come, it goes on without them
+}
 void every_frame() {
   aim_apply(0);
   pads_poll();
@@ -1683,6 +1751,11 @@ void every_frame() {
     const bool match = at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4;
     static bool was = false;
     if (match && !was && g_second < 0 && (g_playMap[0] || g_lobby.playing)) g_joinSoon = true;
+    if (match && !was)
+      if (const uintptr_t v = setting("mapname"); v && at<const char*>(v + 0x10)) tunes_prepare(at<const char*>(v + 0x10));
+    if (!match) tunes_end();
+    g_tunePause = menu_up();
+    if (static const uintptr_t v = setting("snd_volume"); v) g_tuneVolume = at<float>(v + 0x10);
     static bool played = false;
     played |= match;
     if (played && main_menu() && !g_playMap[0]) played = g_lobby.playing = false, lobby_open();  // back where the match began
@@ -1748,6 +1821,8 @@ DWORD WINAPI init(void*) {
   logf("wawss, pid %lu, %s", GetCurrentProcessId(), at<uint32_t>(0x594200) == 0x68575655 ? "known version" : "UNKNOWN VERSION");
   AddVectoredExceptionHandler(1, on_crash);
   logf("controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(2), reinterpret_cast<void*>(hook_xget), reinterpret_cast<void**>(&g_xget)) ? "ok" : "FAILED");
+  static const uint8_t expected[] = {0xa1, 0x48, 0x83, 0x05, 0x03};
+  logf("waiting for player 2: %s", detour(0x52e910, expected, sizeof expected, reinterpret_cast<void*>(hook_expected), &g_expectedOn) ? "ok" : "FAILED");
   logf("ammo and points: %s", install_hud() ? "ok" : "FAILED");
   logf("effects at the guns: %s", install_effects() ? "ok" : "FAILED");
   logf("description of the controller: %s", hook_import("XINPUT1_3.dll", reinterpret_cast<const char*>(4), reinterpret_cast<void*>(hook_xcaps), reinterpret_cast<void**>(&g_xcaps)) ? "ok" : "FAILED");
