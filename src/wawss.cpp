@@ -390,6 +390,13 @@ void hud_place(bool half) {
 }
 
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
+  static int pictures = 0;
+  static DWORD since = 0;
+  pictures++;
+  if (GetTickCount() - since > 10000) {
+    if (since) logf("%.0f pictures a second, %d view(s)", pictures * 1000.f / (GetTickCount() - since), g_views);
+    since = GetTickCount(), pictures = 0;
+  }
   g_pass = 0;
   static bool halves = false;
   if (g_views > 1 || halves) hud_place(halves = g_views > 1);
@@ -602,7 +609,18 @@ void every_frame() {
     if (!started && g_playMap[0]) {
       if (at<int>(0x305842c) > 2 || !(at<int>(0x3058424) & 0x10)) menu = 0;
       else if (!menu) menu = GetTickCount() | 1;
-      else if (GetTickCount() - menu > 4000) {
+      else if (static bool fitted = false; !fitted && GetTickCount() - menu > 1500) {  // the saved size may be that of another screen
+        fitted = true, menu = 0;
+        DEVMODEA d{};
+        d.dmSize = sizeof d;
+        const int w = at<int>(0x3bed830), h = at<int>(0x3bed834);
+        if (EnumDisplaySettingsA(nullptr, ENUM_REGISTRY_SETTINGS, &d) && !strstr(GetCommandLineA(), "r_mode") && (int(d.dmPelsWidth) != w || int(d.dmPelsHeight) != h)) {
+          logf("the picture is %d x %d, the screen %lu x %lu, %lu Hz", w, h, d.dmPelsWidth, d.dmPelsHeight, d.dmDisplayFrequency);
+          char t[200];
+          snprintf(t, sizeof t, "set r_fullscreen 1\nset r_mode %lux%lu\nset r_displayRefresh \"%lu Hz\"\nvid_restart\n", d.dmPelsWidth, d.dmPelsHeight, d.dmDisplayFrequency);
+          console(t);
+        }
+      } else if (GetTickCount() - menu > 4000) {
         started = true;
         char t[400];
         snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(g_playMap, "zombie") != nullptr, g_playMap);
