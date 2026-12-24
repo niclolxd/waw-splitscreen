@@ -7,6 +7,8 @@ INSTALL
 Run waw-splitscreen-setup. It finds the game, installs everything and can uninstall it again. Then press Play in Steam.
 The setup renames the game's program to CoDWaW_game.exe and puts a small launcher in its place, so that Play starts the
 mod. Uninstalling turns that back. If Steam repairs or updates the game, run the setup once more.
+By hand (zip): copy wawss.exe and wawss.dll into the game folder and start wawss.exe; Steam must be running.
+Linux and SteamOS: not tried yet.
 
 PLAY
 1. Connect two controllers (Xbox style, PS5, PS4 or Steam Controller). With only one, player 1 can use mouse and keyboard.
