@@ -80,7 +80,7 @@ void maps_find() {
 }
 // ---- loading a mod ----
 __attribute__((naked)) void set_text_(const char*, const char*) {  // 0x5efa10: name in edi, value on the stack
-  __asm__("pushl %edi; movl 8(%esp), %edi; pushl 16(%esp); movl $0x5efa10, %eax; call *%eax; addl $4, %esp; popl %edi; ret");
+  __asm__("pushl %edi; movl 8(%esp), %edi; pushl 12(%esp); movl $0x5efa10, %eax; call *%eax; addl $4, %esp; popl %edi; ret");
 }
 struct ModWait { bool on = false; std::string mod, map; DWORD asked = 0, ready = 0; } g_modWait;
 std::string mod_now() {

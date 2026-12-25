@@ -30,6 +30,24 @@ void logf(const char* f, ...) {
 }
 template <class T> T& at(uintptr_t a) { return *reinterpret_cast<T*>(a); }
 
+#ifdef WAWSS_TEST
+struct ThingLog { uint32_t slot, thread, from[5]; DWORD at; uint8_t half, made; } g_things[4096];
+volatile long g_thingCount = 0;
+extern "C" bool g_inP2c;
+void thing_note(uintptr_t d, bool made, const uint32_t* sp) {
+  ThingLog& t = g_things[InterlockedIncrement(&g_thingCount) & 4095];
+  t.slot = uint32_t(d - 0x1f978c8) / 0x68, t.thread = GetCurrentThreadId(), t.at = GetTickCount(), t.half = g_inP2c, t.made = made;
+  int k = 0;
+  for (int i = 0; i < 60 && k < 5; i++)
+    if (sp[i] > 0x401000 && sp[i] < 0x7ea000 && *reinterpret_cast<uint8_t*>(sp[i] - 5) == 0xe8) t.from[k++] = sp[i];
+}
+void things_tell(uintptr_t d) {
+  if (d < 0x1f978c8 || d >= 0x1f978c8 + 0xc00 * 0x68) return;
+  const uint32_t slot = uint32_t(d - 0x1f978c8) / 0x68;
+  for (int i = 0, k = 0; i < 4096 && k < 6; i++)
+    if (const ThingLog& t = g_things[(g_thingCount - i) & 4095]; t.slot == slot && t.at) k++, logf("  thing %u %s %lu ms ago, half %d, thread %u, by %x %x %x %x %x", slot, t.made ? "made" : "GONE", GetTickCount() - t.at, t.half, t.thread, t.from[0], t.from[1], t.from[2], t.from[3], t.from[4]);
+}
+#endif
 LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
   static int n = 0;
   const DWORD code = e->ExceptionRecord->ExceptionCode;
@@ -47,6 +65,12 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
   for (int i = 0, k = 0; i < 400 && k < 14 && !IsBadReadPtr(s + i, 4); i++)
     if (s[i] > 0x401000 && s[i] < 0x7ea000) k++, snprintf(line + strlen(line), sizeof line - strlen(line), " %lx", s[i]);
   logf("  stack:%s", line);
+#ifdef WAWSS_TEST
+  uintptr_t seen = 0;
+  for (const uintptr_t r : {uintptr_t(c.Eax), uintptr_t(c.Esi), uintptr_t(c.Edi), uintptr_t(c.Ebx), uintptr_t(c.Ecx)}) things_tell(r);
+  for (int i = 0; i < 200 && !IsBadReadPtr(s + i, 4); i++)
+    if (s[i] >= 0x1f978c8 && s[i] < 0x1f978c8 + 0xc00 * 0x68 && s[i] != seen) things_tell(seen = s[i]);
+#endif
   return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -203,6 +227,8 @@ void mailbox() {
     if (char what[64]; sscanf(lines[i], "!on %63s %d", what, &b) == 2)  // a switch the console keeps to itself
       if (const uintptr_t v = setting(what)) at<uint8_t>(v + 0x10) = uint8_t(b);
     if (!strcmp(lines[i], "!heaps")) heaps_tell();
+    if (char a[64], c[64]; sscanf(lines[i], "!mod %63[^|]|%63s", a, c) == 2) g_lobby.playing = false, mod_load(a, c);
+    if (char a[64], c[64]; sscanf(lines[i], "!mod2 %63[^|]|%63s", a, c) == 2) g_lobby.open = false, g_lobby.playing = g_lobby.joined = true, mod_load(a, c);  // for two
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -864,7 +890,44 @@ void marks_logged() {  // 0x71ea48, instead of 0x4a9800: the holes in the world
   if (g_marksLog && first != 0xffff && said++ < 6) logf("marks: half %d pass %d view %d thread %lx, eye %.0f %.0f planes %d, first %d, indices %d -> %d, ref eye %.0f %.0f", g_inP2, g_pass, at<int>(f + 0x144dd0), GetCurrentThreadId(), double(at<float>(0x16d7100)), double(at<float>(0x16d7104)), at<int>(0x16d7194), first, was, at<int>(f + 0x144d70), double(at<Refdef>(0x3520338).eye[0]), double(at<Refdef>(0x3520338).eye[1]));
 }
 #endif
+#ifdef WAWSS_TEST
+// 0x60b790 makes the bones of a thing ready: is what it is made of still there?
+extern "C" { void* g_bonesOn = nullptr; }
+extern "C" void on_bones(uintptr_t d) {
+  const auto fine = [](uintptr_t p) { return p > 0x100000 && !IsBadReadPtr(reinterpret_cast<void*>(p), 0x40); };
+  const int n = at<uint8_t>(d + 9);
+  const uintptr_t models = at<uintptr_t>(d + 0x64);
+  int bad = at<uint16_t>(d + 4) ? -1 : 77;
+  if (!fine(models)) bad = 99;
+  for (int i = 0; bad < 0 && i < n; i++)
+    if (!fine(at<uintptr_t>(models + i * 4))) bad = i;
+  if (bad < 0) return;
+  const int slot = int(d - 0x1f978c8) / 0x68;
+  char t[400] = "";
+  for (int o = 0; o < 0x880; o++)
+    if (at<int16_t>(0x1fe58c8 + o * 2) == slot) snprintf(t + strlen(t), sizeof t - strlen(t), " object %x", o);
+  for (int w = 0; w < 128; w++)
+    if (at<uintptr_t>(0x3463c40 + w * 0x48) == d) snprintf(t + strlen(t), sizeof t - strlen(t), " gun %d (%s)", w, at<uintptr_t>(0x8f6770 + w * 4) ? at<const char*>(at<uintptr_t>(0x8f6770 + w * 4)) : "?");
+  logf("BONES of slot %d: part %d of %d is gone (list %x: %x %x %x), half %d, by%s; guns %d; ent %d, dup %d, %d bones", slot, bad, n, unsigned(models), fine(models) ? at<int>(models) : 0, fine(models) ? at<int>(models + 4) : 0, fine(models) ? at<int>(models + 8) : 0, g_inP2, t, at<int>(0x46de3bc), at<uint16_t>(d + 6), at<uint16_t>(d + 4), at<uint8_t>(d + 8));
+}
+__attribute__((naked)) void hook_bones() { __asm__("pushal; pushl %eax; call _on_bones; addl $4, %esp; popal; jmp *_g_bonesOn"); }
+#endif
+#ifdef WAWSS_TEST
+extern "C" { void *g_thingMade = nullptr, *g_thingGone = nullptr; }
+extern "C" void on_thing_made(uintptr_t d, const uint32_t* sp) { thing_note(d, true, sp); }
+extern "C" void on_thing_gone(uintptr_t d, const uint32_t* sp) { thing_note(d, false, sp); }
+__attribute__((naked)) void hook_thing_made() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; pushl %esi; call _on_thing_made; addl $8, %esp; popal; jmp *_g_thingMade"); }
+__attribute__((naked)) void hook_thing_gone() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; pushl %esi; call _on_thing_gone; addl $8, %esp; popal; jmp *_g_thingGone"); }
+#endif
 bool install_effects() {
+#ifdef WAWSS_TEST
+  static const uint8_t made_[] = {0x51, 0x53, 0x6a, 0x38, 0x33, 0xdb}, gone_[] = {0x8b, 0x46, 0x64, 0x53, 0x33, 0xdb};
+  logf("things watched: %d %d", detour(0x609340, made_, 6, reinterpret_cast<void*>(hook_thing_made), &g_thingMade), detour(0x6093c0, gone_, 6, reinterpret_cast<void*>(hook_thing_gone), &g_thingGone));
+#endif
+#ifdef WAWSS_TEST
+  static const uint8_t bones[] = {0x83, 0xec, 0x48, 0x53, 0x8b, 0x5c, 0x24, 0x50};
+  logf("bones watched: %d", detour(0x60b790, bones, sizeof bones, reinterpret_cast<void*>(hook_bones), &g_bonesOn));
+#endif
 #ifdef WAWSS_TEST
   patch_call(0x71ea48, 0x4a9800, reinterpret_cast<void*>(marks_logged));
   static const uint8_t begin[] = {0xa1, 0x68, 0x20, 0x6a, 0x01}, mark[] = {0x83, 0xec, 0x3c, 0x53, 0x8b, 0x5c, 0x24, 0x4c};
@@ -898,7 +961,22 @@ bool install_effects() {
 // Helpers in other threads still work on the half just made, with pointers into the client game: done before it is exchanged.
 // 2 to 4 effects, 0x13 and 0x14 physics; 5 to 0xe are over with the picture (0x6dcec0) already.
 void wait_helpers() {
-  for (const int kind : {2, 3, 4, 0x13, 0x14, 6, 9, 0xe}) reinterpret_cast<void (*)(int)>(0x71eca0)(kind);
+  for (const int kind : {2, 3, 4, 0x13, 0x14, 6, 9, 0xa, 0xd, 0xe})  // 0xd (how much room a thing takes) came to its end only by luck: on large maps not
+    reinterpret_cast<void (*)(int)>(0x71eca0)(kind);
+}
+
+// Things (guns, bodies, parts of the map) are made anew when they change, and the old one is given up while the picture is being made. With one picture nobody
+// works with it any more then; with two the helpers may (they measure and move its bones): they come to their end first.
+extern "C" void on_give_up() {
+  static const DWORD mine = GetCurrentThreadId();
+  if (g_viewsShown < 2 || GetCurrentThreadId() != mine) return;
+  for (const int kind : {6, 9, 0xa, 0xd, 0xe, 0x12}) reinterpret_cast<void (*)(int)>(0x71eca0)(kind);
+}
+__attribute__((naked)) void hook_give_up() { __asm__("pushal; call _on_give_up; popal; pushl $0x6093c0; ret"); }  // 0x42d3d6, 0x59ea31, 0x501981, 0x665083: thing in esi
+bool install_give_up() {
+  for (const uintptr_t call : {0x42d3d6u, 0x59ea31u, 0x501981u, 0x665083u})
+    if (!patch_call(call, 0x6093c0, reinterpret_cast<void*>(hook_give_up))) return false;
+  return true;
 }
 
 extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int running) {
@@ -2282,6 +2360,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6dd33f, 0x6dc4e0, reinterpret_cast<void*>(hook_sheet)) && patch_call(0x6e8a09, 0x6e81b0, reinterpret_cast<void*>(hook_view_flat)) && patch_call(0x6fc112, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) && patch_call(0x6fc4f8, 0x6e8b90, reinterpret_cast<void*>(on_prepare)) &&
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
+  logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");
   return 0;

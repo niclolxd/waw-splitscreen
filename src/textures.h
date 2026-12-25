@@ -5,7 +5,7 @@
 #include <d3d9.h>
 #include <map>
 #include <memory>
-struct Passing { IDirect3DBaseTexture9* copy; DWORD at; };  // the copy in the game's memory while a picture is being filled
+struct Passing { IDirect3DBaseTexture9* copy; DWORD at; uint32_t left; };  // the copy in the game's memory while a picture is being filled
 std::map<IDirect3DBaseTexture9*, Passing> g_passing;
 CRITICAL_SECTION g_passingLock;
 void* g_d3d[16];  // what the exchanged functions were
@@ -36,7 +36,7 @@ IDirect3DBaseTexture9* passing_of(IDirect3DBaseTexture9* t, bool cube, const D3D
   else r = device->CreateTexture(top.Width, top.Height, t->GetLevelCount(), 0, top.Format, D3DPOOL_SYSTEMMEM, reinterpret_cast<IDirect3DTexture9**>(&copy), nullptr);
   device->Release();
   if (FAILED(r)) return logf("textures: no passing copy of %u x %u: %lx", top.Width, top.Height, r), nullptr;
-  g_passing[t] = {copy, GetTickCount()};
+  g_passing[t] = {copy, GetTickCount(), t->GetLevelCount() * (cube ? 6 : 1)};
   return copy;
 }
 void passing_done(IDirect3DBaseTexture9* t) {
@@ -73,7 +73,7 @@ HRESULT WINAPI texture_unlock(IDirect3DTexture9* t, UINT level) {
   IDirect3DSurface9 *from = nullptr, *to = nullptr;
   copy->GetSurfaceLevel(level, &from), t->GetSurfaceLevel(level, &to);
   to_card(from, to);
-  if (level + 1 >= t->GetLevelCount()) passing_done(t);
+  if (!--it->second.left) passing_done(t);  // filled from the smallest size to the largest, each once
   return r;
 }
 HRESULT WINAPI cube_lock(IDirect3DCubeTexture9* t, D3DCUBEMAP_FACES face, UINT level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags) {
@@ -96,10 +96,11 @@ HRESULT WINAPI cube_unlock(IDirect3DCubeTexture9* t, D3DCUBEMAP_FACES face, UINT
   const HRESULT r = copy->UnlockRect(face, level);
   IDirect3DSurface9 *from = nullptr, *to = nullptr;
   copy->GetCubeMapSurface(face, level, &from), t->GetCubeMapSurface(face, level, &to);
-  to_card(from, to);  // six sides: the copy goes with the next picture (textures_frame)
+  to_card(from, to);
+  if (!--it->second.left) passing_done(t);
   return r;
 }
-void textures_frame() {  // copies whose picture was not finished, or a cube
+void textures_frame() {  // copies whose picture was not finished
   static DWORD last = 0;
   if (!g_d3d[T_CREATE] || GetTickCount() - last < 500) return;
   last = GetTickCount();
