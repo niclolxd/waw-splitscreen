@@ -3,16 +3,17 @@
 Maps made by players run in split screen from v0.1.2 on, with no other mod. Install a map as its maker says; it then stands in MISSION SELECT under COMMUNITY MAPS by itself.
 (A map belongs into `%LOCALAPPDATA%\Activision\CoDWaW\mods\NAME`.)
 
-"Tested" means: two players, more than a minute of fighting, no crash. Links last checked on 2026-12-24.
+"Tested" means: two players, more than a minute of fighting, no crash. Links last checked on 2026-12-24. The game itself stops at about 90 fps (`com_maxfps 85`); the pictures a second were
+measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a match.
 
 | Map | Made by | Split screen | Download page | Size |
 |---|---|---|---|---|
-| Backlot Revisited R1.1 | ConvictioNDR | tested, round 3, 62 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2016/05/22/backlot-revisited/) | 408 MB |
-| Black Ops 2 Town Remake | IZaRTaX | tested, round 3, 83 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2015/06/05/black-ops-2-town-remake/) | 466 MB |
-| Clinic of Evil | IZaRTaX | tested, 84 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2016/06/22/clinic-of-evil/) | 446 MB |
-| Leviathan v1.2 | AwesomePieMan | tested and played by hand, 77 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
-| Lockdown | JBird632 | tested, round 3, 57 fps and more; the other player can look white | [callofdutyrepo](https://callofdutyrepo.com/2014/01/01/lockdown/) | 293 MB |
-| Nuketown Remastered 1.2 | Sir Jammy Ege115 | tested, round 3, 53 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2016/09/28/nuketown-remastered/), [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/released-nuketown-remastered-1-2/12734) | 484 MB |
+| Backlot Revisited R1.1 | ConvictioNDR | tested, round 3, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/05/22/backlot-revisited/) | 408 MB |
+| Black Ops 2 Town Remake | IZaRTaX | tested, round 3, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/06/05/black-ops-2-town-remake/) | 466 MB |
+| Clinic of Evil | IZaRTaX | tested, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/06/22/clinic-of-evil/) | 446 MB |
+| Leviathan v1.2 | AwesomePieMan | tested and played by hand, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
+| Lockdown | JBird632 | tested, round 3, 90 fps; the other player can look white | [callofdutyrepo](https://callofdutyrepo.com/2014/01/01/lockdown/) | 293 MB |
+| Nuketown Remastered 1.2 | Sir Jammy Ege115 | tested, round 3, 53 to 65 fps (being looked into) | [callofdutyrepo](https://callofdutyrepo.com/2016/09/28/nuketown-remastered/), [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/released-nuketown-remastered-1-2/12734) | 484 MB |
 | Shi No Mori 2.0 | ERAWEX | not yet | [callofdutyrepo](https://callofdutyrepo.com/2020/06/14/shi-no-mori-nacht-der-untoten-reborn/) | 771 MB |
 
 The maps are the work of their makers and are not part of this project; there are no copies of them here. The pages above belong to others: we have not checked the files behind them
