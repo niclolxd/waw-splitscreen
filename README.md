@@ -22,6 +22,9 @@ signed). Controls and settings: [packaging/README.txt](packaging/README.txt).
 So that Play starts the mod, the setup renames the game's program to `CoDWaW_game.exe` and puts a small launcher in its place. Uninstalling
 turns that back. Multiplayer (`CoDWaWmp.exe`) is not touched.
 
+Linux (SteamOS, Steam Machine, Steam Deck): download `waw-splitscreen-linux-installer` from the same place and run it in a terminal, `bash waw-splitscreen-linux-installer-VERSION.sh`.
+Everything is inside the file; started again it updates or uninstalls. Tried on a Steam Machine.
+
 ## How it works
 
 - `src/launcher.cpp`: starts the game and loads `wawss.dll`.

@@ -5,7 +5,7 @@
 1. No parts of other projects. What we need, we write ourselves.
 2. Where one is still in use, it is inside our release, in the exact version we tested. Never "the newest", never fetched during the setup.
    If its licence does not allow that, we do without it.
-3. The Windows setup and the zip hold everything and need no internet connection.
+3. The Windows setup, the Linux installer and the zip hold everything and need no internet connection.
 4. The mod does not talk to any server. It needs nothing from Steam beyond what the game itself asks for, and the setup also takes a game folder
    chosen by hand.
 5. Whatever is needed to build the mod is kept as a copy: this source, the notes and the compiler.

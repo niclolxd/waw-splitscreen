@@ -10,8 +10,8 @@
 - Crashes gone: where only one of the two has the sun in sight, when things vanish on large maps, a grenade of player 2 whose hands come from the character, the way back to the lobby after
   a second map
 - Effects are left out only when neither player sees them
-- Runs on SteamOS (tried on a Steam Machine with Proton 11): 60 pictures a second at 2560 x 1440. The questions of the game that need a mouse are answered there. There is no
-  installer for Linux yet: put wawss.dll into the game folder, rename CoDWaW.exe to CoDWaW_game.exe and wawss.exe to CoDWaW.exe
+- Runs on SteamOS (tried on a Steam Machine with Proton 11): 60 pictures a second at 2560 x 1440. The questions of the game that need a mouse are answered there. It has an
+  installer: `bash waw-splitscreen-linux-installer-v0.1.2.sh`, everything is inside that file
 - A field of view of 80 for both at the start; saved settings stay
 - After a match the lobby is there again, also after one map after the other; a map that breaks off at the start is tried once more, then its message is shown
 
