@@ -1711,6 +1711,7 @@ void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks 
     if (g_lobby.picking) {
       if (key == 0x1b) g_lobby.picking = false;
       if (key == 0x9a || key == 0x9b) pick_step(key == 0x9a ? -1 : 1);
+      if (key == 205 || key == 206) pick_step(key == 206 ? -1 : 1);  // the wheel
       if (key == 0x0d) pick_take(g_lobby.pick);
       if (key == 200 && there)
         if (const int i = lobby_line_at(x, y, at<int>(0x3bed834)); i >= 0) pick_take(g_lobby.pick = i);
@@ -2008,7 +2009,7 @@ void menu_pad() {
     const DWORD t = GetTickCount();
     WORD fresh = b & ~before;
     if (fresh) next = t + 400;
-    else if (next && int(t - next) >= 0) fresh = b & (X_UP | X_DOWN | X_LEFT | X_RIGHT), next = t + 120;
+    else if (next && int(t - next) >= 0) fresh = b & (X_UP | X_DOWN | X_LEFT | X_RIGHT), next = t + (g_lobby.picking ? 80 : 120);
     return lobby_pads(fresh, new2);
   }
   const DWORD now = GetTickCount();

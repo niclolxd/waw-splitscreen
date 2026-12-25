@@ -49,6 +49,11 @@ void lobby_pads(WORD pressed1, WORD pressed2) {  // buttons that went down, once
   if (g_lobby.picking) {
     if (pressed1 & X_UP) pick_step(-1);
     if (pressed1 & X_DOWN) pick_step(1);
+    if (pressed1 & (X_LB | X_RB)) {  // a page at once, not around the end
+      const int to = g_lobby.pick + (pressed1 & X_RB ? 10 : -10);
+      g_lobby.pick = to < 0 ? 0 : to >= map_count() ? map_count() - 1 : to;
+      if (!map_there(g_lobby.pick)) pick_step(1);
+    }
     if (pressed1 & X_B) g_lobby.picking = false;
     else if (pressed1 & (X_A | X_START)) pick_take(g_lobby.pick);
     if (pressed2 & (X_A | X_START)) g_lobby.joined = true;
@@ -139,7 +144,10 @@ void draw_picker(int w, int h, bool ps) {  // the console's MISSION SELECT
   static const char* const about[] = {"Fight for the survival of your", "team against the horde of", "undead Nazis."};
   static const char* const made[] = {"Made by players of the game.", "It is loaded first, which", "takes a moment."};
   for (int i = 0; i < 3; i++) put(soft, g_lobby.pick < kOwnMaps ? about[i] : made[i], x, 402 + 25.5f * float(i), k, kSmall);
-  page_foot(ps ? "\x01""b Back" : "\x01""B Back", k);
+  char foot[80];
+  if (end > kSeen) snprintf(foot, sizeof foot, "%s Back      %s %s Page      %d of %d", ps ? "\x01""b" : "\x01""B", ps ? "\x01""e" : "\x01""i", ps ? "\x01""f" : "\x01""j", g_lobby.pick + 1, map_count());
+  else snprintf(foot, sizeof foot, "%s Back", ps ? "\x01""b" : "\x01""B");
+  page_foot(foot, k);
 }
 void draw_lobby(int w, int h) {
   if (!g_lobby.open || g_page || !g_look.font || !g_look.titleFont) return;
