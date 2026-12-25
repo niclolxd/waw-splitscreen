@@ -115,3 +115,10 @@ What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0
 | 0xd04cb0 + n * 0x4c, 0x9bd454 | names of the files in memory; 1 while one is read |
 
 `_callbackglobal.gsc` announces everyone but the first player half a second late ("spawned_player"); maps take that for a second life.
+
+## The campaign (v0.2.0)
+- `IsSplitScreen()` 0x52d8f0 always says no in the PC game; the scripts still hold the console's rules (next mission, leaving out those for one player). We answer yes for `coopGame()` (behind
+  the call stand 5b 01) and once `ui_nextMission` is 1, no elsewhere (fog, view distance, water, drones).
+- `arcademode` (bool) is taken back at each start that is not online: set again in states 5 to 8. 0x636a30 (points or online?) is asked only by the saving: no for a mission for two, or the saves stay in memory.
+- Jump points of the developers: `set start NAME` while the mission loads (add_start in the scripts); that of Downfall's end stays black without the mod, too.
+- Menus of scripts: names 0x305d5fc + [0x305cfc4 + 4 i], open 0x5bbb40, close 0x459a40, keys in the menu at +0xd4 (key, action, next), answer = notify "menuresponse" (0x1f33d92).

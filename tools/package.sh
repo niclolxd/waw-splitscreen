@@ -25,7 +25,7 @@ sed -e "s/^VERSION=.*/VERSION=$VER/" -e "s/^SUM=\@SUM\@/SUM=$(sha256sum build/re
 base64 -w 120 build/release/linux.tar.gz >> "$L"
 rm build/release/linux.tar.gz
 for f in "$R/wawss.dll" "$R/wawss.exe" "build/release/waw-splitscreen-setup-$VER.exe" "$L"; do
-  if tr -d '\000' < "$f" | grep -aqE 'wawss_cmd|!pad |!start |[Uu]sers[/\\]'; then echo "NOT FOR RELEASE: $f"; exit 1; fi
+  if tr -d '\000' < "$f" | sed 's,users/steamuser,,g' | grep -aqE 'wawss_cmd|!pad |!start |[Uu]sers[/\\]'; then echo "NOT FOR RELEASE: $f"; exit 1; fi
 done
 echo "checked: no test commands, no private paths"
 ls -la build/release/

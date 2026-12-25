@@ -2436,9 +2436,16 @@ void pause_frame() {
   if (g_second < 0 && (g_ownReady || at<uint8_t>(0x4dc2ec4))) own_forget();
 }
 // The scripts of the campaign still hold all of the console's split screen: straight on to the next mission, leaving out those for one player; nothing of it counts for the player's own
-// campaign. They ask IsSplitScreen(), which says no in the PC game whatever is played (0x52d8f0). In a mission for two it says yes.
+// campaign. They ask IsSplitScreen(), which says no in the PC game whatever is played (0x52d8f0). In a mission for two it says yes, but only about the rules: the same question
+// also brings the console's thicker fog, shorter sight, still water and fewer soldiers. coopGame() asks last and gives the answer back: a return stands behind the call
+// (0x3bdddd0 is the script's place). At the end of a mission (ui_nextMission) every answer is yes.
 extern "C" { int g_splitMission = 0; }
-__attribute__((naked)) void answer_split() { __asm__("pushl _g_splitMission; xorl %eax, %eax; movl $0x69a610, %ecx; call *%ecx; popl %ecx; ret"); }
+extern "C" int split_answer() {
+  const uint8_t* const next = at<const uint8_t*>(0x3bdddd0);  // 5b 01: make it yes or no, return
+  static const uintptr_t over = reinterpret_cast<uintptr_t (*)(const char*)>(0x5ede30)("ui_nextMission");
+  return g_splitMission && ((next[0] == 0x5b && next[1] == 0x01) || (over && at<int>(over + 0x10)));
+}
+__attribute__((naked)) void answer_split() { __asm__("call _split_answer; pushl %eax; xorl %eax, %eax; movl $0x69a610, %ecx; call *%ecx; popl %ecx; ret"); }
 bool install_split_answer() {
   static const uint8_t was[] = {0x6a, 0x00, 0x31, 0xc0, 0xe8};
   static const uint8_t was2[] = {0x6a, 0x00, 0x33, 0xc0, 0xe8};
@@ -2463,6 +2470,22 @@ bool install_no_stance() {
   *p = 0xeb;
   VirtualProtect(p, 1, old, &old);
   return FlushInstructionCache(GetCurrentProcess(), p, 1), true;
+}
+// With points counted the game keeps its saves in memory only, as in a match over the net, and "Mission Failed" ended with "savegame 'dummy' not found". Only the saving asks for it
+// (0x636a30): in a mission for two it saves as usual.
+__attribute__((naked)) void hook_no_files() { __asm__("cmpl $0, _g_splitMission; je 1f; xorl %eax, %eax; ret; 1: pushl $0x874550; pushl $0x636a35; ret"); }
+bool install_saves() {
+  static const uint8_t was[] = {0x68, 0x50, 0x45, 0x87, 0x00};
+  uint8_t* const p = reinterpret_cast<uint8_t*>(0x636a30);
+  if (memcmp(p, was, 5)) return false;
+  uint8_t now[5] = {0xe9};
+  const int32_t way = int32_t(reinterpret_cast<uintptr_t>(hook_no_files) - (0x636a30 + 5));
+  memcpy(now + 1, &way, 4);
+  DWORD old;
+  if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  memcpy(p, now, 5);
+  VirtualProtect(p, 5, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), p, 5), true;
 }
 bool match_for_two();
 void start_match(const char* map) {
@@ -2516,7 +2539,7 @@ void menu_song() {
   for (int i = 0x3c; i < 0x3c + at<int>(0x4dca39c) && i < 0x50; i++) {  // the voices for music and other long sounds
     const uintptr_t sound = at<uintptr_t>(0x4dc3348 + i * 0x18c);
     if (!sound || !at<const char*>(sound) || strcmp(at<const char*>(sound), "music_mainmenu")) continue;
-    logf("the song of the menu %s (voice %d)", below ? "of a mod" : "was still on", i);
+    if (static DWORD said = 0; !said || GetTickCount() - said > 10000) said = (GetTickCount() - 1) | 1, logf("the song of the menu %s (voice %d)", below ? "of a mod" : "was still on", i);
     reinterpret_cast<void (*)(int)>(0x6bb920)(i);
   }
 }
@@ -2706,6 +2729,10 @@ void every_frame() {
       }
     }
     const bool match = at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4;
+    if (const int s = at<int>(0x305842c); g_splitMission && s >= 5 && s < 9) {  // the next mission loads: it is not at its end
+      if (static const uintptr_t v = setting("ui_nextMission"); v) at<int>(v + 0x10) = 0;
+      if (static const uintptr_t v = setting("arcademode"); v && at<uint8_t>(v + 10) == 0) at<uint8_t>(v + 0x10) = g_set.scoring;  // the game takes it back at every start that is not online
+    }
     static bool was = false;
     if (match && !was && g_second < 0 && (g_playMap[0] || g_lobby.playing)) g_joinSoon = true;
     if (match && !was)
@@ -2893,6 +2920,7 @@ DWORD WINAPI init(void*) {
   logf("the split screen of the missions: %s", install_split_answer() ? "ok" : "FAILED");
   logf("menus of a map: %s", install_menu_close() ? "ok" : "FAILED");
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
+  logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");

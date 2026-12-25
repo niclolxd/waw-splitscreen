@@ -1,5 +1,21 @@
 # Changes
 
+## v0.2.0 (2026-12-25)
+
+- **The campaign for two.** In the lobby, GAME MODE changes between Nazi Zombies and Cooperative Campaign, as on the console: 13 missions, difficulty, competitive scoring. A mission leads on
+  to the next one, a failed one goes back to the last checkpoint, both can go down and be revived, and in Blood and Iron each drives a tank. Vendetta and Black Cats are for one player in the
+  game itself and are left out.
+- Maps made by players begin and end without the main menu of their mod: a black picture with the name of the map, then the match, and afterwards the lobby. Its music stays silent, too.
+- Questions of a map that ask for the number keys ("1 Normal, 2 Hard, 3 Survival") are answered with the controllers, by each player for themselves (tried with TMG Castle Defence)
+- Leviathan: with both dead it sometimes ended with "All stances disallowed for linked player"
+- New on the list of tried maps: TMG Castle and TMG Castle Defence
+
+Not tried, or known:
+- The campaign is new. All 13 missions were started, five of them fought in for four minutes each by a test program, and four ways on to the next mission seen. **Nobody has played a mission from
+  its beginning to its end yet.** Please report what is off, with `wawss.log`.
+- The campaign for two uses the same place for its saves as the one for one player: what RESUME offers there can be the mission you played together
+- The known points of v0.1.2 below still stand
+- On a Steam Machine this version has not been tested
 ## v0.1.2 (2026-12-25)
 
 - Maps made by players: install one as its maker says, and it stands in MISSION SELECT under COMMUNITY MAPS. No other mod is needed. Long lists have pages (LB / RB).

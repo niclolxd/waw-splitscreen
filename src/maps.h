@@ -124,7 +124,9 @@ DWORD WINAPI curtain_thread(void*) {
   if (const RECT& r = g_curtain.r; made && (!g_curtain.wait || !IsWindow(g_curtain.old)))
     w = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "wawss_curtain", "", WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
   if (w) SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW), UpdateWindow(w);
-  while (w && g_curtain.drawn < 4 && GetTickCount() - t0 < 25000) {
+  DWORD seen = 0;  // since when the new window shows our loading screen: Windows lets it grow for a moment
+  while (w && !(seen && GetTickCount() - seen > 450) && GetTickCount() - t0 < 25000) {
+    if (!seen && g_curtain.drawn >= 3) seen = (GetTickCount() - 1) | 1;
     for (MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageA(&m);
     Sleep(5);
   }

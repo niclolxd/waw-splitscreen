@@ -18,6 +18,8 @@ measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a m
 | Nacht der Untoten Reimagined 2.1 | ProRevenge | tested, 10 minutes, 90 fps | [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/nacht-der-untoten-reimagined-version-2-1/7467/), [callofdutyrepo](https://callofdutyrepo.com/2015/07/12/nacht-der-untoten-reimagined/) | 294 MB |
 | Nuketown Remastered 1.2 | Sir Jammy Ege115 | tested, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/09/28/nuketown-remastered/), [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/released-nuketown-remastered-1-2/12734) | 484 MB |
 | Shi No Mori 2.0 | ERAWEX | tested, round 3, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2020/06/14/shi-no-mori-nacht-der-untoten-reborn/) | 771 MB |
+| TMG Castle | Quizz | tested, 10 minutes, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2014/10/13/tmg-castle/) | 386 MB |
+| TMG Castle Defence (comes with TMG Castle) | Quizz | tested, 10 minutes, 80 to 90 fps; its questions are answered with the controllers | as above | |
 
 The maps are the work of their makers and are not part of this project; there are no copies of them here. The pages above belong to others: we have not checked the files behind them
 for viruses, so do that before running an installer. Many maps are gone from the web by now. If a link is dead or a map does not work, please open an issue with its name and `wawss.log`.

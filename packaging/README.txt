@@ -1,4 +1,4 @@
-WAW SPLIT-SCREEN (Nazi Zombies, 2 players on one screen)
+WAW SPLIT-SCREEN (Nazi Zombies and the campaign, 2 players on one screen)
 ========================================================
 For Call of Duty: World at War (2008) on Steam, version 1.7. Early test version.
 Play OFFLINE: this old game has security holes in online play.
@@ -14,7 +14,7 @@ Steam Machine. In Steam choose Singleplayer, and give every controller a gamepad
 PLAY
 1. Connect two controllers (Xbox style, PS5, PS4 or Steam Controller). With only one, player 1 can use mouse and keyboard.
 2. In the main menu open COOPERATIVE and choose SPLIT-SCREEN.
-3. MISSION SELECT is the map. Player 2 presses A (Cross) to join, then START MATCH.
+3. GAME MODE: Nazi Zombies or Cooperative Campaign. MISSION SELECT is the map or the mission. Player 2 presses A (Cross) to join, then START MATCH.
 
 CONTROLS (both players)
   Left stick  move              Right stick  look
