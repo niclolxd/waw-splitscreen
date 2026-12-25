@@ -1,19 +1,26 @@
 # Changes
 
-## v0.1.2 (not yet out)
+## v0.1.2 (2026-12-25)
 
 - Maps made by players: install one as its maker says, and it stands in MISSION SELECT under COMMUNITY MAPS. No other mod is needed. Long lists have pages (LB / RB).
   Which ones were tried: docs/COMMUNITY-MAPS.md
 - More room for them: up to 384 MB of map memory, pictures only on the graphics card (`save_memory 0` in wawss.cfg switches that off), more models, sounds, effects and materials
 - Player 2 now gets what a map shows to one player alone: grey when down (missing on the game's own maps, too), fog, hands put away and shown again, blur, drops of water, the grey after a
   shock. A scene that holds the view leaves both looking the same way.
-- No crash where only one of the two has the sun in sight, and none when things vanish on large maps
+- Crashes gone: where only one of the two has the sun in sight, when things vanish on large maps, a grenade of player 2 whose hands come from the character, the way back to the lobby after
+  a second map
+- Effects are left out only when neither player sees them
+- Runs on SteamOS (tried on a Steam Machine with Proton 11): 60 pictures a second at 2560 x 1440. The questions of the game that need a mouse are answered there. There is no
+  installer for Linux yet: put wawss.dll into the game folder, rename CoDWaW.exe to CoDWaW_game.exe and wawss.exe to CoDWaW.exe
 - A field of view of 80 for both at the start; saved settings stay
 - After a match the lobby is there again, also after one map after the other; a map that breaks off at the start is tried once more, then its message is shown
 
 Not tried, or known:
 - Drops of water, shaking, burning and electric effects of player 2 have not been seen in a match yet
 - Ripples of water sometimes show for player 1 only (Leviathan)
+- In one night of tests the game stood still for two and a half seconds now and then on one PC, on several maps, later not at all: the cause is not known
+- A rare crash in the effects (sparks, explosions) was seen twice before the last changes and not since; its cause was not proven
+- On SteamOS nobody has played with real controllers yet
 
 ## v0.1.1 (2026-12-24)
 
