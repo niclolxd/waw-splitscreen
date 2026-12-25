@@ -65,8 +65,12 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
   for (int i = 0, k = 0; i < 400 && k < 14 && !IsBadReadPtr(s + i, 4); i++)
     if (s[i] > 0x401000 && s[i] < 0x7ea000) k++, snprintf(line + strlen(line), sizeof line - strlen(line), " %lx", s[i]);
   logf("  stack:%s", line);
+  {
+    extern bool in_second_half();
+    logf("  in the half of player %d", in_second_half() ? 2 : 1);
+  }
 #ifdef WAWSS_TEST
-  if (c.Eip > 0x4a0000 && c.Eip < 0x4b5000 || c.Eip > 0x71a000 && c.Eip < 0x71b000) {  // effects: what the numbers around are
+  if ((c.Eip > 0x4a0000 && c.Eip < 0x4b5000) || (c.Eip > 0x71a000 && c.Eip < 0x71b000)) {  // effects: what the numbers around are
     const uintptr_t fx = 0x16d7100, store = at<uintptr_t>(fx + 0x170);
     logf("  effects: first %d, new %d, free %d, readers %d, picture %d, store %x; main thread %d, half %d", at<int>(fx + 0x1b0), at<int>(fx + 0x1b4), at<int>(fx + 0x1b8), at<int>(fx + 0x9cc), at<int>(fx + 0x9d8), unsigned(store), GetCurrentThreadId() == at<DWORD>(0x1ff51c8), g_inP2c);
     for (int i = 0; i < 160 && !IsBadReadPtr(s + i, 4); i++)
@@ -745,7 +749,7 @@ void own_weapons() {  // every weapon in one of the two bags has to be prepared 
       if ((at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) >> (w & 31) & 1) && !at<int>(0x3463c74 + w * 0x48)) reinterpret_cast<void (*)(int, int)>(0x464bf0)(0, w);
   }
   for (int w = 1; hands && w <= at<int>(0x46de3bc) && w < 128; w++)  // the game does this with each snapshot of player 1 only
-    if (const uintptr_t e = 0x3463c40 + w * 0x48; at<int>(e + 0x34) && at<int>(e) && at<int>(e + 4) != hands)
+    if (const uintptr_t e = 0x3463c40 + w * 0x48, def = at<uintptr_t>(0x8f6770 + w * 4); at<int>(e + 0x34) && def && at<int>(def + 0xc) && (!at<int>(e) || at<int>(e + 4) != hands))  // none yet: a weapon that comes without hands of its own (the grenade of Leviathan, thrown by player 2, was a crash)
       set_hands(w, at<uint8_t>(e + 0x14), 0, hands, at<int>(e + 8), at<int>(e + 12), at<int>(e + 16), 1);
 }
 void own_out() {
@@ -1104,6 +1108,22 @@ void camera_keep(int player) { memcpy(g_fxCameras[player], reinterpret_cast<void
 #ifdef WAWSS_TEST
 int g_fxMost = 0, g_fxAll = 0;  // "!allfx 1": as before, all are begun
 #endif
+// The model of the weapon in hand may be gone for a picture: a grenade held at the moment a map takes the weapons away (the fall in Leviathan, 0x4643b7). It is left out then.
+__attribute__((naked)) void hook_no_hands() {  // 0x469b0c: weapon in edi, its model first
+  __asm__("addl $0x14, %esp; cmpl $0, (%edi); jne 1f; pushl $0x469b4a; ret; 1: pushl %edi; pushl $0x351df50; pushl $0x469b15; ret");
+}
+bool install_no_hands() {
+  static const uint8_t was[9] = {0x83, 0xc4, 0x14, 0x57, 0x68, 0x50, 0xdf, 0x51, 0x03};
+  if (memcmp(reinterpret_cast<void*>(0x469b0c), was, sizeof was)) return false;
+  uint8_t now[9] = {0xe9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90};
+  const int32_t way = int32_t(reinterpret_cast<uintptr_t>(hook_no_hands) - (0x469b0c + 5));
+  memcpy(now + 1, &way, 4);
+  DWORD old;
+  if (!VirtualProtect(reinterpret_cast<void*>(0x469b0c), sizeof now, PAGE_EXECUTE_READWRITE, &old)) return false;
+  memcpy(reinterpret_cast<void*>(0x469b0c), now, sizeof now);
+  VirtualProtect(reinterpret_cast<void*>(0x469b0c), sizeof now, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(0x469b0c), sizeof now), true;
+}
 // With all 1024 effects in use the game gives up an old one for each new one, and now and then the very one another thread is just making: without its description (+0) it
 // crashed (0x4ad647). More are in use here than in the game, as those out of sight of one player are made, too. Such a one is let go: unlocked and left, as at the end.
 __attribute__((naked)) void hook_effect_gone() {  // 0x4ad63f: effect in edi
@@ -2431,10 +2451,12 @@ void effects_begin() {
     if (!v) continue;
     uint8_t& now = at<uint8_t>(v + 0x10);
     if (g_views > 1 && was[i] < 0) logf("effects out of sight left out (%s): %d", at<const char*>(v), now), was[i] = now;
-    if (g_views > 1) now = uint8_t(g_fxOutOfSight ? was[i] : 0);
 #ifdef WAWSS_TEST
-    if (g_views > 1 && g_fxAll) now = 0;
+    const bool all = g_fxAll;
+#else
+    constexpr bool all = false;
 #endif
+    if (g_views > 1) now = uint8_t(g_fxOutOfSight && !all ? was[i] : 0);
     else if (was[i] >= 0) now = uint8_t(was[i]), was[i] = -1;
   }
 }
@@ -2548,10 +2570,13 @@ void compare_frame() {
   }
 }
 #endif
+bool in_second_half() { return g_inP2c; }
 bool match_for_two() { return g_playMap[0] || g_lobby.playing; }
 void every_frame() {
 #ifdef WAWSS_TEST
   compare_frame();
+  extern volatile LONG g_beat;
+  InterlockedIncrement(&g_beat);
   hands_test();
 #endif
   textures_frame();
@@ -2700,6 +2725,45 @@ bool hook_import(const char* dll, const char* name, void* hook, void** original)
   return false;
 }
 
+#ifdef WAWSS_TEST
+// Stands the game still for half a second in a match, where? The main thread and the one that draws are looked at.
+volatile LONG g_beat = 0;
+void where_is(DWORD id, const char* who) {
+  const HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, id);
+  if (!t) return;
+  CONTEXT c{};
+  c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+  uint32_t s[700] = {};
+  SuspendThread(t);
+  const bool ok = GetThreadContext(t, &c) && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(c.Esp), s, sizeof s, nullptr);
+  ResumeThread(t);
+  CloseHandle(t);
+  if (!ok) return;
+  char line[900] = "";
+  int k = 0;
+  const auto say = [&](uint32_t a, int at) {
+    HMODULE m = nullptr;
+    char f[MAX_PATH] = "";
+    if (a < 0x10000 || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(uintptr_t(a)), &m)) return;
+    MEMORY_BASIC_INFORMATION i;
+    if (!VirtualQuery(reinterpret_cast<void*>(uintptr_t(a)), &i, sizeof i) || !(i.Protect & 0xf0)) return;
+    GetModuleFileNameA(m, f, sizeof f);
+    const char* n = strrchr(f, '\\');
+    if (k++ < 26 && strlen(line) < 850) snprintf(line + strlen(line), sizeof line - strlen(line), " %.12s+%x", n ? n + 1 : f, unsigned(a - uintptr_t(m)));
+    (void)at;
+  };
+  say(uint32_t(c.Eip), -1);
+  for (int i = 0; i < 700; i++) say(s[i], i);
+  logf("STILL %s:%s", who, line);
+}
+DWORD WINAPI watch_thread(void*) {
+  for (LONG last = 0, same = 0;; Sleep(100)) {
+    const LONG now = g_beat;
+    same = now == last ? same + 1 : 0, last = now;
+    if ((same == 5 || same == 15) && now && at<int>(0x305842c) == 10) where_is(g_mainThread, "main"), where_is(at<DWORD>(0x1ff51cc), "second");
+  }
+}
+#endif
 DWORD WINAPI init(void*) {
   logf("wawss, pid %lu, %s", GetCurrentProcessId(), at<uint32_t>(0x594200) == 0x68575655 ? "known version" : "UNKNOWN VERSION");
   AddVectoredExceptionHandler(1, on_crash);
@@ -2713,6 +2777,9 @@ DWORD WINAPI init(void*) {
   settings_load();
   g_ownSens = g_set.sens[0] != 4 || g_set.invert[0];
   CloseHandle(CreateThread(nullptr, 0, rumble_thread, nullptr, 0, nullptr));
+#ifdef WAWSS_TEST
+  CloseHandle(CreateThread(nullptr, 0, watch_thread, nullptr, 0, nullptr));
+#endif
   CloseHandle(CreateThread(nullptr, 0, filter_thread, nullptr, 0, nullptr));
   logf("settings page: %s", install_page() ? "ok" : "FAILED");
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
@@ -2738,6 +2805,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
+  logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
