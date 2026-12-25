@@ -2046,6 +2046,13 @@ void second_pause() {  // START of player 2: the pause menu, for them
   if (g_menuOf2 && !menu_up() && GetTickCount() - since > 500 && !now) g_menuOf2 = false;
   if (start && !menu_up() && !g_menuOf2 && at<int>(0x305842c) == 10) g_menuOf2 = true, since = GetTickCount(), console("togglemenu\n");
 }
+// Nobody fetches what the server sends to player 2: their pictures are taken where it keeps them. A very large one (Nuketown Remastered: 512 things) is cut into
+// parts, and before those are sent, at the pace of a slow line, no new one is made: player 2 stood still, without a gun. So nothing is waited for.
+void no_line() {
+  if (g_second < 0 || at<int>(client(g_second)) != 4) return;
+  at<int>(client(g_second) + 0x50) = 0;     // parts not sent yet
+  at<int>(client(g_second) + 0x1161c) = 0;  // when the next picture is due
+}
 // The game pauses only if every client is on this machine (address type 2, 0x635bb0); player 2 has type 0.
 int hook_check_paused() {  // 0x636773
   const auto check = reinterpret_cast<int (*)()>(0x635bb0);
@@ -2202,6 +2209,7 @@ void every_frame() {
   hud_stays();
   effects_begin();
   menu_song();
+  no_line();
   looks_frame();
   aim_apply(0);
   pads_poll();
