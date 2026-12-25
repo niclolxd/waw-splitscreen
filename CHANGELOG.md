@@ -1,5 +1,12 @@
 # Changes
 
+## v0.2.1 (2026-12-25)
+
+- The campaign for two has the console's own HUD: the strip compass with the objectives and how far they are, the stance, grenades above the ammo, points, D-pad, the state of the tank. It was
+  still among the files of the PC game, unused, and is taken from there. The name over the partner's head is as small as on the console.
+- Zombies keep the HUD they had
+- Seen in four missions (Hard Landing, Little Resistance, Their Land, Their Blood, Blood and Iron), not in the others
+
 ## v0.2.0 (2026-12-25)
 
 - **The campaign for two.** In the lobby, GAME MODE changes between Nazi Zombies and Cooperative Campaign, as on the console: 13 missions, difficulty, competitive scoring. A mission leads on

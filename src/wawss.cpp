@@ -229,6 +229,7 @@ extern bool g_compare;
 extern int g_fxAll;
 extern bool g_scriptError;
 uintptr_t front_menu();
+uintptr_t setting(const char* name);
 extern int g_handsTest, g_handsWho, g_hideNow;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
@@ -303,6 +304,8 @@ void mailbox() {
             for (int n = 0; n < 12 && k && !IsBadReadPtr(reinterpret_cast<void*>(k), 12) && at<uint32_t>(k) < 400 && at<uintptr_t>(k + 4) > 0x10000 && !IsBadStringPtrA(at<const char*>(k + 4), 60); n++, k = at<uintptr_t>(k + 8))
               logf("  +%x key %d: %.120s", o, at<int>(k), at<const char*>(k + 4));
       }
+    if (int on = 0; sscanf(lines[i], "!hidef %d", &on) == 1)
+      if (const uintptr_t v = setting("hiDef")) logf("hiDef was %d, kind %d", at<uint8_t>(v + 0x10), at<uint8_t>(v + 10)), at<uint8_t>(v + 0x10) = uint8_t(on);
     if (!strcmp(lines[i], "!weak")) g_strong = false;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
@@ -793,6 +796,7 @@ __attribute__((naked)) void hook_anims() {  // 0x462498, 0x461170: the animation
 }
 
 // ---- the HUD of a half ----
+extern "C" int g_splitMission;
 // Everything flat is placed by a structure of 18 numbers at 0x957318: [0] [1] pixels per unit (of 640 x 480), [2] [3] the same for what fills
 // the picture, [4] [5] the reverse, [10] [11] width and height, [12..15] safe edges left, top, right, bottom, [16] [17] corner of the 4:3 area.
 float g_hudScale = 1.3f;  // for half the height alone everything would be half as big
@@ -822,6 +826,7 @@ void hud_place(int player) {  // -1: the whole screen
   const float edge = float(sh) * 0.012f;  // the ammo and the D-pad were cut off at the bottom
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
   if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12], p[15] -= 0.0895f * h * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50);  // on the console everything stands further inside
+  else if (g_splitMission) p[12] += 0.02f * h * (1 - whole), p[14] = w - p[12], p[15] -= 47 * p[1] * (1 - whole);  // the console's HUD counts on the edge of a TV
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 }
 
@@ -1894,7 +1899,7 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
   static bool told[400];
   if (part > 0 && part < 400 && !told[part] && g_viewsShown > 1) told[part] = true, logf("HUD part %d at %.1f %.1f, %.1f x %.1f, kinds %d %d, text %.1f %.1f", part, double(g_partX), double(y), double(reinterpret_cast<float&>(a[3])), double(reinterpret_cast<float&>(a[4])), a[5], a[6], double(reinterpret_cast<float&>(a[7])), double(reinterpret_cast<float&>(a[8])));
 #endif
-  if (!g_set.classic || g_viewsShown < 2) return;
+  if (!g_set.classic || g_viewsShown < 2 || g_splitMission) return;  // in a mission the HUD is the console's own
   const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1);  // 0 on the full screen
   for (const auto& p : kParts)
     if (p.part == part) g_partX += p.x * k, y += p.y * k;
@@ -2487,11 +2492,25 @@ bool install_saves() {
   VirtualProtect(p, 5, old, &old);
   return FlushInstructionCache(GetCurrentProcess(), p, 5), true;
 }
+// The console's own HUD for two pictures is still among the files of the PC game, unused: ui/hud_splitscreen.txt, with "compass_ss", "stance_ss" and so on. A mission for two gets it
+// instead of ui/hud.txt; the name stands in the code at 0x66344b.
+void hud_of_missions(bool on) {
+  static const char* const plain = reinterpret_cast<const char*>(0x8954c8);
+  uint8_t* const p = reinterpret_cast<uint8_t*>(0x66344a);
+  if (p[0] != 0x68 || strcmp(plain, "ui/hud.txt")) return logf("the HUD of the missions: FAILED");
+  const char* const name = on ? "ui/hud_splitscreen.txt" : plain;
+  DWORD old;
+  if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return;
+  memcpy(p + 1, &name, 4);
+  VirtualProtect(p, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), p, 5);
+}
 bool match_for_two();
 void start_match(const char* map) {
   char t[500];
   const bool mission = is_mission(map) && mod_now().empty();
   g_splitMission = mission && match_for_two();
+  hud_of_missions(g_splitMission);
   snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset arcademode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") || !mod_now().empty(), g_splitMission && g_set.scoring, map);
   if (g_splitMission) {
     char s[60];
@@ -2531,6 +2550,24 @@ void looks_frame() {
       console(t);
     }
   settings_save();
+}
+// The name over the partner's head, in a mission for two: on the console much smaller (measured in a video), and the same near and far.
+void names_small() {
+  static const struct { const char* name; float now; bool times; } sizes[] = {{"cg_overheadNamesSize", 0.4f, true}, {"cg_overheadRankSize", 0.4f, true}, {"cg_overheadNamesFarScale", 1, false}};
+  static uintptr_t at_[3] = {};
+  static float was[3] = {};
+  static bool small = false;
+  const bool want = g_splitMission && g_views > 1;
+  if (want == small) return;
+  small = want;
+  for (int i = 0; i < 3; i++) {
+    if (!at_[i]) at_[i] = setting(sizes[i].name);
+    if (!at_[i]) continue;
+    float& v = at<float>(at_[i] + 0x10);
+    if (want) was[i] = v, v = sizes[i].times ? v * sizes[i].now : sizes[i].now;
+    else v = was[i];
+    logf("%s: %.2f", sizes[i].name, double(v));
+  }
 }
 // The song of the main menu goes on in a match if a map begins while the menu is still opening: the game ends all sounds before the song has begun.
 void menu_song() {
@@ -2740,6 +2777,7 @@ void every_frame() {
     if (!match) tunes_end();
     g_tunePause = menu_up();
     dogs_frame();
+    names_small();
     if (static const uintptr_t v = setting("snd_volume"); v) g_tuneVolume = at<float>(v + 0x10);
     static bool played = false;
     played |= match || (g_lobby.playing && at<int>(0x305842c) > 2);  // or it was loading and broke off with an error

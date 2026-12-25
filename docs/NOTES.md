@@ -122,3 +122,5 @@ What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0
 - `arcademode` (bool) is taken back at each start that is not online: set again in states 5 to 8. 0x636a30 (points or online?) is asked only by the saving: no for a mission for two, or the saves stay in memory.
 - Jump points of the developers: `set start NAME` while the mission loads (add_start in the scripts); that of Downfall's end stays black without the mod, too.
 - Menus of scripts: names 0x305d5fc + [0x305cfc4 + 4 i], open 0x5bbb40, close 0x459a40, keys in the menu at +0xd4 (key, action, next), answer = notify "menuresponse" (0x1f33d92).
+- HUD of the missions: ui/hud_splitscreen.txt (compass_ss, stance_ss, weaponinfo_ss ..) lies in common.ff; the name of the file is the argument at 0x66344b (ui/hud.txt otherwise). Its parts reach 52 units
+  below the safe edge. `hiDef` 0 brings the large variant for old televisions.
