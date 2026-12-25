@@ -9,6 +9,7 @@ console versions had it, the PC version did not.
 - each player with their own controller (with vibration), gun, HUD, points and settings
 - the look of the console: contrast and shadows, the slides when somebody pauses, dies or returns, button pictures in menus and hints
 - played offline; nothing is sent to other players
+- maps made by players, from v0.1.2 on: [tested ones with download pages](docs/COMMUNITY-MAPS.md)
 
 Sister projects: [mw2-splitscreen](https://github.com/niclolxd/mw2-splitscreen), [mw3-splitscreen](https://github.com/niclolxd/mw3-splitscreen).
 
