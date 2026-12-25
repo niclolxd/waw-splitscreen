@@ -66,6 +66,16 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
     if (s[i] > 0x401000 && s[i] < 0x7ea000) k++, snprintf(line + strlen(line), sizeof line - strlen(line), " %lx", s[i]);
   logf("  stack:%s", line);
 #ifdef WAWSS_TEST
+  if (c.Eip > 0x4a0000 && c.Eip < 0x4b5000 || c.Eip > 0x71a000 && c.Eip < 0x71b000) {  // effects: what the numbers around are
+    const uintptr_t fx = 0x16d7100, store = at<uintptr_t>(fx + 0x170);
+    logf("  effects: first %d, new %d, free %d, readers %d, picture %d, store %x; main thread %d, half %d", at<int>(fx + 0x1b0), at<int>(fx + 0x1b4), at<int>(fx + 0x1b8), at<int>(fx + 0x9cc), at<int>(fx + 0x9d8), unsigned(store), GetCurrentThreadId() == at<DWORD>(0x1ff51c8), g_inP2c);
+    for (int i = 0; i < 160 && !IsBadReadPtr(s + i, 4); i++)
+      if (s[i] >= store && s[i] < store + 1024 * 0xb4) {
+        const uintptr_t e = store + (s[i] - store) / 0xb4 * 0xb4, def = at<uintptr_t>(e);
+        const bool good = def > 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(def), 0x24) && !IsBadStringPtrA(at<const char*>(def), 64);
+        logf("  effect %d (stack +%x): made of %x %.60s, state %x, on %x, seen in %x", int((e - store) / 0xb4), i * 4, unsigned(def), good ? at<const char*>(def) : "?", at<uint32_t>(e + 4), at<uint32_t>(e + 0x18), at<uint32_t>(e + 0x1c));
+      }
+  }
   if (c.Eip == 0x74c3cc && !IsBadReadPtr(s, 0xe0)) {  // a part of a model without its shape: which one in the list, and how full the lists are
     const uintptr_t draw = s[1], ctx = s[7], data = IsBadReadPtr(reinterpret_cast<void*>(ctx + 0x1044), 4) ? 0 : at<uintptr_t>(ctx + 0x1044);
     if (data && !IsBadReadPtr(reinterpret_cast<void*>(draw), 16)) {
@@ -212,6 +222,7 @@ bool g_soundLog = false;
 extern bool g_smooth;
 extern int g_fakeDead;
 extern bool g_compare;
+extern int g_fxAll;
 extern bool g_scriptError;
 extern int g_handsTest, g_handsWho, g_hideNow;
 extern XPad g_fake2;
@@ -268,6 +279,7 @@ void mailbox() {
     if (sscanf(lines[i], "!hide %d", &b) == 1) g_hideNow = b;
     if (sscanf(lines[i], "!hands %d %d", &b, &lx) == 2) g_handsTest = b, g_handsWho = lx;  // hide and show them every b pictures; who: 1, 2, 3 both
     if (sscanf(lines[i], "!compare %d", &b) == 1) g_compare = b != 0;
+    if (sscanf(lines[i], "!allfx %d", &b) == 1) g_fxAll = b;
     if (!strcmp(lines[i], "!scripterror")) g_scriptError = true;
     if (!strcmp(lines[i], "!heaps")) heaps_tell();
     if (char what[64]; sscanf(lines[i], "!see %63s", what) == 1)
@@ -1078,6 +1090,37 @@ extern "C" void on_thing_gone(uintptr_t d, const uint32_t* sp) { thing_note(d, f
 __attribute__((naked)) void hook_thing_made() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; pushl %esi; call _on_thing_made; addl $8, %esp; popal; jmp *_g_thingMade"); }
 __attribute__((naked)) void hook_thing_gone() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; pushl %esi; call _on_thing_gone; addl $8, %esp; popal; jmp *_g_thingGone"); }
 #endif
+// The game does not begin effects out of sight, but asks the last camera only: hits of player 1 left no holes and no dust while player 2 looked elsewhere. Beginning all of them
+// filled the store of 1024, and what is given up for a new one was now and then still in use (crashes 0x4ad647, 0x71a490). So both cameras are asked: 0x4ac700, part of the
+// effect on the stack, camera in esi (0x16d71b0, the one of the picture before), place in edi; 1 is out of sight.
+extern "C" { uint8_t g_fxCameras[2][0xb0]; int g_fxBoth = 0; void* g_fxOutOfSight = nullptr; }
+__attribute__((naked)) void hook_out_of_sight() {
+  __asm__("cmpl $0, _g_fxBoth; je 1f; cmpl $0x16d71b0, %esi; jne 1f;"
+          "pushl %esi; pushl 8(%esp); movl $_g_fxCameras, %esi; call *_g_fxOutOfSight; addl $4, %esp; testb %al, %al; je 2f;"
+          "pushl 8(%esp); movl $_g_fxCameras + 0xb0, %esi; call *_g_fxOutOfSight; addl $4, %esp; 2: popl %esi; ret;"
+          "1: jmp *_g_fxOutOfSight");
+}
+void camera_keep(int player) { memcpy(g_fxCameras[player], reinterpret_cast<void*>(0x16d7100), sizeof g_fxCameras[0]); }
+#ifdef WAWSS_TEST
+int g_fxMost = 0, g_fxAll = 0;  // "!allfx 1": as before, all are begun
+#endif
+// With all 1024 effects in use the game gives up an old one for each new one, and now and then the very one another thread is just making: without its description (+0) it
+// crashed (0x4ad647). More are in use here than in the game, as those out of sight of one player are made, too. Such a one is let go: unlocked and left, as at the end.
+__attribute__((naked)) void hook_effect_gone() {  // 0x4ad63f: effect in edi
+  __asm__("movl 0x20(%edi), %eax; movl (%edi), %ebx; testl %ebx, %ebx; je 1f; pushl $0x4ad644; ret; 1: pushl $0x4ad693; ret");
+}
+bool install_effect_gone() {
+  static const uint8_t was[] = {0x8b, 0x47, 0x20, 0x8b, 0x1f};
+  if (memcmp(reinterpret_cast<void*>(0x4ad63f), was, sizeof was)) return false;
+  uint8_t now[5] = {0xe9};
+  const int32_t way = int32_t(reinterpret_cast<uintptr_t>(hook_effect_gone) - (0x4ad63f + 5));
+  memcpy(now + 1, &way, 4);
+  DWORD old;
+  if (!VirtualProtect(reinterpret_cast<void*>(0x4ad63f), 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  memcpy(reinterpret_cast<void*>(0x4ad63f), now, 5);
+  VirtualProtect(reinterpret_cast<void*>(0x4ad63f), 5, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(0x4ad63f), 5), true;
+}
 bool install_effects() {
 #ifdef WAWSS_TEST
   static const uint8_t made_[] = {0x51, 0x53, 0x6a, 0x38, 0x33, 0xdb}, gone_[] = {0x8b, 0x46, 0x64, 0x53, 0x33, 0xdb};
@@ -1108,6 +1151,8 @@ bool install_effects() {
   }
   static const uint8_t zero[] = {0x33, 0xc0, 0xc3, 0xcc, 0xcc}, on[] = {0x83, 0xec, 0x0c, 0x53, 0x8b, 0x5c, 0x24, 0x14};
   static const uint8_t draw[] = {0x83, 0xec, 0x14, 0x53, 0x55, 0x56};
+  static const uint8_t sight[] = {0x51, 0x53, 0x8b, 0x5c, 0x24, 0x0c};
+  if (!detour(0x4ac700, sight, sizeof sight, reinterpret_cast<void*>(hook_out_of_sight), &g_fxOutOfSight)) return false;
   static void* unused;
   if (!detour(0x4a4740, draw, sizeof draw, reinterpret_cast<void*>(hook_effect_draw), &g_effectDraw) || !patch_call(0x6f6f33, 0x4a48d0, reinterpret_cast<void*>(hook_effect_job)) ||
       !patch_call(0x4a4628, 0x4a4240, reinterpret_cast<void*>(hook_one_effect)))
@@ -1198,6 +1243,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
 #ifdef WAWSS_TEST
     if (since) logf("time for each picture: messages %.2f ms (%d in all), view 1 %.2f, view 2 %.2f, copy %.2f", g_spent[0] / pictures, g_sends, g_spent[1] / pictures, g_spent[2] / pictures, g_spent[3] / pictures);
     memset(g_spent, 0, sizeof g_spent), g_sends = 0;
+    logf("effects at once, most: %d of 1024%s", g_fxMost, g_fxAll ? " (all begun)" : ""), g_fxMost = 0;
     logf("helpers busy before player 2: 5:%d 7:%d 8:%d b:%d c:%d f:%d 10:%d 11:%d 12:%d", g_busy[5], g_busy[7], g_busy[8], g_busy[0xb], g_busy[0xc], g_busy[0xf], g_busy[0x10], g_busy[0x11], g_busy[0x12]);
 #endif
     since = GetTickCount(), pictures = 0;
@@ -1248,6 +1294,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   if (r && g_both && share_of(0) < (g_set.classic ? 0.49f : 0.1f)) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
   if (r && g_both) {
     lights_keep(building);
+    camera_keep(0);
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
@@ -1267,6 +1314,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
       SPENT(2);
       call_draw_frame(time, client, a, b, c, running);
     }
+    camera_keep(1), g_fxBoth = 1;
     if (at<int>(frame + 0x144dd0) > second && second > first) lights_of_both(frame, first, second);
     if (g_set.classic && share_of(1) < 0.49f && at<int>(frame + 0x144dd0) > second) at<int>(uintptr_t(second) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = 0;  // as on the console, at once
     if (own) wait_helpers(), notes_back(), own_out();
@@ -2372,6 +2420,10 @@ void menu_song() {
 // To save work the game leaves out effects that begin out of sight, and judges that by the last camera, which is that of player 2: hits of player 1 left no
 // hole and no dust unless player 2 looked there, too. In split screen every effect begins.
 void effects_begin() {
+  if (g_views < 2) g_fxBoth = 0;
+#ifdef WAWSS_TEST
+  if (const int used = at<int>(0x16d7100 + 0x1b8) - at<int>(0x16d7100 + 0x1b0); used > g_fxMost) g_fxMost = used;
+#endif
   static int was[2] = {-1, -1};
   constexpr uintptr_t kCull[2] = {0x16a3b98, 0x16a2068};  // parts of an effect, whole effects
   for (int i = 0; i < 2; i++) {
@@ -2379,7 +2431,10 @@ void effects_begin() {
     if (!v) continue;
     uint8_t& now = at<uint8_t>(v + 0x10);
     if (g_views > 1 && was[i] < 0) logf("effects out of sight left out (%s): %d", at<const char*>(v), now), was[i] = now;
-    if (g_views > 1) now = 0;
+    if (g_views > 1) now = uint8_t(g_fxOutOfSight ? was[i] : 0);
+#ifdef WAWSS_TEST
+    if (g_views > 1 && g_fxAll) now = 0;
+#endif
     else if (was[i] >= 0) now = uint8_t(was[i]), was[i] = -1;
   }
 }
@@ -2683,6 +2738,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
+  logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");

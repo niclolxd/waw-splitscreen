@@ -58,6 +58,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
   }
   if (!ready) return fail(L"This version of the game is not known, or Steam is not running. The mod needs version 1.7 from Steam.");
+  // On Linux (Wine, Proton) the game is played from the couch, where nobody can press a button of a window. Three questions of the game are answered with no there: set the
+  // graphics for new hardware (two places), and the safe mode after a crash. Here, as it asks before the mod is loaded.
+  if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"))
+    for (const DWORD call : {0x5fe275u, 0x5fe5d9u, 0x5ff3cau}) {  // call MessageBoxA
+      static const BYTE was[6] = {0xff, 0x15, 0x3c, 0xb3, 0x7e, 0x00}, no[6] = {0x83, 0xc4, 0x10, 0x6a, 0x07, 0x58};  // its four arguments off the stack, 7: no
+      BYTE b[6];
+      SIZE_T got = 0;
+      DWORD old;
+      void* const at = reinterpret_cast<void*>(call);
+      if (!ReadProcessMemory(pi.hProcess, at, b, 6, &got) || got != 6 || memcmp(b, was, 6) || !VirtualProtectEx(pi.hProcess, at, 6, PAGE_EXECUTE_READWRITE, &old)) continue;
+      WriteProcessMemory(pi.hProcess, at, no, 6, nullptr);
+      VirtualProtectEx(pi.hProcess, at, 6, old, &old);
+      FlushInstructionCache(pi.hProcess, at, 6);
+    }
   const SIZE_T size = (dll.size() + 1) * 2;
   void* there = VirtualAllocEx(pi.hProcess, nullptr, size, MEM_COMMIT, PAGE_READWRITE);
   HANDLE t = nullptr;
