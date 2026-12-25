@@ -14,6 +14,9 @@ struct Settings {
   bool console = true;         // light and shadow as on the console
   bool looks = false;          // the pictures' quality has been seen to, once
   bool memory = true;          // one copy of each picture only (textures.h)
+  bool campaign = false;       // the lobby's game mode: the campaign or the zombies
+  int skill = 1;               // of the campaign: 0 Recruit to 3 Veteran
+  bool scoring = false;        // of the campaign: points for each player ("Competitive Co-Op")
 } g_set;
 struct Row { float x, y; int w; };  // a line the game has drawn: where, how wide
 struct MenuLook {
@@ -203,7 +206,7 @@ void settings_save() {
   if (!f) return logf("cannot write the settings");
   fputs("# World at War split screen. Delete this file for the standard values.\n", f);
   for (int p = 0; p < 2; p++) fprintf(f, "p%d_sensitivity %d\np%d_invert %d\np%d_aim_assist %d\np%d_fov %d\np%d_rumble %d\n", p + 1, g_set.sens[p], p + 1, g_set.invert[p], p + 1, g_set.aim[p], p + 1, g_set.fov[p], p + 1, g_rumble[p]);
-  fprintf(f, "classic_layout %d\nside_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\nsave_memory %d\n", g_set.classic, g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console, g_set.memory);
+  fprintf(f, "classic_layout %d\nside_by_side %d\nplayer1_second_half %d\nhud_size %d\nplayer1_controller %d\ngraphics_checked %d\nconsole_picture %d\nsave_memory %d\ncampaign %d\ncampaign_difficulty %d\ncampaign_scoring %d\n", g_set.classic, g_set.sideBySide, g_set.swapped, g_set.hud, g_firstSlot, g_set.looks, g_set.console, g_set.memory, g_set.campaign, g_set.skill, g_set.scoring);
   fclose(f);
 }
 void settings_load() {
@@ -228,6 +231,9 @@ void settings_load() {
     if (!strcmp(key, "side_by_side")) g_set.sideBySide = v != 0;
     if (!strcmp(key, "player1_second_half")) g_set.swapped = v != 0;
     if (!strcmp(key, "save_memory")) g_set.memory = v != 0;
+    if (!strcmp(key, "campaign")) g_set.campaign = v != 0;
+    if (!strcmp(key, "campaign_difficulty")) g_set.skill = in(v, 0, 3);
+    if (!strcmp(key, "campaign_scoring")) g_set.scoring = v != 0;
     if (!strcmp(key, "console_picture")) g_set.console = v != 0;
     if (!strcmp(key, "graphics_checked")) g_set.looks = v != 0;
     if (!strcmp(key, "hud_size")) g_set.hud = in(v, 70, 150);

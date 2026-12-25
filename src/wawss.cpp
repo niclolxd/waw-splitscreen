@@ -228,6 +228,7 @@ extern int g_fakeDead;
 extern bool g_compare;
 extern int g_fxAll;
 extern bool g_scriptError;
+uintptr_t front_menu();
 extern int g_handsTest, g_handsWho, g_hideNow;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
@@ -294,6 +295,14 @@ void mailbox() {
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
     if (!strcmp(lines[i], "!strong1")) g_strong = g_strong1 = true, g_weakNow = true;
+    if (!strcmp(lines[i], "!menus"))  // the menu in front: its names, its numbers, and lists of keys (key, action, next)
+      if (const uintptr_t m = front_menu()) {
+        logf("menu %s, %d items", at<const char*>(m), at<int>(m + 0xa4));
+        for (int o = 0; o < 0x120; o += 4)
+          if (uintptr_t k = at<uintptr_t>(m + o); k > 0x10000 && !IsBadReadPtr(reinterpret_cast<void*>(k), 12))
+            for (int n = 0; n < 12 && k && !IsBadReadPtr(reinterpret_cast<void*>(k), 12) && at<uint32_t>(k) < 400 && at<uintptr_t>(k + 4) > 0x10000 && !IsBadStringPtrA(at<const char*>(k + 4), 60); n++, k = at<uintptr_t>(k + 8))
+              logf("  +%x key %d: %.120s", o, at<int>(k), at<const char*>(k + 4));
+      }
     if (!strcmp(lines[i], "!weak")) g_strong = false;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
@@ -1374,6 +1383,7 @@ void untokenize() {
 }
 bool g_p2New = false;  // player 2 begins anew
 int g_second = -1;  // the client number of player 2
+#include "ask.h"
 bool g_joinSoon = false;
 uintptr_t player_state(int n) { return at<uintptr_t>(0x23d4ae8) + n * at<int>(0x23d4aec); }  // +4 kind of movement, +0x20 place
 // The scripts begin a match when as many players are there as they expect, and count only who is connected already. Player 2 comes a moment later and
@@ -1484,6 +1494,7 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
 #endif
     int n = 0;
     if (sscanf(text, "a %d", &n) == 1) g_p2.weapon = n;
+    ask_note(text);
     if (text[0] == 'd' && text[1] == ' ') look_message(text + 2);
     if (text[0] && strchr("{}|A0XUWO", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
   }
@@ -1726,8 +1737,9 @@ void second_player() {  // every frame
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
   at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
-  if (g_p2New) g_p2New = false, g_p2 = {};
+  if (g_p2New) g_p2New = false, g_p2 = {}, g_ask.asked2 = -1;
   server_messages(cl);
+  ask_frame();
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server
   static int last = 0;  // our own note: a step of the server sets that of the client back, and one moment was sent twice
   if (time == last || time <= at<int>(cl + 0x11108)) return;
@@ -1993,7 +2005,9 @@ void page_key(int player, int key) {
 using UiKey_t = void (*)(int, int, int);
 void* g_uiKey = nullptr;
 bool main_menu() { return menu_up() && at<int>(0x305842c) <= 2; }
+bool covered();
 void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks for the menus
+  if (covered()) return;
   float x = 0, y = 0;
   const bool there = pointer(&x, &y);
   if (g_page) {  // the menu below gets nothing
@@ -2018,7 +2032,8 @@ void hook_ui_key(int client, int key, int down) {  // 0x5d6a90: keys and clicks 
       return;
     }
     if (key == 0x1b) return lobby_close();
-    if (key == 0x9a || key == 0x9b) g_lobby.line = (g_lobby.line + (key == 0x9a ? B_COUNT - 1 : 1)) % B_COUNT;
+    if (key == 0x9a || key == 0x9b) g_lobby.line = (g_lobby.line + (key == 0x9a ? lobby_lines() - 1 : 1)) % lobby_lines();
+    if (key == 0x9c || key == 0x9d) rule_step(lobby_kind(g_lobby.line), key == 0x9d ? 1 : -1);
     if (key == 0x0d) lobby_press(g_lobby.line);
     if (key == 200 && there)
       if (const int i = lobby_line_at(x, y, at<int>(0x3bed834)); i >= 0) lobby_press(g_lobby.line = i);
@@ -2104,10 +2119,37 @@ void chosen_button(float px, float py) {
   constexpr float size = 0.85f;
   shadowed(kWhite, ps ? "\x01""a" : "\x01""A", text->font, right ? text->end + 5 * u : text->x - 22.7f * u, text->y - 0.7f * u, text->sx * size, text->sy * size);
 }
+// From START MATCH to the map, and from the end of a match on a community map back to our lobby, the main menu of the map's mod would be seen. It is covered: black, with the name of the map.
+bool covered() {
+  static DWORD since = 0;
+  const uintptr_t m = front_menu();
+  const char* const name = m ? at<const char*>(m) : nullptr;
+  const bool on = main_menu() && (g_modWait.on || g_lobby.playing) && !(name && strstr(name, "error"));
+  if (!on || g_modWait.on) since = (GetTickCount() - 1) | 1;
+  return on && GetTickCount() - since < 20000;  // should the map never come, the menu can be used
+}
+void draw_cover(int w, int h) {
+  const float black[4] = {0, 0, 0, 1};
+  ui_rect(0, 0, float(w), float(h), black);
+  if (g_curtain.up && !IsWindow(g_curtain.old)) InterlockedIncrement(&g_curtain.drawn);
+  if (!g_look.font || GetTickCount() - g_look.at > 300) return;  // the letters of a menu that is gone are gone, too
+  const std::string map = g_modWait.on || !mod_now().empty() ? g_modWait.map : !maps().empty() && g_lobby.map < map_count() ? maps()[size_t(g_lobby.map)].file : "";
+  std::string name;
+  for (const MapEntry& e : maps())
+    if (e.file == map) name = e.name;
+  const float k = float(h) / 720, wide = float(w) / k;
+  const auto middle = [&](const float* c, const char* s, float base, float size) { put(c, s, (wide - float(raw_width(s, 0, g_look.font)) * g_look.sx * size / k) / 2, base, k, size); };
+  if (!name.empty()) middle(kWhite, name.c_str(), 350, 1.3f);
+  middle(kGrey, "Loading", name.empty() ? 360 : 388, kSmall);
+}
 extern "C" void on_overlay() {  // after the menus are drawn
   struct Forget { ~Forget() { g_menuTextCount = 0; } } forget;
   if (!menu_up()) return void((g_page = g_hideTexts = false, rest_of_menu(false)));
   if (!main_menu()) g_lobby.open = false;
+  if (covered()) {
+    g_hideTexts = false, rest_of_menu(false);
+    return draw_cover(at<int>(0x3bed830), at<int>(0x3bed834));
+  }
   g_hideTexts = main_menu() && (g_lobby.open || g_page);
   float x = -1, y = -1;
   pointer(&x, &y);
@@ -2122,6 +2164,7 @@ extern "C" void on_overlay() {  // after the menus are drawn
   const bool pad = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
   ps = pad;
   draw_page(at<int>(0x3bed830), at<int>(0x3bed834), ps);
+  draw_ask(at<int>(0x3bed830), at<int>(0x3bed834), slot_ps(g_pads[0].slot), slot_ps(g_pads[1].slot));
 }
 // Around the two pictures of the classic layout lies the console's own background. The PC version still has it among its files, unused.
 void draw_sides() {
@@ -2300,11 +2343,13 @@ void menu_pad() {
   static bool open = false;
   const bool up = menu_up();
   if (up) pointer_frame((b & ~before) || second_pad().buttons), menu_first();
+  if (!up) ask_look();
   if (!up || !open) return void((open = up, next = 0));  // what opened the menu does not count in it
   static WORD was2 = 0;
   const WORD b2 = g_letGo ? 0 : second_pad().buttons, new2 = b2 & ~was2;
   was2 = b2;
   if (page || g_page) return;
+  if (ask_pads(b & ~before, new2)) return;
   if (g_lobby.open) {
     const DWORD t = GetTickCount();
     WORD fresh = b & ~before;
@@ -2383,16 +2428,53 @@ void pause_frame() {
   if (!v || !s) return;
   if (g_second >= 0 && at<int>(0x305842c) == 10) {
     ours = true;
-    at<int>(v + 0x10) = menu_up();
+    at<int>(v + 0x10) = menu_up() && !ask_open();  // while a map asks something its script has to go on
   } else if (ours) {  // after the match it stayed on: the main menu had no music, as sounds rest in a pause
     ours = false;
     at<int>(v + 0x10) = at<int>(s + 0x10) = 0;
   }
   if (g_second < 0 && (g_ownReady || at<uint8_t>(0x4dc2ec4))) own_forget();
 }
+// The scripts of the campaign still hold all of the console's split screen: straight on to the next mission, leaving out those for one player; nothing of it counts for the player's own
+// campaign. They ask IsSplitScreen(), which says no in the PC game whatever is played (0x52d8f0). In a mission for two it says yes.
+extern "C" { int g_splitMission = 0; }
+__attribute__((naked)) void answer_split() { __asm__("pushl _g_splitMission; xorl %eax, %eax; movl $0x69a610, %ecx; call *%ecx; popl %ecx; ret"); }
+bool install_split_answer() {
+  static const uint8_t was[] = {0x6a, 0x00, 0x31, 0xc0, 0xe8};
+  static const uint8_t was2[] = {0x6a, 0x00, 0x33, 0xc0, 0xe8};
+  uint8_t* const p = reinterpret_cast<uint8_t*>(0x52d8f0);
+  if (memcmp(p, was, 5) && memcmp(p, was2, 5)) return false;
+  uint8_t now[5] = {0xe9};
+  const int32_t way = int32_t(reinterpret_cast<uintptr_t>(answer_split) - (0x52d8f0 + 5));
+  memcpy(now + 1, &way, 4);
+  DWORD old;
+  if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  memcpy(p, now, 5);
+  VirtualProtect(p, 5, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), p, 5), true;
+}
+// Leviathan ties the players to a camera when both are dead. One who lay on the ground may neither stand nor crouch then, and for that the game ends the match with an error (0x416611);
+// it can go on just as well.
+bool install_no_stance() {
+  uint8_t* const p = reinterpret_cast<uint8_t*>(0x416611);
+  if (p[0] != 0x75 || p[1] != 0x0f) return false;
+  DWORD old;
+  if (!VirtualProtect(p, 1, PAGE_EXECUTE_READWRITE, &old)) return false;
+  *p = 0xeb;
+  VirtualProtect(p, 1, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), p, 1), true;
+}
+bool match_for_two();
 void start_match(const char* map) {
-  char t[400];
-  snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") || !mod_now().empty(), map);
+  char t[500];
+  const bool mission = is_mission(map) && mod_now().empty();
+  g_splitMission = mission && match_for_two();
+  snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset arcademode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") || !mod_now().empty(), g_splitMission && g_set.scoring, map);
+  if (g_splitMission) {
+    char s[60];
+    snprintf(s, sizeof s, "set g_gameskill %d\n", g_set.skill);
+    console(s);
+  }
   g_play = true;
   settings_apply();
   logf("starting %s", map);
@@ -2429,11 +2511,12 @@ void looks_frame() {
 }
 // The song of the main menu goes on in a match if a map begins while the menu is still opening: the game ends all sounds before the song has begun.
 void menu_song() {
-  if (at<int>(0x305842c) != 10) return;
+  const bool below = covered() && !mod_now().empty();  // the song of a mod's menu that is not to be seen
+  if (at<int>(0x305842c) != 10 && !below) return;
   for (int i = 0x3c; i < 0x3c + at<int>(0x4dca39c) && i < 0x50; i++) {  // the voices for music and other long sounds
     const uintptr_t sound = at<uintptr_t>(0x4dc3348 + i * 0x18c);
     if (!sound || !at<const char*>(sound) || strcmp(at<const char*>(sound), "music_mainmenu")) continue;
-    logf("the song of the menu was still on (voice %d)", i);
+    logf("the song of the menu %s (voice %d)", below ? "of a mod" : "was still on", i);
     reinterpret_cast<void (*)(int)>(0x6bb920)(i);
   }
 }
@@ -2807,6 +2890,9 @@ DWORD WINAPI init(void*) {
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
+  logf("the split screen of the missions: %s", install_split_answer() ? "ok" : "FAILED");
+  logf("menus of a map: %s", install_menu_close() ? "ok" : "FAILED");
+  logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");

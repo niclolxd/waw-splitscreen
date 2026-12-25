@@ -7,6 +7,6 @@ FLAGS="-std=c++20 -O2 -Wall -static -s"
 OUT=build
 [ "$1" = test ] && OUT=build/test && FLAGS="$FLAGS -DWAWSS_TEST"
 mkdir -p "$OUT"
-"$BIN/i686-w64-mingw32-clang++" $FLAGS -shared -o "$OUT/wawss.dll" src/wawss.cpp -luser32 -lhid -lsetupapi -lwinmm
+"$BIN/i686-w64-mingw32-clang++" $FLAGS -shared -o "$OUT/wawss.dll" src/wawss.cpp -luser32 -lhid -lsetupapi -lwinmm -lgdi32
 "$BIN/i686-w64-mingw32-clang++" $FLAGS -mwindows -municode -o "$OUT/wawss.exe" src/launcher.cpp -lshell32
 ls -la "$OUT"

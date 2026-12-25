@@ -7,6 +7,18 @@ struct MapEntry { std::string file, name, mod; const char* picture; };  // mod: 
 constexpr int kOwnMaps = 4;
 std::vector<MapEntry> g_maps = {{"nazi_zombie_prototype", "Nacht der Untoten", "", "loadscreen_zombie1"}, {"nazi_zombie_asylum", "Zombie Verr\xfc""ckt", "", "loadscreen_zombie_asylum"},
                                 {"nazi_zombie_sumpf", "Shi No Numa", "", "loadscreen_zombie_sumpf"}, {"nazi_zombie_factory", "Der Riese", "", "loadscreen_zombie_factory"}};
+// The missions of the campaign the game itself offers for more than one player (coopmaps.arena), in the order of the campaign. Vendetta and Black Cats are not among them.
+const std::vector<MapEntry> g_missions = {{"mak", "Semper Fi", "", "loadscreen_sp_makin"}, {"pel1", "Little Resistance", "", "loadscreen_sp_pel1"}, {"pel2", "Hard Landing", "", "loadscreen_sp_pel2"},
+                                          {"see1", "Their Land, Their Blood", "", "loadscreen_sp_see1"}, {"pel1a", "Burn 'em Out", "", "loadscreen_sp_pel1a"}, {"pel1b", "Relentless", "", "loadscreen_sp_pel1b"},
+                                          {"see2", "Blood and Iron", "", "loadscreen_sp_see2"}, {"ber1", "Ring of Steel", "", "loadscreen_sp_ber1"}, {"ber2", "Eviction", "", "loadscreen_sp_ber2"},
+                                          {"oki2", "Blowtorch & Corkscrew", "", "loadscreen_sp_oki2"}, {"oki3", "Breaking Point", "", "loadscreen_sp_oki3"}, {"ber3", "Heart of the Reich", "", "loadscreen_sp_ber3"},
+                                          {"ber3b", "Downfall", "", "loadscreen_sp_ber3b"}};
+constexpr int kMissions = 13;
+bool is_mission(const char* map) {
+  for (const MapEntry& m : g_missions)
+    if (!_stricmp(m.file.c_str(), map)) return true;
+  return false;
+}
 std::string text_setting(uintptr_t v) { return v && at<const char*>(v + 0x10) ? at<const char*>(v + 0x10) : ""; }
 std::string mods_folder() { return text_setting(at<uintptr_t>(0x2122af0)) + "\\mods"; }
 bool is_file(const std::string& p) {
@@ -98,7 +110,43 @@ bool mod_there(bool mod) {
     if (!_stricmp(reinterpret_cast<const char*>(0xd04cb0 + i * 0x4c), "mod")) return true;
   return false;
 }
+// Loading a mod the game closes its window and opens a new one, and for three seconds the desktop is seen. A black window stands there until the new one shows our loading screen.
+struct Curtain { HWND old = nullptr; RECT r{}; bool wait = false; volatile LONG up = 0, drawn = 0; } g_curtain;  // wait: full screen: only once the old window is gone
+DWORD WINAPI curtain_thread(void*) {
+  static const ATOM made = [] {
+    WNDCLASSA c{};
+    c.lpfnWndProc = DefWindowProcA, c.hInstance = GetModuleHandleA(nullptr), c.lpszClassName = "wawss_curtain", c.hbrBackground = HBRUSH(GetStockObject(BLACK_BRUSH));
+    return RegisterClassA(&c);
+  }();
+  const DWORD t0 = GetTickCount();
+  while (g_curtain.wait && IsWindow(g_curtain.old) && GetTickCount() - t0 < 15000) Sleep(3);
+  HWND w = nullptr;
+  if (const RECT& r = g_curtain.r; made && (!g_curtain.wait || !IsWindow(g_curtain.old)))
+    w = CreateWindowExA(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, "wawss_curtain", "", WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+  if (w) SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW), UpdateWindow(w);
+  while (w && g_curtain.drawn < 4 && GetTickCount() - t0 < 25000) {
+    for (MSG m; PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageA(&m);
+    Sleep(5);
+  }
+  if (w) DestroyWindow(w);
+  logf("the curtain was %s for %lu ms", w ? "there" : "not needed", GetTickCount() - t0);
+  return InterlockedExchange(&g_curtain.up, 0), 0;
+}
+void curtain_close() {
+  const HWND w = GetForegroundWindow();
+  DWORD pid = 0;
+  GetWindowThreadProcessId(w, &pid);
+  static const bool wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != nullptr;
+  if (wine || !w || pid != GetCurrentProcessId() || InterlockedCompareExchange(&g_curtain.up, 1, 0)) return;
+  const uintptr_t full = reinterpret_cast<uintptr_t (*)(const char*)>(0x5ede30)("r_fullscreen");
+  InterlockedExchange(&g_curtain.drawn, 0);
+  g_curtain.old = w, g_curtain.wait = full && at<uint8_t>(full + 0x10);
+  GetWindowRect(w, &g_curtain.r);
+  if (const HANDLE t = CreateThread(nullptr, 0, curtain_thread, nullptr, 0, nullptr)) CloseHandle(t);
+  else InterlockedExchange(&g_curtain.up, 0);
+}
 void mod_load(const std::string& mod, const std::string& map) {  // map: started when the menu is back; empty: the lobby opens then
+  curtain_close();
   g_modWait = {true, mod, map, GetTickCount(), 0};
   g_play = true;
   logf("loading %s", mod.empty() ? "the game without a mod" : mod.c_str());
