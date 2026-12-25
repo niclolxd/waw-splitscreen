@@ -76,6 +76,25 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
       for (int i = -14; i < 28; i++) snprintf(t + strlen(t), sizeof t - strlen(t), "%s%x", i ? " " : " | ", at<uint32_t>(entry + uintptr_t(i) * 4));
       logf("  around it:%s", t);
       logf("  data %x, being built %x, thread of the pictures %d", unsigned(data), at<uint32_t>(0x3dcb498), int(GetCurrentThreadId() == at<DWORD>(0x1ff51c8)));
+      const uint32_t list = s[0xcc / 4];
+      for (uintptr_t v = 0x4055700; v < 0x4055700 + 2 * 0x1b600; v += 4)
+        if (at<uint32_t>(v) <= list && list < at<uint32_t>(v) + at<uint32_t>(v + 4) * 8 && at<uint32_t>(v + 4) < 0x8001 && at<uint32_t>(v) >= 0x3dcb900) {
+          const uintptr_t of = (v - 0x4055700) % 0x1b600;
+          logf("  drawn from stage at +%x of view %d, set %d: %x orders at %x; its words %x %x %x %x %x; %x orders made in this picture", unsigned(of % 0x6d80), int(of / 0x6d80), int((v - 0x4055700) / 0x1b600), at<uint32_t>(v + 4), at<uint32_t>(v), at<uint32_t>(v - 20),
+               at<uint32_t>(v - 16), at<uint32_t>(v - 12), at<uint32_t>(v - 8), at<uint32_t>(v - 4), at<int>(data + 0x13b154));
+        }
+      for (int set = 0; set < 2; set++)
+        for (int view = 0; view < 2; view++) {
+          const uintptr_t v = 0x4055700 + uintptr_t(set) * 0x1b600 + uintptr_t(view) * 0x6d80;
+          logf("  set %d view %d: 13a4 %x, 13a8 %x, 1390 %x, 55e0.. %x %x %x %x, sun %x %x / %x %x", set, view, at<int>(v + 0x13a4), at<int>(v + 0x13a8), at<int>(v + 0x1390), at<int>(v + 0x55e0), at<int>(v + 0x55e4), at<int>(v + 0x55e8), at<int>(v + 0x55ec), at<int>(v + 0x5ad4),
+               at<int>(v + 0x5ad8), at<int>(v + 0x5cd4), at<int>(v + 0x5cd8));
+        }
+      char path[MAX_PATH];
+      snprintf(path, sizeof path, "%swawss_picture.bin", g_dir);
+      if (FILE* f = fopen(path, "wb")) {  // the picture drawn, the one being made, the scene, the registers
+        fwrite(reinterpret_cast<void*>(data), 1, 0x144f00, f), fwrite(reinterpret_cast<void*>(data == 0x3dcb900 ? 0x3f10800 : 0x3dcb900), 1, 0x144f00, f);
+        fwrite(reinterpret_cast<void*>(0x3d60000), 1, 0x60000, f), fwrite(s, 1, 0x400, f), fclose(f);
+      }
     }
   }
   uintptr_t seen = 0;
@@ -193,6 +212,7 @@ bool g_soundLog = false;
 extern bool g_smooth;
 extern int g_fakeDead;
 extern bool g_compare;
+extern int g_handsTest, g_handsWho, g_hideNow;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
 bool join();
@@ -242,6 +262,10 @@ void mailbox() {
     if (!strcmp(lines[i], "!marks")) g_marksLog = true;
     if (char what[64]; sscanf(lines[i], "!on %63s %d", what, &b) == 2)  // a switch the console keeps to itself
       if (const uintptr_t v = setting(what)) at<uint8_t>(v + 0x10) = uint8_t(b);
+    if (float f; sscanf(lines[i], "!speed %f", &f) == 1)
+      if (const uintptr_t v = setting("timescale")) at<float>(v + 0x10) = f;
+    if (sscanf(lines[i], "!hide %d", &b) == 1) g_hideNow = b;
+    if (sscanf(lines[i], "!hands %d %d", &b, &lx) == 2) g_handsTest = b, g_handsWho = lx;  // hide and show them every b pictures; who: 1, 2, 3 both
     if (sscanf(lines[i], "!compare %d", &b) == 1) g_compare = b != 0;
     if (!strcmp(lines[i], "!heaps")) heaps_tell();
     if (char what[64]; sscanf(lines[i], "!see %63s", what) == 1)
@@ -1091,7 +1115,33 @@ bool install_effects() {
 }
 // Helpers in other threads still work on the half just made, with pointers into the client game: done before it is exchanged.
 // 2 to 4 effects, 0x13 and 0x14 physics; 5 to 0xe are over with the picture (0x6dcec0) already.
+// Which lights throw shadows is noted once for a picture (+0x13b130, 64 bits), made anew for each view, and asked again when the picture is drawn. With two views the answer
+// was player 2's for both: where only they had the sun in sight (the moment of the fall in Leviathan), the shadows of player 1's view were drawn too, from a list left over
+// from another picture, and the game crashed; the other way round player 1 lost their shadows. Now a view without the sun has empty lists, and the answer is that of both.
+uint32_t g_lights[2];
+void lights_keep(uintptr_t building) { memcpy(g_lights, reinterpret_cast<void*>(building + 0x13b130), sizeof g_lights); }
+void lights_of_both(uintptr_t building, int first, int second) {
+  auto* const now = reinterpret_cast<uint32_t*>(building + 0x13b130);
+  const uintptr_t world = at<uintptr_t>(0x3bf392c), views = at<uintptr_t>(building + 0x144dd4);
+  if (!world) return;
+  const uint32_t sun = at<uint32_t>(world + 0xe8);
+  if (sun < 64)
+    for (int k = 0; k < 2; k++)
+      if (!((k ? now : g_lights)[sun >> 5] >> (sun & 31) & 1))
+        for (const int list : {0x5ad8, 0x5cd8}) at<int>(views + uintptr_t(k ? second : first) * 0x6d80 + list) = 0;  // how many are in the near and the far one
+#ifdef WAWSS_TEST
+  static int differ = 0;
+  if (sun < 64 && ((now[sun >> 5] ^ g_lights[sun >> 5]) >> (sun & 31) & 1) && differ++ < 12) logf("only player %d has the sun in sight (light %u)", now[sun >> 5] >> (sun & 31) & 1 ? 2 : 1, sun);
+#endif
+  now[0] |= g_lights[0], now[1] |= g_lights[1];
+}
+#ifdef WAWSS_TEST
+int g_busy[0x16];
+#endif
 void wait_helpers() {
+#ifdef WAWSS_TEST
+  for (const int kind : {5, 7, 8, 0xb, 0xc, 0xf, 0x10, 0x11, 0x12}) g_busy[kind] += at<int>(0x464898c + kind * 0x80) > 0;
+#endif
   for (const int kind : {2, 3, 4, 0x13, 0x14, 6, 9, 0xa, 0xd, 0xe})  // 0xd (how much room a thing takes) came to its end only by luck: on large maps not
     reinterpret_cast<void (*)(int)>(0x71eca0)(kind);
 }
@@ -1144,6 +1194,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
 #ifdef WAWSS_TEST
     if (since) logf("time for each picture: messages %.2f ms (%d in all), view 1 %.2f, view 2 %.2f, copy %.2f", g_spent[0] / pictures, g_sends, g_spent[1] / pictures, g_spent[2] / pictures, g_spent[3] / pictures);
     memset(g_spent, 0, sizeof g_spent), g_sends = 0;
+    logf("helpers busy before player 2: 5:%d 7:%d 8:%d b:%d c:%d f:%d 10:%d 11:%d 12:%d", g_busy[5], g_busy[7], g_busy[8], g_busy[0xb], g_busy[0xc], g_busy[0xf], g_busy[0x10], g_busy[0x11], g_busy[0x12]);
 #endif
     since = GetTickCount(), pictures = 0;
   }
@@ -1192,6 +1243,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   }
   if (r && g_both && share_of(0) < (g_set.classic ? 0.49f : 0.1f)) at<int>(uintptr_t(first) * 0x6d80 + 0x58cc + at<uintptr_t>(building + 0x144dd4)) = 0;  // covered by player 2: no HUD of player 1 on top
   if (r && g_both) {
+    lights_keep(building);
     reinterpret_cast<void (*)()>(0x6f56e0)();  // end of the first view's list: without it that half went on with the list of the other
     // each view begins its own list of flat things (HUD, texts), as 0x478d2a does it for the first
     const uintptr_t frame = at<uintptr_t>(0x3dcb498), list = at<uintptr_t>(0x3dcb4c4);
@@ -1211,6 +1263,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
       SPENT(2);
       call_draw_frame(time, client, a, b, c, running);
     }
+    if (at<int>(frame + 0x144dd0) > second && second > first) lights_of_both(frame, first, second);
     if (g_set.classic && share_of(1) < 0.49f && at<int>(frame + 0x144dd0) > second) at<int>(uintptr_t(second) * 0x6d80 + 0x58cc + at<uintptr_t>(frame + 0x144dd4)) = 0;  // as on the console, at once
     if (own) wait_helpers(), notes_back(), own_out();
     else if (g_second < 0) own_forget();
@@ -2395,6 +2448,15 @@ void hud_stays() {  // the game takes ammo and grenades off the screen after a w
 #ifdef WAWSS_TEST
 // "!compare 1": what each player has in hand (server, client game), hands hidden, kind, view, height; a line for each change. Player 1 is right, player 2 should be the same.
 bool g_compare = false;
+int g_handsTest = 0, g_handsWho = 0, g_hideNow = -1;
+void hands_test() {
+  if (g_hideNow >= 0 && g_ownReady) at<int>(0x352b6d8) = in<int>(g_own, kOwn[0].size + (0x352b6d8 - 0x351df24)) = g_hideNow, g_hideNow = -1;
+  static int n = 0;
+  if (!g_handsTest || g_second < 0 || !g_ownReady || ++n % g_handsTest) return;
+  const int hidden = (n / g_handsTest) & 1;
+  if (g_handsWho & 1) at<int>(0x352b6d8) = hidden;
+  if (g_handsWho & 2) in<int>(g_own, kOwn[0].size + (0x352b6d8 - 0x351df24)) = hidden;
+}
 void compare_frame() {
   if (!g_compare || g_second < 0 || !at<uintptr_t>(0x23d4ae8) || !g_ownReady) return;
   static std::string last[2];
@@ -2431,6 +2493,7 @@ bool match_for_two() { return g_playMap[0] || g_lobby.playing; }
 void every_frame() {
 #ifdef WAWSS_TEST
   compare_frame();
+  hands_test();
 #endif
   textures_frame();
   hud_stays();
