@@ -11,7 +11,6 @@ Maps made by players run in split screen from v0.1.2 on, with no other mod. Inst
 | Black Ops 2 Town Remake | IZaRTaX | tested, round 3, 83 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2015/06/05/black-ops-2-town-remake/) | 466 MB |
 | Clinic of Evil | IZaRTaX | tested, 84 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2016/06/22/clinic-of-evil/) | 446 MB |
 | Leviathan v1.2 | AwesomePieMan | tested and played by hand, 77 fps and more | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
-| Kino der Toten (2026) | Omar05 | tested, round 2, 82 fps and more; its makers warn of a crash of the map itself when many zombies are gathered in a corner | [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/kino-der-toten-by-omar05-and-me/24714/) | 330 MB |
 | Nuketown Remastered 1.2 | Sir Jammy Ege115 | not yet | [callofdutyrepo](https://callofdutyrepo.com/2016/09/28/nuketown-remastered/), [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/released-nuketown-remastered-1-2/12734) | 484 MB |
 | Shi No Mori 2.0 | ERAWEX | not yet | [callofdutyrepo](https://callofdutyrepo.com/2020/06/14/shi-no-mori-nacht-der-untoten-reborn/) | 771 MB |
 
