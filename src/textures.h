@@ -168,9 +168,17 @@ HRESULT WINAPI device_more_chain(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* p, 
   if (SUCCEEDED(r) && *out) swap_entry(*out, 3, chain_present, T_CHAIN_PRESENT);
   return r;
 }
+void pictures_forget();  // lobby.h
 HRESULT WINAPI device_create(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND window, DWORD flags, D3DPRESENT_PARAMETERS* p, IDirect3DDevice9** out) {
   D3DDISPLAYMODEEX m;
   IDirect3DDevice9Ex* d = nullptr;
+  pictures_forget();
+  {  // A copy still waiting keeps the device before this one alive. Given back seconds later (textures_frame), it ended while the new one was drawing, and the driver crashed.
+    PassingLock lock;
+    if (!g_passing.empty()) logf("textures: %u copies of the picture before given back", unsigned(g_passing.size()));
+    for (auto& p : g_passing) p.second.copy->Release();
+    g_passing.clear();
+  }
   const HRESULT r = static_cast<IDirect3D9Ex*>(d3d)->CreateDeviceEx(adapter, type, window, flags | D3DCREATE_MULTITHREADED, p, full_mode(p, &m), &d);
   logf("textures: device %lx", r);
   if (FAILED(r)) return r;

@@ -9,7 +9,7 @@
   shock. A scene that holds the view leaves both looking the same way.
 - No crash where only one of the two has the sun in sight, and none when things vanish on large maps
 - A field of view of 80 for both at the start; saved settings stay
-- A map that cannot start brings back the menu after its message
+- After a match the lobby is there again, also after one map after the other; a map that breaks off at the start is tried once more, then its message is shown
 
 Not tried, or known:
 - Drops of water, shaking, burning and electric effects of player 2 have not been seen in a match yet

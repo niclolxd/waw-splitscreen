@@ -80,7 +80,16 @@ int lobby_line_at(float x, float y, int h) {
 }
 // The pictures of the maps: their loading screens. The menus do not have them, so the game loads them for us (0x73c540, from its own files);
 // around each stands a copy of a material of the menus.
-struct MapPicture { uint32_t image[12]; uint32_t material[28]; uint32_t texture[4]; bool tried, there; } g_mapPictures[kOwnMaps];
+struct MapPicture { uint32_t image[12]; uint32_t material[28]; uint32_t texture[4]; bool tried, there; } g_mapPictures[kOwnMaps], g_sidePicture;
+// They belong to the device they were made on. After the picture is set up anew (another mod, another size) the old ones crashed the driver: given back before, made again later.
+void picture_forget(MapPicture& m) {
+    if (m.there && m.image[1]) reinterpret_cast<IUnknown*>(uintptr_t(m.image[1]))->Release();
+    m = MapPicture{};
+}
+void pictures_forget() {
+  for (MapPicture& m : g_mapPictures) picture_forget(m);
+  picture_forget(g_sidePicture);
+}
 void* picture(MapPicture& m, const char* name, const void* material) {  // material: what the copy is made of
   if (!material) return nullptr;
   const auto* like = static_cast<const uint32_t*>(material);

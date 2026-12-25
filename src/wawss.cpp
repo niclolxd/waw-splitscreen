@@ -212,6 +212,7 @@ bool g_soundLog = false;
 extern bool g_smooth;
 extern int g_fakeDead;
 extern bool g_compare;
+extern bool g_scriptError;
 extern int g_handsTest, g_handsWho, g_hideNow;
 extern XPad g_fake2;
 extern DWORD g_fake2Until;
@@ -267,6 +268,7 @@ void mailbox() {
     if (sscanf(lines[i], "!hide %d", &b) == 1) g_hideNow = b;
     if (sscanf(lines[i], "!hands %d %d", &b, &lx) == 2) g_handsTest = b, g_handsWho = lx;  // hide and show them every b pictures; who: 1, 2, 3 both
     if (sscanf(lines[i], "!compare %d", &b) == 1) g_compare = b != 0;
+    if (!strcmp(lines[i], "!scripterror")) g_scriptError = true;
     if (!strcmp(lines[i], "!heaps")) heaps_tell();
     if (char what[64]; sscanf(lines[i], "!see %63s", what) == 1)
       if (const uintptr_t v = setting(what)) logf("%s: %x %.3f", what, at<int>(v + 0x10), double(at<float>(v + 0x10)));
@@ -562,12 +564,14 @@ bool pad_for_hints(bool* playstation) {
 }
 // The game ends a match with 0x59ac50(kind, text, ...) when something is wrong: into our log, for reports.
 extern "C" { void* g_errorOn = nullptr; }
+bool g_scriptError = false;  // now and then (about one start in ten on one evening) a community map broke off with "unknown function" though all its files were there
 extern "C" void on_error(const int* a) {  // a[0] from where, a[1] kind, a[2] text, then what goes into it
   char t[600];
   _vsnprintf(t, sizeof t, reinterpret_cast<const char*>(a[2]), reinterpret_cast<va_list>(const_cast<int*>(a + 3)));
   t[sizeof t - 1] = 0;
   if (!t[0]) return;  // a change of map ends the old one this way, without a text
   logf("GAME ERROR %d from %x, player 2's half %d: %s", a[1], a[0], g_inP2, t);
+  if (a[1] == 5) g_scriptError = true;
 }
 __attribute__((naked)) void hook_error() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_error; addl $4, %esp; popal; jmp *_g_errorOn"); }
 bool install_buttons() {
@@ -2056,7 +2060,7 @@ void draw_sides() {
   if (!g_set.classic || g_viewsShown < 2 || (g_share <= 0 || g_share >= 1)) return;
   const int w = at<int>(0x3bed830), h = at<int>(0x3bed834);
   if (w <= 0 || h <= 0) return;
-  static MapPicture pic;
+  MapPicture& pic = g_sidePicture;
   static const char* const name = float(w) / float(h) > 1.5f ? "splitscreen_sidebars_wide" : "splitscreen_sidebars";
   void* const m = picture(pic, name, reinterpret_cast<void* (*)(const char*, int)>(0x6e9c00)("white", 3));
   static const float black[4] = {0, 0, 0, 1};
@@ -2514,11 +2518,13 @@ void every_frame() {
     static DWORD menu = 0;
     static bool started = false;
     static int told = -1;
+    // without 9Ex nobody tells of a new device: the menus are gone for a moment then
+    if (static bool gone = false; gone != !(at<int>(0x3058424) & 0x10)) gone = !gone, gone && at<int>(0x305842c) <= 2 && !g_d3d[T_CREATE] ? pictures_forget() : void();
     if (const int s = at<int>(0x305842c) * 0x10000 + at<int>(0x3058424); s != told) told = s, logf("state %d, keys %x, map \"%s\"", s >> 16, s & 0xffff, g_playMap);
     started |= g_modWait.on;
     if (!started) {
       if (at<int>(0x305842c) > 2 || !(at<int>(0x3058424) & 0x10)) menu = 0;
-      else if (!menu) menu = GetTickCount() | 1;
+      else if (!menu) menu = (GetTickCount() - 1) | 1;
       else if (static bool fitted = false; !fitted && GetTickCount() - menu > 1500) {  // the saved size may be that of another screen
         fitted = true, menu = 0;
         DEVMODEA d{};
@@ -2549,7 +2555,7 @@ void every_frame() {
     played |= match || (g_lobby.playing && at<int>(0x305842c) > 2);  // or it was loading and broke off with an error
     if (g_modWait.on && at<int>(0x305842c) <= 2 && GetTickCount() - g_modWait.asked > 1500) {  // the menu has to be back, and to have settled
       if (!(at<int>(0x3058424) & 0x10) || _stricmp(mod_now().c_str(), g_modWait.mod.c_str()) || (!mod_there(!g_modWait.mod.empty()) && GetTickCount() - g_modWait.asked < 90000)) g_modWait.ready = 0;
-      else if (!g_modWait.ready) g_modWait.ready = GetTickCount() | 1;
+      else if (!g_modWait.ready) g_modWait.ready = (GetTickCount() - 1) | 1;
       else if (GetTickCount() - g_modWait.ready > 2500) {
         g_modWait.on = false;
 #ifdef WAWSS_TEST
@@ -2561,6 +2567,13 @@ void every_frame() {
         if (g_modWait.map.empty()) lobby_open();
         else start_match(g_modWait.map.c_str());
       }
+    }
+    static bool again = false;
+    if (match) again = g_scriptError = false;
+    if (g_scriptError && !again && !match && g_lobby.playing && main_menu() && !g_modWait.on) {  // once more, before anybody is told
+      again = true, g_scriptError = played = false;
+      logf("the start failed: once more");
+      mod_load(std::string(g_modWait.mod), std::string(g_modWait.map));
     }
     const uintptr_t inFront = front_menu();
     const char* const frontName = inFront ? at<const char*>(inFront) : nullptr;
