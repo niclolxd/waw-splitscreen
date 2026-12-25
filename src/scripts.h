@@ -13,6 +13,7 @@ bool script_swap(char* text, const char* from, const char* to, size_t most, cons
   return true;
 }
 bool match_for_two();  // wawss.cpp
+extern "C" int g_splitMission;
 void scripts_repair(char* text) {
   if (!text) return;
 #ifdef WAWSS_TEST
@@ -26,6 +27,14 @@ void scripts_repair(char* text) {
   if (strstr(text, "tesla_pvp_thread()") && strstr(text, "\"weapon_pvp_attack\""))
     logf("the Wunderwaffe and one's own health: %s", script_swap(text, "if ( self.health - damage < 1 )", "self.health -= damage;\r\n\t\t\t}", 160,
          "full = self.maxhealth; if(self.health-damage<1)self.health=1;else self.health-=damage;self.maxhealth=full;") ? "ok" : "not as expected");
+  // A banzai attacker throws the player to the ground, who can still win with a stab: only with one player ("get_players().size > 1" in may_knockdown). In a mission for two it
+  // happens to both, each with their own view.
+  if (g_splitMission && strstr(text, "may_knockdown( attacker, player )") && strstr(text, "get_players().size > 1"))
+    logf("banzai attackers knock down in a mission for two: %s", script_swap(text, "get_players().size > 1", "get_players().size > 1", 60, "get_players().size > 9") ? "ok" : "not as expected");
+  // Whoever is down hears a heartbeat and little else, but with two at one screen the game leaves the sound as it is ("No busing modifications in split screen"). On the PC
+  // getlocalplayers() counts one, and the other player heard nothing but that heart.
+  if (match_for_two() && strstr(text, "last_stand_thread(clientNum)"))
+    for (int i = 0; i < 2; i++) logf("the sound stays while one is down: %s", script_swap(text, "getlocalplayers().size == 1", "getlocalplayers().size == 1", 60, "getlocalplayers().size == 9") ? "ok" : "not as expected");
   // Everyone but the first player is announced half a second after they have spawned, for the sake of slow connections. Ours has none, and maps take the late word
   // for a second life: in Leviathan player 2 went through the opening twice.
   if (match_for_two() && strstr(text, "self notify( \"spawned_player\" )") && strstr(text, "if( self != get_players()[0] )"))

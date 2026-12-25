@@ -103,7 +103,7 @@ Menus: list at 0x208e920+0x30, number +0x830, open ones +0x834 (number +0x874). 
 (r_showFloatZDebug shows the depths), `WAWSS_POWERS=1` starts Insta-Kill and Double Points.
 
 What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0x208, read by 0x45ac30 for player 1): `d NUMBER LENGTH TEXT` a config string of their own (hex; 0x588 0x589 0xbb3
-0xbb4 0xbb5 colours, 9 fog, text by number of the player), `{ }` hands shown, hidden, `|` `A` blur, `0` water, `X` shaking, `a` weapon, `v` settings. Untouched single player is the measure:
+0xbb4 0xbb5 colours, 9 fog, text by number of the player), `{ }` hands shown, hidden, `|` `A` blur, `4` double vision, `0` water, `X` shaking, `a` weapon, `v` settings. Untouched single player is the measure:
 `!compare 1` writes the state of both side by side, `!mod FOLDER|MAP` runs a map for one.
 
 | Address | What |
@@ -124,3 +124,15 @@ What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0
 - Menus of scripts: names 0x305d5fc + [0x305cfc4 + 4 i], open 0x5bbb40, close 0x459a40, keys in the menu at +0xd4 (key, action, next), answer = notify "menuresponse" (0x1f33d92).
 - HUD of the missions: ui/hud_splitscreen.txt (compass_ss, stance_ss, weaponinfo_ss ..) lies in common.ff; the name of the file is the argument at 0x66344b (ui/hud.txt otherwise). Its parts reach 52 units
   below the safe edge. `hiDef` 0 brings the large variant for old televisions.
+
+## Scenes, and what each player has alone (v0.2.2)
+| Address | What |
+|---|---|
+| 0x635df0 (called at 0x6360bb) | makes up commands for a client without a line, buttons at random: not for player 2 |
+| client data 0x46de3b0 + 0x87a28 + n * 0x594, +0x520 | the thing a player is tied to; the server sends it to that player alone, and what it is to play, too. Both are added to player 1's snapshot (0x674436) |
+| snapshot +0x20c4 / +0x20c8 | orders to play animations, 0x2c each: slot, kind, time, number, thing at +0x10, animation. Carried out in 0x672560, ticked off at 0x35c1fa0 + slot * 0x2c |
+| 0x460420 | puts the view on that thing; notes of the last picture at 0x35ce804 (0x18): one per player |
+| 0x436f20, 0x4decbb4 | the black that fades; when it was last drawn: one per player |
+| 0x60f990 at 0x46262b | moves one's own body on; player 2's is in player 1's list already |
+| 0x473c70 (called at 0x5c9265) | draws a message window; 2 is what people say. The text comes in at 0x63b4d0 |
+| 0x22c3408, 0x38 each | playing animations: +2 next, +4 first child, +8 number, +0xa a leaf, +0xc its data (name first), +0x10 time, +0x24 weight, +0x28 speed. Root: *(tree + 4) |

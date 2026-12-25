@@ -271,6 +271,9 @@ void mailbox() {
     if (sscanf(lines[i], "!line %d", &b) == 1) g_slowLine = b;  // 1: player 2 waits for a line, as before 0.1.2
     if (sscanf(lines[i], "!one %d", &b) == 1) g_oneView = b;    // only the view of player 1
     if (!strncmp(lines[i], "!dead ", 6)) g_fakeDead = atoi(lines[i] + 6);
+    if (extern int g_runLog; sscanf(lines[i], "!run %d", &g_runLog) == 1) {}
+    if (extern int g_onlyLog; sscanf(lines[i], "!only %d", &g_onlyLog) == 1) {}
+    if (extern int g_camLog; sscanf(lines[i], "!cam %d", &g_camLog) == 1) {}
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
@@ -306,6 +309,7 @@ void mailbox() {
       }
     if (int on = 0; sscanf(lines[i], "!hidef %d", &on) == 1)
       if (const uintptr_t v = setting("hiDef")) logf("hiDef was %d, kind %d", at<uint8_t>(v + 0x10), at<uint8_t>(v + 10)), at<uint8_t>(v + 0x10) = uint8_t(on);
+    if (extern int g_saidY, g_saidMode; sscanf(lines[i], "!said %d %d", &g_saidY, &g_saidMode) == 2) {}
     if (!strcmp(lines[i], "!weak")) g_strong = false;
     if (!strcmp(lines[i], "!angles")) g_angles = !g_angles;
     if (!strcmp(lines[i], "!rich"))  // the points of both, wherever 500 stands behind the playerState
@@ -409,6 +413,7 @@ void share_frame() {
 // The game makes contrast * colour + (1 - contrast) / 2 + brightness of a colour. 1.17 times all of it, 0.051 less, is 1.17 times the contrast and 1.17 times the
 // brightness + 0.034. Without the second 1.17 maps with a brightness of their own (Der Riese: 0.34) came out too dark.
 float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast and the brightness, plus to the brightness, times the colours lost, times the tint of the dark
+extern int g_camLog;
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
   if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
@@ -417,6 +422,15 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   }
   static int said = 0;
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
+#ifdef WAWSS_TEST
+  if (g_camLog > 0 && (!g_both || !g_inP2c == !g_pass)) {
+    if (g_pass) g_camLog--;
+    const uintptr_t sp = at<uintptr_t>(0x23d4ae8) ? player_state(g_pass && g_second >= 0 ? g_second : 0) : 0;
+    logf("cam %d eye %.2f %.2f %.2f fwd %.4f %.4f %.4f now %d was %d next %d f %.3f | TILT cg %.3f delta %.3f sv %.3f delta %.3f cmd %d cl %.3f %.3f | roll %.4f up %.4f tan %.4f %.4f at %d %d %d %d | cg %.2f %.2f delta %.2f %.2f | sv %.2f %.2f delta %.2f %.2f cmd %d", g_pass + 1, double(r.eye[0]), double(r.eye[1]), double(r.eye[2]), double(r.axis[0]), double(r.axis[1]), double(r.axis[2]),
+         at<int>(0x351df34), at<int>(at<uintptr_t>(0x34732dc) + 8), at<int>(at<uintptr_t>(0x34732e0) + 8), double(at<float>(0x351df2c)), double(at<float>(0x351df50 + 0x12c)), double(at<float>(0x351df50 + 0x84)), sp ? double(at<float>(sp + 0x12c)) : 0, sp ? double(at<float>(sp + 0x84)) : 0, at<int>(0x351df50 + 0xc), double(at<float>(0x351df50 + 0x54)), double(at<float>(0x351df50 + 0x58)), double(r.axis[5]), double(r.axis[8]), double(r.tanX), double(r.tanY), r.x, r.y, r.w, r.h, double(at<float>(0x351df50 + 0x124)), double(at<float>(0x351df50 + 0x128)), double(at<float>(0x351df50 + 0x7c)), double(at<float>(0x351df50 + 0x80)),
+         sp ? double(at<float>(sp + 0x124)) : 0, sp ? double(at<float>(sp + 0x128)) : 0, sp ? double(at<float>(sp + 0x7c)) : 0, sp ? double(at<float>(sp + 0x80)) : 0, at<int>(0x30ff300));
+  }
+#endif
   g_whole = r;
   if (!g_both) return;
   if (g_pass && g_second >= 0 && !g_inP2c) {  // through the eyes of player 2
@@ -569,6 +583,8 @@ constexpr Region kOwn[] = {
     {0x35cd864, 0xf80}, {0x35d0d60, 4},  // colours of the picture (vision sets): normal, night, berserker, last stand, death
     {0x3bf8984, 0x90},  // fog
     {0x90829c, 0x44},  // burning, blur, electrified
+    {0x35ce804, 0x18},  // how the thing a player is tied to (a scene) was turned in their last picture
+    {0x4decbb4, 4},  // when the black that fades (start of a match, the end) was last drawn: with one note for both, player 2's hardly moved
 };
 constexpr uint32_t own_size() {
   uint32_t n = 0;
@@ -617,12 +633,25 @@ void swap_own() {
 void ring(void* to, uintptr_t list, int size, int length, int first, int n) {
   for (int i = 0; i < n; i++) memcpy(static_cast<uint8_t*>(to) + i * size, reinterpret_cast<void*>(list + uintptr_t((first + i) % length) * size), size);
 }
+void own_forget();
+extern bool g_p2New;
+#ifdef WAWSS_TEST
+extern int g_onlyLog;
+#endif
 void take_snapshot() {  // the newest picture of the server for player 2
   const uintptr_t cl = client(g_second);
+  // A checkpoint sets the clock of the server back. The pictures from before are "newer" then: player 2 got none for as long as they had played, and stayed in the moment they had died in
+  // (red, the view on the ground, no gun).
+  const int clock = at<int>(0x2547084);
+  if (g_snapTime > clock + 200) {
+    logf("the clock went back from %d to %d: player 2 begins anew", g_snapTime, clock);
+    own_forget();
+    g_p2New = true;
+  }
   uintptr_t f = 0;
   for (int i = 0; i < 16; i++) {
     const uintptr_t k = cl + 0x11624 + i * 0x20dc;
-    if (at<int>(k + 0x20d8) > g_snapTime && (!f || at<int>(k + 0x20d8) > at<int>(f + 0x20d8))) f = k;
+    if (at<int>(k + 0x20d8) > g_snapTime && at<int>(k + 0x20d8) <= clock + 200 && (!f || at<int>(k + 0x20d8) > at<int>(f + 0x20d8))) f = k;
   }
   const int lengths[4] = {at<int>(0x300dc14), at<int>(0x300dc18), at<int>(0x300dc1c), at<int>(0x300dc84)};
   if (!f || lengths[0] <= 0 || lengths[1] <= 0 || lengths[2] <= 0 || lengths[3] <= 0) return;
@@ -641,7 +670,7 @@ void take_snapshot() {  // the newest picture of the server for player 2
     if (in<int>(s, 0xc + 0xbd4 + i * 0xac)) size = 1 + float(int(floorf((size - 1) * 10 + 0.5f)) & 63) / 10;
   }
   for (int i = 0; i < 3; i++) in<int>(s, 0x20b8 + i * 4) = n[i];
-  in<int>(s, 0x20c4) = 0;  // marks of bullets on bodies (0x672560): on the shared bodies already
+  in<int>(s, 0x20c4) = 0;  // orders to play an animation (0x672560), 0x2c each: the shared bodies have them already
   s[0xe0c8] = 0;
   memset(s + 0xe0c9, 0, 0x400);
   ring(s + 0xe4cc, at<uintptr_t>(0x300dc30 + c * 4), 0x118, lengths[0], at<int>(f + 0x20b8), n[0]);
@@ -649,8 +678,98 @@ void take_snapshot() {  // the newest picture of the server for player 2
   ring(s + 0x5471c, at<uintptr_t>(0x300dc50 + c * 4), 0x78, lengths[2], at<int>(f + 0x20c0), n[2]);
 #ifdef WAWSS_TEST
   static int said = 0;
+  if (static int n = 0; n < 24 && at<uint8_t*>(0x34732e0)) {  // what the scripts write on the screen, for both, at the start
+    n++;
+    for (int who = 0; who < 2; who++) {
+      const uint8_t* q = who ? s : at<uint8_t*>(0x34732e0);
+      for (int i = 0; i < 31; i++) {
+        const uint32_t* e = reinterpret_cast<const uint32_t*>(q + 0xc + 0xbd4 + i * 0xac);
+        if (!e[0]) continue;
+        char t[700] = "";
+        for (int k = 0; k < 0xac / 4; k++) if (e[k]) snprintf(t + strlen(t), sizeof t - strlen(t), " %x:%x", k * 4, e[k]);
+        logf("write %d time %d no %d:%s", who + 1, *reinterpret_cast<const int*>(q + 8), i, t);
+      }
+    }
+  }
+  if (g_onlyLog > 0) {  // what is in the list of one and not of the other
+    const uint8_t* a = at<uint8_t*>(0x34732e0);
+    static DWORD told = 0;
+    if (a && GetTickCount() - told > 1000) {
+      told = GetTickCount(), g_onlyLog--;
+      char t[900] = "";
+      const auto miss = [&](const uint8_t* x, const uint8_t* y, const char* who) {
+        snprintf(t + strlen(t), sizeof t - strlen(t), " | only %s:", who);
+        for (int i = 0; i < *reinterpret_cast<const int*>(x + 0x20b8); i++) {
+          const int* e = reinterpret_cast<const int*>(x + 0xe4cc + i * 0x118);
+          bool there = false;
+          for (int j = 0; j < *reinterpret_cast<const int*>(y + 0x20b8); j++) there |= *reinterpret_cast<const int*>(y + 0xe4cc + j * 0x118) == e[0];
+          if (!there && strlen(t) < 800) snprintf(t + strlen(t), sizeof t - strlen(t), " %d/t%d/m%d/f%x", e[0], e[1], e[0xb4 / 4 - 0], e[2]);
+        }
+      };
+      miss(s, a, "2"), miss(a, s, "1");
+      logf("lists %d and %d%s", *reinterpret_cast<const int*>(a + 0x20b8), n[0], t);
+    }
+  }
   if (said++ < 3) logf("snapshot %d of player 2: %d entities, %d players, %d actors, %d small; player %d", g_snapTime, n[0], n[1], n[2], n[3], in<int>(s, 0x104));
 #endif
+}
+// In a scene a player is tied to an invisible thing, each to their own, and the server sends it to that player alone. The world comes from player 1's pictures of the server, so
+// player 2's was missing: their view was made up instead and tilted to and fro 20 times a second. It is added here. Everything else is in both lists.
+extern "C" void on_got_snapshot(uint8_t* s) {  // player 1's, just copied (0x674436)
+  if (g_second < 0 || !at<uintptr_t>(0x23d4ae8) || at<int>(client(g_second)) != 4) return;
+  uintptr_t f = 0;
+  for (int i = 0; i < 16 && !f; i++)
+    if (const uintptr_t k = client(g_second) + 0x11624 + i * 0x20dc; at<int>(k + 0x20d8) == in<int>(s, 8)) f = k;
+  const int length = at<int>(0x300dc14), first = f ? at<int>(f + 0x20b8) : 0, have = f ? at<int>(f + 0x20ac) : 0;
+  const uintptr_t list = at<uintptr_t>(0x300dc30 + g_second * 4);
+  if (!f || length <= 0 || first < 0 || !list) return;
+  for (int i = 0; i < have && i < 0x400; i++) {
+    const uint8_t* e = reinterpret_cast<const uint8_t*>(list + uintptr_t((first + i) % length) * 0x118);
+    const int number = *reinterpret_cast<const int*>(e);
+    if (number < 4 || !(*reinterpret_cast<const int*>(e + 8) & 0x20)) continue;  // not drawn: only such a one can be for player 2 alone
+    int& n = in<int>(s, 0x20b8);
+    int place = 0;
+    while (place < n && in<int>(s, 0xe4cc + place * 0x118) < number) place++;
+    if (n >= 0x400 || (place < n && in<int>(s, 0xe4cc + place * 0x118) == number)) continue;
+    memmove(s + 0xe4cc + (place + 1) * 0x118, s + 0xe4cc + place * 0x118, size_t(n - place) * 0x118);
+    memcpy(s + 0xe4cc + place * 0x118, e, 0x118);
+    n++;
+    // and what it is to play: orders of 0x2c bytes, the number of the thing at +0x10
+    const int orders = at<int>(0x300dc84), from = at<int>(f + 0x20c8);
+    const uintptr_t ring = at<uintptr_t>(0x300dc88 + g_second * 4);
+    int& m = in<int>(s, 0x20c4);
+    for (int k = 0; orders > 0 && from >= 0 && ring && k < at<int>(f + 0x20c4) && m >= 0 && m < 0x400; k++)
+      if (const uintptr_t o = ring + uintptr_t((from + k) % orders) * 0x2c; at<int>(o + 0x10) == number) memcpy(s + 0x20c8 + m++ * 0x2c, reinterpret_cast<const void*>(o), 0x2c);
+  }
+}
+__attribute__((naked)) void hook_got_snapshot() {  // instead of 0x63a490: where to in esi, number on the stack
+  __asm__("pushl 4(%esp); movl $0x63a490, %eax; call *%eax; addl $4, %esp; testl %eax, %eax; jz 1f; pushal; pushl %esi; call _on_got_snapshot; addl $4, %esp; popal; 1: ret");
+}
+// When such a thing is shown or changed the game builds its body anew, with nothing playing, while the order to play counts as carried out: the view fell back to the first place of the
+// scene (Semper Fi, before leaving the hut). The orders are given again then; the game goes to the right moment of the animation by itself.
+#ifdef WAWSS_TEST
+void run_log();
+#endif
+extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the orders of the older snapshot (0x46248b)
+#ifdef WAWSS_TEST
+  run_log();
+#endif
+  static int things[2] = {-1, -1}, trees[2] = {};
+  if (g_second < 0 || !at<uintptr_t>(0x46de3b0)) return;
+  uint8_t* const both[2] = {s, at<uint8_t*>(0x34732e0)};
+  for (int k = 0; k < 2; k++) {
+    const uintptr_t body = 0x35d39f0 + uintptr_t(k ? g_second : 0) * 0x2d4;
+    const int thing = at<int>(body + 0xd4) == 1 ? at<int>(at<uintptr_t>(0x46de3b0) + 0x87a28 + at<int>(body + 0x17c) * 0x594 + 0x520) : 0x3ff;
+    const int object = thing >= 4 && thing < 0x3ff ? at<int16_t>(0x1fe58c8 + thing * 2) : 0, tree = object ? at<int>(0x1f978c8 + object * 0x68) : 0;
+    if (tree && things[k] == thing && trees[k] != tree)
+      for (uint8_t* one : both)
+        for (int i = 0; one && i < in<int>(one, 0x20c4) && i < 0x400; i++)
+          if (const int* o = in<int*>(one, 0xd0c8 + i * 4); one[0xe0c8] && o && o[4] == thing) at<int>(0x35c1fa0 + o[0] * 0x2c) = -1, one[0xe0c9 + i] = 0;
+    if (tree || things[k] != thing) things[k] = thing, trees[k] = tree;
+  }
+}
+__attribute__((naked)) void hook_orders() {
+  __asm__("pushal; pushl 40(%esp); pushl 40(%esp); call _on_orders; addl $8, %esp; popal; pushl $0x672560; ret");
 }
 uint8_t g_cmds2[128 * 0x38];  // player 2's
 int g_cmd2 = 0;
@@ -913,6 +1032,69 @@ void log_angles() {
 #endif
 void notes_keep() { memcpy(g_notes, reinterpret_cast<void*>(0x307d668), sizeof g_notes); }
 float p2_yaw();
+#ifdef WAWSS_TEST
+extern int g_camLog;
+int g_onlyLog = 0;
+int g_runLog = 0;  // "!run N": animation of both bodies, N pictures
+void run_leaves(int i, char* t, size_t size, int depth) {
+  for (int k = 0; i && k < 64 && depth < 12; k++) {
+    const uintptr_t e = 0x22c3408 + uintptr_t(i) * 0x38;
+    if (at<float>(e + 0x24) > 0.02f) {
+      if (at<uint16_t>(e + 0xa)) {
+        const char* name = at<const char*>(at<uintptr_t>(e + 0xc));
+        snprintf(t + strlen(t), size - strlen(t), " %s time %.3f rate %.2f weight %.2f;", name, double(at<float>(e + 0x10)), double(at<float>(e + 0x28)), double(at<float>(e + 0x24)));
+      } else run_leaves(at<uint16_t>(e + 4), t, size, depth + 1);
+    }
+    i = at<uint16_t>(e + 2);
+  }
+}
+void run_log() {
+  if (g_runLog <= 0 || g_second < 0) return;
+  g_runLog--;
+  char t[900] = "";
+  for (int p = 0; p < 2; p++) {
+    const int n = p ? g_second : 0, object = at<int16_t>(0x1fe58c8 + n * 2);
+    const uintptr_t tree = object ? at<uintptr_t>(0x1f978c8 + object * 0x68) : 0;
+    snprintf(t + strlen(t), sizeof t - strlen(t), " | body %d at %.0f %.0f:", p + 1, double(at<float>(0x35d39f0 + n * 0x2d4 + 0x24)), double(at<float>(0x35d39f0 + n * 0x2d4 + 0x28)));
+    if (tree) run_leaves(at<uint16_t>(tree + 4), t, sizeof t, 0);
+  }
+  logf("run now %d%s", at<int>(0x351df34), t);
+}
+float g_tieWas[4];
+extern "C" void tie_before() { memcpy(g_tieWas, reinterpret_cast<void*>(0x351df50 + 0x124), 12), g_tieWas[3] = at<float>(0x351df50 + 0x20); }
+extern "C" void tie_after() {
+  if (g_camLog <= 0) return;
+  const int me = at<int>(0x34732b8);
+  const uintptr_t cent = 0x35d39f0 + me * 0x2d4, ci = at<uintptr_t>(0x46de3b0) + 0x87a28 + at<int>(cent + 0x17c) * 0x594;
+  const int parent = at<int>(cent + 0xd4) == 1 ? at<int>(ci + 0x520) : -1;
+  if (parent > 0) {  // the object of a scene and the orders for it, whenever something changes
+    static char was[2][400];
+    const uint8_t* s = at<uint8_t*>(0x34732e0);
+    const uint32_t* c = reinterpret_cast<const uint32_t*>(0x35d39f0 + parent * 0x2d4);
+    const int object = reinterpret_cast<const int16_t*>(0x1fe58c8)[parent];
+    char t[400];
+    int j = snprintf(t, sizeof t, "scene %d: thing %d object %d tree %x flags %x linked %x", g_inP2c + 1, parent, object, object ? at<int>(0x1f978c8 + object * 0x68) : 0, c[0xd8 / 4], c[0x298 / 4] ? reinterpret_cast<const uint32_t*>(c[0x298 / 4])[12] : 0);
+    for (int i = 0; s && i < *reinterpret_cast<const int*>(s + 0x20c4) && j < 330; i++)
+      if (const int* o = reinterpret_cast<const int*>(s + 0x20c8 + i * 0x2c); o[4] == parent) j += snprintf(t + j, sizeof t - size_t(j), " | order slot %d kind %d time %d no %d anim %d flags %x, taken %d", o[0], o[1], o[2], o[3], o[5], o[10], at<int>(0x35c1fa0 + o[0] * 0x2c));
+    if (strcmp(t, was[g_inP2c])) strcpy(was[g_inP2c], t), logf("%s, now %d", t, at<int>(0x351df34));
+  }
+  if (g_camLog % 100 == 0 && parent > 0) {
+    const uint32_t* c = reinterpret_cast<const uint32_t*>(0x35d39f0 + parent * 0x2d4);
+    char t[2600] = "";
+    for (int i = 0; i < 0x2d4 / 4; i++) if (c[i]) snprintf(t + strlen(t), sizeof t - strlen(t), " %x:%x", i * 4, c[i]);
+    for (int k = 0; k < 2600 && t[k]; k += 700) logf("thing %d: %.700s", parent, t + k);
+    const uint32_t* q = reinterpret_cast<const uint32_t*>(c[0x298 / 4]);
+    if (q) logf("thing %d linked: %x %x %x %x %x %x %x %x %x %x %x %x %x", parent, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12]);
+    const uint32_t was[6] = {c[9], c[10], c[11], c[12], c[13], c[14]};
+    reinterpret_cast<void (*)(int, int)>(0x442b30)(0, parent);
+    logf("thing %d moved by the game: %.3f %.3f %.3f, %.3f %.3f %.3f -> %.3f %.3f %.3f, %.3f %.3f %.3f", parent, double(reinterpret_cast<const float&>(was[0])), double(reinterpret_cast<const float&>(was[1])), double(reinterpret_cast<const float&>(was[2])), double(reinterpret_cast<const float&>(was[3])), double(reinterpret_cast<const float&>(was[4])), double(reinterpret_cast<const float&>(was[5])), double(at<float>(uintptr_t(c) + 0x24)), double(at<float>(uintptr_t(c) + 0x28)), double(at<float>(uintptr_t(c) + 0x2c)), double(at<float>(uintptr_t(c) + 0x30)), double(at<float>(uintptr_t(c) + 0x34)), double(at<float>(uintptr_t(c) + 0x38)));
+    logf("thing %d: object %d, server %x", parent, reinterpret_cast<const int16_t*>(0x1fe58c8)[parent], at<int>(at<uintptr_t>(0x23d4ad8) + uintptr_t(parent) * at<int>(0x23d4adc)));
+  }
+  logf("tie %d: number %d, parent %d, client %d, cent type %d, tag %x | before %.3f %.3f %.3f after %.3f %.3f %.3f | on %d, flags %x %x, offs %x", g_inP2c + 1, me, parent, at<int>(cent + 0x17c), at<int>(cent + 0xd4), at<int>(ci + 0x524), double(g_tieWas[0]), double(g_tieWas[1]), double(g_tieWas[2]), double(at<float>(0x351e074)), double(at<float>(0x351e078)), double(at<float>(0x351e07c)), at<uint8_t>(0x35ce818), at<int>(0x351df5c), at<int>(0x351e01c), at<int>(0x351e79c));
+}
+__attribute__((naked)) void hook_tie() { __asm__("pushal; call _tie_before; popal; pushl $1f; pushl $0x460420; ret; 1: pushal; call _tie_after; popal; ret"); }
+#endif
+int g_camLog = 0;  // "!cam N": both cameras for N pictures
 bool g_smooth = false;  // "!smooth": where player 2 is, picture by picture
 void notes_back() {
 #ifdef WAWSS_TEST
@@ -962,6 +1144,8 @@ struct OwnFov {  // the angle of view of a player, for the time of their picture
   __attribute__((naked)) void name() { __asm__("cmpb $0, _g_inP2c; jne 1f; pushl $" #target "; ret; 1: ret"); }
 ONCE(once_ropes, 0x6d90e0)     // at 0x4623cf
 ONCE(once_physics, 0x5ec3f0)   // 0x4623e9
+ONCE(once_own_body, 0x60f990)  // 0x46262b, and what comes of it at 0x46263d: player 2's body moves on with all others that player 1 sees; here a second time (sprinting at double speed)
+ONCE(once_own_notes, 0x442320)
 ONCE(once_mouse, 0x5fa850)     // 0x4625dc
 ONCE(once_command, 0x63e940)   // 0x4625e3
 ONCE(once_vehicles, 0x62a220)  // 0x462798
@@ -1501,7 +1685,7 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
     if (sscanf(text, "a %d", &n) == 1) g_p2.weapon = n;
     ask_note(text);
     if (text[0] == 'd' && text[1] == ' ') look_message(text + 2);
-    if (text[0] && strchr("{}|A0XUWO", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
+    if (text[0] && strchr("{}|A0XUWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
   }
   at<int>(cl + 0x443d * 4) = newest;  // all received
 }
@@ -1571,6 +1755,55 @@ static_assert(sizeof(AimIn) == 0x30);
 __attribute__((naked)) void aim_(const AimIn*, AimOut*) {  // 0x4036c0: input in esi, output in edi
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %esi; movl 24(%esp), %edi; movl $0x4036c0, %eax; call *%eax; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
+// On the consoles the sight is pulled to an enemy near it at the moment one takes aim. The PC version has the settings for it (aim_autoaim_..) but no longer the code (0x402e60 only
+// clears its notes). Ours: the enemies on the screen stand at 0x8e878c, 0x34 bytes each, the nearest to the middle first: number, box on the screen (-1..1), place to aim at, speed,
+// square of the distance; how many at 0x8e948c. Eye at 0x8e86b4, view angles at 0x8e86c0, half the size of the area that counts at 0x8e869c.
+struct Pull { bool aimed = false; int target = 0x3ff; DWORD until = 0; } g_pull[2];
+void aim_pull(int player, const AimIn* in, AimOut* out) {  // with this player's own state in place
+  Pull& p = g_pull[player];
+  const bool aims = in->buttons & kAim, began = aims && !p.aimed;
+  p.aimed = aims;
+  const int n = at<int>(0x8e948c);
+  const auto target = [](int i) { return 0x8e878cu + uintptr_t(i) * 0x34; };
+  if (!g_set.aim[player] || !aims || n < 0 || n > 64) return void(p.target = 0x3ff);
+  const float w = at<float>(0x8e869c), h = at<float>(0x8e86a0);
+  if (began) {
+    p.target = 0x3ff;
+    for (int i = 0; i < n && p.target == 0x3ff; i++) {
+      const float* const t = &at<float>(target(i));
+      if (t[1] <= w && t[3] >= -w && t[2] <= h && t[4] >= -h && t[11] < 3000.f * 3000.f) p.target = at<int>(target(i)), p.until = GetTickCount() + 350;
+    }
+#ifdef WAWSS_TEST
+    logf("player %d takes aim: %d enemies on the screen, area %.3f %.3f, pulled to %d", player + 1, n, double(w), double(h), p.target);
+#endif
+  }
+  if (p.target == 0x3ff) return;
+  if (int(GetTickCount() - p.until) > 0) return void(p.target = 0x3ff);
+  for (int i = 0; i < n; i++) {
+    if (at<int>(target(i)) != p.target) continue;
+    const float* const t = &at<float>(target(i));
+    const float* const eye = &at<float>(0x8e86b4);
+    const float* const view = &at<float>(0x8e86c0);
+    const float dx = t[5] - eye[0], dy = t[6] - eye[1], dz = t[7] - eye[2], flat = sqrtf(dx * dx + dy * dy);
+    if (flat < 1) return;
+    const float pitch = remainderf(-atan2f(dz, flat) * 57.29578f - view[0], 360), yaw = remainderf(atan2f(dy, dx) * 57.29578f - view[1], 360);
+    if (fabsf(pitch) > 12 || fabsf(yaw) > 12) return void(p.target = 0x3ff);
+    const float part = 1 - expf(-11 * (in->dt < 0.1f ? in->dt : 0.1f));  // most of the way in a fifth of a second
+    out->pitch += pitch * part, out->yaw += yaw * part;
+#ifdef WAWSS_TEST
+    static float first[2];
+    static DWORD tell[2];
+    if (p.until != tell[player]) tell[player] = p.until, first[player] = hypotf(pitch, yaw);
+    if (int(p.until - GetTickCount()) < 25 && first[player] >= 0) logf("sight of player %d: %.2f degrees beside the enemy, then %.2f", player + 1, double(first[player]), double(hypotf(pitch, yaw))), first[player] = -1;
+#endif
+    return;
+  }
+}
+extern "C" void p1_aim(const AimIn* in, AimOut* out) {  // the game's own call for player 1's controller
+  aim_(in, out);
+  if (g_pads[0].on && g_views > 1) aim_pull(0, in, out);
+}
+__attribute__((naked)) void hook_p1_aim() { __asm__("pushal; pushl %edi; pushl %esi; call _p1_aim; addl $8, %esp; popal; ret"); }  // 0x63dd99: input in esi, output in edi
 void aim_apply(int player) {  // aim assist as this player wants it. Following a target is off in the PC version, on the console it is on.
   for (const uintptr_t a : {0x8e9a48u, 0x8e9a20u, 0x8e9a40u})  // aim_lockon_enabled, aim_slowdown_enabled, aim_autoaim_enabled
     if (const uintptr_t v = at<uintptr_t>(a)) at<uint8_t>(v + 0x10) = g_set.aim[player];
@@ -1619,6 +1852,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
     own_in();
     aim_apply(1);
     aim_(&in, &out);
+    aim_pull(1, &in, &out);
     aim_apply(0);
     own_out();
     at<float>(sens + 0x10) = was;
@@ -1723,6 +1957,16 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
 }
 #endif
 extern bool g_smooth;
+// For every client without a line the server makes up commands itself, with fire and use pressed at random (0x635df0, some 20 a second; the developers tested with such players).
+// Player 2 has none, and it spoke for them, too, in between their own commands: a held grenade was let go, the gun changed or was gone, the view jumped in scenes.
+extern "C" int on_made_up(uintptr_t cl) {  // 1: no command for this one
+  if (g_second < 0 || cl != client(g_second)) return 0;
+  at<int>(cl + 0xc) = at<int>(cl + 0x14) - 1;  // what it does besides: all messages count as received
+  return 1;
+}
+__attribute__((naked)) void hook_made_up() {  // 0x6360bb: client in esi
+  __asm__("pushal; pushl %esi; call _on_made_up; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; pushl $0x635df0; ret; 1: ret");
+}
 void second_player() {  // every frame
   if (!at<uintptr_t>(0x23d4ae8)) return void((g_second = -1, g_joinSoon = false));  // the match is over: its data is gone, and this runs while the menu loads, too
   if (g_joinSoon && at<int>(0x234fc08) == 2 && at<int>(client(0)) == 4) g_joinSoon = false, join();
@@ -1747,6 +1991,7 @@ void second_player() {  // every frame
   ask_frame();
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server
   static int last = 0;  // our own note: a step of the server sets that of the client back, and one moment was sent twice
+  if (at<int>(cl + 0x11108) > time + 1000) at<int>(cl + 0x11108) = 0;  // the clock went back (a checkpoint): their last command would be ahead of all new ones
   if (time == last || time <= at<int>(cl + 0x11108)) return;
   last = time;
   const UserCmd c = p2_command(player_state(g_second), time);
@@ -1888,6 +2133,15 @@ extern "C" { void* g_scoreOn = nullptr; }
 __attribute__((naked)) void hook_score() {  // 0x668a40: the height is the 5th on the stack, "own" the 9th
   __asm__("cmpl $2, _g_viewsShown; jl 1f; pushal; leal 52(%esp), %eax; pushl 68(%esp); pushl %eax; call _on_score; addl $8, %esp; testl %eax, %eax; popal; jz 1f; ret; 1: jmp *_g_scoreOn");
 }
+// In a mission the points stand in a box. On the console it is 30 of 1080 high (measured in a video), here only 16: the number stuck out.
+extern "C" void on_score_box(float* y, float* h) {
+  if (!g_splitMission || g_viewsShown < 2 || *h <= 0) return;
+  const float now = *h * 1.875f;
+  *y -= (now - *h) / 2, *h = now;
+}
+__attribute__((naked)) void hook_score_box() {  // 0x668c64, instead of 0x5b0660: place, x, y, w, h on the stack, colour in ecx, material in eax
+  __asm__("pushal; leal 52(%esp), %eax; leal 44(%esp), %edx; pushl %eax; pushl %edx; call _on_score_box; addl $8, %esp; popal; pushl $0x5b0660; ret");
+}
 constexpr struct { int part; float x, y; } kParts[] = {{81, 17.8f, 24.1f}, {103, 60.8f, 28.3f}, {104, 60.8f, 28.3f}, {105, 60.8f, 28.3f}, {106, 60.8f, 28.3f}, {119, 37.2f, 38.8f}};
 // The console has the parts of the HUD further apart than the PC version. Classic layout: each where the console has it. y, w, h, two kinds of alignment and
 // x, y of the text are the 2nd to 8th on the stack, the number of the part is the 9th; x is in xmm0. In units of 480 for the height of a view.
@@ -1907,7 +2161,40 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
 __attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0
   __asm__("movss %xmm0, _g_partX; pushal; leal 32(%esp), %eax; pushl %eax; call _on_part; addl $4, %esp; popal; movss _g_partX, %xmm0; pushl $0x4529e0; ret");
 }
+__attribute__((naked)) void hook_window();
+__attribute__((naked)) void hook_said();
+__attribute__((naked)) void hook_score_frame() {  // 0x66904e, instead of 0x5b5bd0: the frame around it, the same order
+  __asm__("pushal; leal 52(%esp), %eax; leal 44(%esp), %edx; pushl %eax; pushl %edx; call _on_score_box; addl $8, %esp; popal; pushl $0x5b5bd0; ret");
+}
+#ifdef WAWSS_TEST
+extern "C" void on_quad(const uint32_t* a) {  // a[0] the caller; what covers a whole half at the start of a match
+  const float* f = reinterpret_cast<const float*>(a);
+  static int n = 0;
+  if (f[3] < 500 || f[4] < 300 || !at<uintptr_t>(0x23d4ae8) || g_second < 0 || n > 400 || !a[9]) return;
+  const float* c = reinterpret_cast<const float*>(a[9]);
+  n++, logf("quad half %d from %x: %.0f %.0f %.0f x %.0f colour %.2f %.2f %.2f %.2f, %s, now %d", g_inP2c, a[0], double(f[1]), double(f[2]), double(f[3]), double(f[4]), double(c[0]), double(c[1]), double(c[2]), double(c[3]), a[10] ? *reinterpret_cast<const char* const*>(a[10]) : "-", at<int>(0x351df34));
+}
+__attribute__((naked)) void hook_quad() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_quad; addl $4, %esp; popal; pushl $0x6f58e0; ret"); }
+#endif
+#ifdef WAWSS_TEST
+__attribute__((naked)) void hook_tie();
+#endif
+__attribute__((naked)) void hook_got_snapshot();
+__attribute__((naked)) void hook_orders();
+void once_own_body();
+void once_own_notes();
 bool install_hud() {
+  if (!patch_call(0x46262b, 0x60f990, reinterpret_cast<void*>(once_own_body)) || !patch_call(0x46263d, 0x442320, reinterpret_cast<void*>(once_own_notes))) logf("body of player 2: FAILED");
+  if (!patch_call(0x46248b, 0x672560, reinterpret_cast<void*>(hook_orders))) logf("scenes going on: FAILED");
+  if (!patch_call(0x674436, 0x63a490, reinterpret_cast<void*>(hook_got_snapshot))) logf("scenes for player 2: FAILED");
+#ifdef WAWSS_TEST
+  patch_call(0x460be3, 0x460420, reinterpret_cast<void*>(hook_tie));
+  for (const uintptr_t q : std::initializer_list<uintptr_t>{0x42b814,0x42b954,0x42baca,0x42bc10,0x42be13,0x42cd1c,0x43d10d,0x43d162,0x43d1bd,0x43d21a,0x44cbf1,0x44cd1c,0x44d20a,0x44d273,0x457337,0x471dde,0x471e67,0x471ec2,0x471f0c,0x471f68,0x5b08d3,0x63b5f4,0x63b69d,0x64513d,0x645183,0x65e82e,0x6ec028,0x6ec077,0x6ec0f5}) patch_call(q, 0x6f58e0, reinterpret_cast<void*>(hook_quad));
+#endif
+  if (!patch_call(0x63b4d0, 0x471260, reinterpret_cast<void*>(hook_said))) logf("wide subtitles: FAILED");
+  if (!patch_call(0x5c9265, 0x473c70, reinterpret_cast<void*>(hook_window))) logf("subtitles once: FAILED");
+  if (!patch_call(0x66904e, 0x5b5bd0, reinterpret_cast<void*>(hook_score_frame))) logf("the frame of the points: FAILED");
+  if (!patch_call(0x668c64, 0x5b0660, reinterpret_cast<void*>(hook_score_box))) logf("the box of the points: FAILED");
   if (!patch_call(0x5d42a0, 0x4529e0, reinterpret_cast<void*>(hook_part))) return false;
   for (const uintptr_t call : {0x44c183u, 0x44c1beu, 0x44c252u})
     if (!patch_call(call, 0x44c070, reinterpret_cast<void*>(hook_line_place))) return false;
@@ -2076,6 +2363,28 @@ void art_frame() {  // the pictures behind the lines, from the menu in front
   }
   if (a.back && a.light) g_art = a;
 }
+// Opening a menu or going back clicks; in the menu that then stands there the pointer often lies on a line, which has its own sound: it was heard twice, now and then. So a click has a
+// quarter of a second to itself. All sounds of menus go through 0x5cac10 (name in eax): two calls, and ours.
+extern "C" int on_menu_sound(const char* name) {  // 0: not heard
+  static DWORD click = 0, line = 0;
+  if (!name) return 1;
+  const DWORD now = GetTickCount();
+  const bool clicks = !_strnicmp(name, "mouse_click", 11), lines = !_strnicmp(name, "mouse_over", 10) || !_strnicmp(name, "mouse_submenu_over", 18);
+  if (!clicks && !lines) return 1;
+  const bool heard = clicks ? now - click > 120 : now - click > 250 && now - line > 90;
+#ifdef WAWSS_TEST
+  logf("menu sound %s: %s", name, heard ? "heard" : "left out");
+#endif
+  if (heard) (clicks ? click : line) = now;
+  return heard;
+}
+__attribute__((naked)) void hook_menu_sound() {
+  __asm__("pushl %ecx; pushl %edx; pushl %eax; call _on_menu_sound; movl %eax, %ecx; popl %eax; popl %edx; testl %ecx, %ecx; popl %ecx; jz 1f; pushl $0x5cac10; ret; 1: movl $-1, %eax; ret");
+}
+bool install_menu_sound() {
+  g_soundCall = reinterpret_cast<void*>(hook_menu_sound);
+  return patch_call(0x5c1abf, 0x5cac10, reinterpret_cast<void*>(hook_menu_sound)) && patch_call(0x5c9ef6, 0x5cac10, reinterpret_cast<void*>(hook_menu_sound));
+}
 void sounds_frame(float x, float y) {  // our lines sound like the game's own: a new one selected, one chosen
   static bool over = false;
   static int state = 0;
@@ -2192,7 +2501,63 @@ void draw_sides() {
       else ui_rect(x, y, pw, ph, black);
     }
 }
-extern "C" void on_sides() { draw_sides(); }
+// What people say is the same for both, and stood in the way in each half. It is held back there and drawn once, larger, over the whole screen at its lower edge. The menus draw their
+// message windows at 0x5c9265 (0x473c70: window in eax, client in ecx; on the stack x, y, two alignments, font, size, colour, style, kind of text, mode).
+bool match_for_two();
+struct Said { int window, client; uint32_t a[10]; float rgba[4]; DWORD at; } g_said = {};
+constexpr int kSubtitles = 2;
+extern "C" int on_window(uint32_t* a, int client, int window) {  // a[0]: x; 1: not drawn
+#ifdef WAWSS_TEST
+  static bool told[8];
+  if (window >= 0 && window < 8 && !told[window] && g_viewsShown > 1) told[window] = true, logf("message window %d at %d %d, kinds %d %d, size %.2f, %d %d %d", window, int(a[0]), int(a[1]), int(a[2]), int(a[3]), double(reinterpret_cast<float&>(a[5])), int(a[7]), int(a[8]), int(a[9]));
+#endif
+  if (window != kSubtitles || g_viewsShown < 2) return 0;
+  g_said.window = window, g_said.client = client, g_said.at = GetTickCount();
+  memcpy(g_said.a, a, sizeof g_said.a), memcpy(g_said.rgba, reinterpret_cast<const void*>(a[6]), sizeof g_said.rgba);
+  return 1;
+}
+// With the whole screen for them they can be wide: the breaks inside the texts, made for a narrow column, go: two lines at most, as wide as the game allows (520 of 640 units; more ran over the edges at 1920 x 1080). Where the translated
+// text comes in: 0x63b4d0 (0x471260: text in eax; on the stack client, kind, time, width, 0).
+extern "C" const char* on_said(const char* text, [[maybe_unused]] int* width) {
+  static char one[1024];
+  if (!text || !match_for_two() || g_second < 0 || strlen(text) >= sizeof one) return text;
+  char* to = one;
+  for (const char* c = text; *c; c++)
+    if (const char k = *c == '\n' || *c == '\r' ? ' ' : *c; k != ' ' || to == one || to[-1] != ' ') *to++ = k;
+  *to = 0;
+#ifdef WAWSS_TEST
+  logf("said, width %d: %s", *width, one);
+#endif
+  return one;
+}
+__attribute__((naked)) void hook_said() {
+  __asm__("pushl %ecx; pushl %edx; leal 24(%esp), %ecx; pushl %ecx; pushl %eax; call _on_said; addl $8, %esp; popl %edx; popl %ecx; pushl $0x471260; ret");
+}
+__attribute__((naked)) void hook_window() {
+  __asm__("pushal; leal 36(%esp), %edx; pushl %eax; pushl %ecx; pushl %edx; call _on_window; addl $12, %esp; testl %eax, %eax; popal; jnz 1f; pushl $0x473c70; ret; 1: ret");
+}
+__attribute__((naked)) void window_(const uint32_t*, int, int) {  // the ten words, client, window
+  __asm__("pushl %ebp; movl %esp, %ebp; pushl %ebx; pushl %esi; pushl %edi; movl 8(%ebp), %esi; subl $40, %esp; movl %esp, %edi; movl $10, %ecx; cld; rep movsl; movl 12(%ebp), %ecx; movl 16(%ebp), %eax;"
+          "movl $0x473c70, %edx; call *%edx; addl $40, %esp; popl %edi; popl %esi; popl %ebx; popl %ebp; ret");
+}
+#ifdef WAWSS_TEST
+int g_saidY = 0, g_saidMode = -1;
+#endif
+void draw_said() {
+  if (!g_said.at || g_viewsShown < 2 || GetTickCount() - g_said.at > 200) return;
+  g_said.at = 0;
+  uint32_t a[10];
+  memcpy(a, g_said.a, sizeof a);
+  a[0] = 0, a[1] = -4, a[2] = 2, a[3] = 3, a[8] = 1, a[9] = 1;  // at the lower edge, in the middle; more lines grow upwards. In the classic layout that is the dark strip below both pictures
+  a[6] = uint32_t(reinterpret_cast<uintptr_t>(g_said.rgba));
+#ifdef WAWSS_TEST
+  if (g_saidMode >= 0) a[1] = uint32_t(g_saidY), a[9] = uint32_t(g_saidMode);
+#endif
+  hud_place(-1);
+  window_(a, g_said.client, g_said.window);
+}
+extern "C" void on_sides() { draw_sides(), draw_said(); }
+
 __attribute__((naked)) void hook_sides() {  // 0x478ddb, instead of 0x6f6c90, which begins what covers the whole screen: the menus come next
   __asm__("movl $0x6f6c90, %eax; call *%eax; pushal; call _on_sides; popal; ret");
 }
@@ -2959,6 +3324,9 @@ DWORD WINAPI init(void*) {
   logf("menus of a map: %s", install_menu_close() ? "ok" : "FAILED");
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
+  logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
+  logf("pulled to an enemy when taking aim: %s", patch_call(0x63dd99, 0x4036c0, reinterpret_cast<void*>(hook_p1_aim)) ? "ok" : "FAILED");
+  logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
   logf("main loop: %s", hook_import("user32.dll", "PeekMessageA", reinterpret_cast<void*>(hook_peek), reinterpret_cast<void**>(&g_peek)) ? "ok" : "FAILED");

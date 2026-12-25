@@ -1,5 +1,28 @@
 # Changes
 
+## v0.2.2 (2026-12-25)
+
+Found by playing the campaign for two by hand, most of it in zombies as well:
+- Player 2 can hold a grenade. They threw all of them at once, and in between the gun was gone or changed: the game made up commands for players without a line, with buttons pressed at random
+- After a checkpoint player 2 stood in a red picture with the view on the ground and no gun, and reviving them seemed to do nothing. Both begin properly now
+- Scenes that hold the players (the opening of Semper Fi): player 2's picture shook, and player 1 fell back into the hut before its end. Player 2 is dazed after it, too
+- Player 2's body moved twice as fast as it should in player 1's picture, most of all when sprinting
+- While one is down the other hears everything, not only the heartbeat
+- Taking aim pulls the sight to an enemy near it, as on the consoles. It goes with AIM ASSIST of each player
+- What people say stands once, larger, at the lower edge of the screen, in one or two lines
+- Banzai attackers knock players down in the campaign for two as well
+- The box of the score is as high as its number
+- Player 2's picture fades in at the start of a match instead of being black
+- Opening a menu or going back clicks once
+- Own music for the dog rounds: Der Riese has no howl now and its song begins where the script of the game has it; a loop marker in the WAV file ("smpl") is followed
+
+Not tried, or known:
+- **Nobody has played a mission from its beginning to its end yet.** Fights in four missions by a test program, one failed eight times and went back to its checkpoint each time
+- Banzai: seen for player 2 only, and nobody has fought one off yet. Losing that fight ends the mission
+- The sound of a bayonet that hits was not tested; the knife of player 2 is heard
+- How strong the pull of the sight should be is a first guess
+- On a Steam Machine this version has only been installed, not played
+
 ## v0.2.1 (2026-12-25)
 
 - The campaign for two has the console's own HUD: the strip compass with the objectives and how far they are, the stance, grenades above the ammo, points, D-pad, the state of the tank. It was
