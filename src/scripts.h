@@ -12,6 +12,7 @@ bool script_swap(char* text, const char* from, const char* to, size_t most, cons
     if (a[i] != '\r' && a[i] != '\n') a[i] = ' ';
   return true;
 }
+bool match_for_two();  // wawss.cpp
 void scripts_repair(char* text) {
   if (!text) return;
 #ifdef WAWSS_TEST
@@ -25,4 +26,8 @@ void scripts_repair(char* text) {
   if (strstr(text, "tesla_pvp_thread()") && strstr(text, "\"weapon_pvp_attack\""))
     logf("the Wunderwaffe and one's own health: %s", script_swap(text, "if ( self.health - damage < 1 )", "self.health -= damage;\r\n\t\t\t}", 160,
          "full = self.maxhealth; if(self.health-damage<1)self.health=1;else self.health-=damage;self.maxhealth=full;") ? "ok" : "not as expected");
+  // Everyone but the first player is announced half a second after they have spawned, for the sake of slow connections. Ours has none, and maps take the late word
+  // for a second life: in Leviathan player 2 went through the opening twice.
+  if (match_for_two() && strstr(text, "self notify( \"spawned_player\" )") && strstr(text, "if( self != get_players()[0] )"))
+    logf("player 2 is announced at once: %s", script_swap(text, "if( self != get_players()[0] )", "wait( 0.5 );", 60, "if( 0 )\r\n\t{\r\n\t\twait( 0.5 );") ? "ok" : "not as expected");
 }

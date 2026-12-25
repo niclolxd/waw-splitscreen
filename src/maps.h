@@ -89,6 +89,15 @@ std::string mod_now() {
 }
 void console(const char* text, int client);
 extern bool g_play;
+// The files (zones) in memory: names at 0xd04cb0 + n * 0x4c, 32 of them; 0x9bd454 is 1 while one is being read. A match begun before mod.ff is there has the game's
+// own scripts and ends with "Server script compile error".
+bool mod_there(bool mod) {
+  if (at<uint8_t>(0x9bd454)) return false;
+  if (!mod) return true;
+  for (int i = 1; i <= 32; i++)
+    if (!_stricmp(reinterpret_cast<const char*>(0xd04cb0 + i * 0x4c), "mod")) return true;
+  return false;
+}
 void mod_load(const std::string& mod, const std::string& map) {  // map: started when the menu is back; empty: the lobby opens then
   g_modWait = {true, mod, map, GetTickCount(), 0};
   g_play = true;

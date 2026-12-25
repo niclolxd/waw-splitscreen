@@ -7,7 +7,7 @@
 struct Settings {
   int sens[2] = {4, 4};       // 1 to 10; 4 is the game's own speed
   bool invert[2] = {};
-  int fov[2] = {65, 65};      // 65 to 90
+  int fov[2] = {80, 80};      // 65 to 90; the game itself has 65
   bool sideBySide = false, classic = false, swapped = false;  // swapped: classic: the console's own two pictures, set off against each other; player 1 has the lower or the right half
   bool aim[2] = {true, true};  // aim assist
   int hud = 100;              // percent
