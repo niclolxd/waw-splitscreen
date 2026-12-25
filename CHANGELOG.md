@@ -1,5 +1,20 @@
 # Changes
 
+## v0.1.2 (not yet out)
+
+- Maps made by players: install one as its maker says, and it stands in MISSION SELECT under COMMUNITY MAPS. No other mod is needed. Long lists have pages (LB / RB).
+  Which ones were tried: docs/COMMUNITY-MAPS.md
+- More room for them: up to 384 MB of map memory, pictures only on the graphics card (`save_memory 0` in wawss.cfg switches that off), more models, sounds, effects and materials
+- Player 2 now gets what a map shows to one player alone: grey when down (missing on the game's own maps, too), fog, hands put away and shown again, blur, drops of water, the grey after a
+  shock. A scene that holds the view leaves both looking the same way.
+- No crash where only one of the two has the sun in sight, and none when things vanish on large maps
+- A field of view of 80 for both at the start; saved settings stay
+- A map that cannot start brings back the menu after its message
+
+Not tried, or known:
+- Drops of water, shaking, burning and electric effects of player 2 have not been seen in a match yet
+- Ripples of water sometimes show for player 1 only (Leviathan)
+
 ## v0.1.1 (2026-12-24)
 
 - Der Riese and Shi No Numa were too dark with "Console Picture" on.

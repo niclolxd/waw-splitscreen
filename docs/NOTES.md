@@ -101,3 +101,17 @@ Menus: list at 0x208e920+0x30, number +0x830, open ones +0x834 (number +0x874). 
 
 `splitscreen_sidebars(_wide)` still lies among the game's pictures: the console's background. Test help: `!on NAME 0/1` sets a switch the console protects
 (r_showFloatZDebug shows the depths), `WAWSS_POWERS=1` starts Insta-Kill and Double Points.
+
+What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0x208, read by 0x45ac30 for player 1): `d NUMBER LENGTH TEXT` a config string of their own (hex; 0x588 0x589 0xbb3
+0xbb4 0xbb5 colours, 9 fog, text by number of the player), `{ }` hands shown, hidden, `|` `A` blur, `0` water, `X` shaking, `a` weapon, `v` settings. Untouched single player is the measure:
+`!compare 1` writes the state of both side by side, `!mod FOLDER|MAP` runs a map for one.
+
+| Address | What |
+|---|---|
+| client +0xc, +0x14, +0x50, +0x1161c | last message confirmed, number of the next, parts not sent yet, when the next is due. Unconfirmed, every picture is packed whole: 58 instead of 134 a second with 512 things |
+| picture (0x3dcb498) +0x13b130 | which lights throw shadows, once for a picture: with two views the last one's |
+| picture +0x92f00, +0x13b154 | orders to draw and their number (0x8000 at most); place in the list of parts (from +0, number +0x13b158, 0x40000 bytes) in the low 16 bits |
+| 0x3bf39d8, 0x82a858 | age of the saved picture; table of the flat commands |
+| 0xd04cb0 + n * 0x4c, 0x9bd454 | names of the files in memory; 1 while one is read |
+
+`_callbackglobal.gsc` announces everyone but the first player half a second late ("spawned_player"); maps take that for a second life.
