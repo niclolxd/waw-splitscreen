@@ -5,7 +5,7 @@ console versions had it, the PC version did not.
 
 **Status: early test version.** See [CHANGELOG.md](CHANGELOG.md).
 - SPLIT-SCREEN in the game's own COOPERATIVE menu, with a lobby and all four maps: Nacht der Untoten, Zombie Verrückt, Shi No Numa, Der Riese
-- the campaign for two, from v0.2.0 on: 13 missions with checkpoints, difficulty and competitive scoring (new: nobody has played one from beginning to end yet)
+- the campaign for two, from v0.2.0 on: 15 missions with checkpoints, difficulty and competitive scoring (new: nobody has played one from beginning to end yet)
 - one above the other, side by side, or "Classic": the two pictures just as on the console
 - each player with their own controller (with vibration), gun, HUD, points and settings
 - button pictures as on the consoles (inside the mod; pictures of your own in `<game>\glyphs\xbox` or `<game>\glyphs\ps3` are used instead when they are there)

@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+- **Black Cats and Vendetta for two.** Both are missions for one player in the game; the mod makes them missions for two and puts them where they belong in the campaign.
+  - Black Cats: you sit across from each other in the flying boat, one at each window, or at the front and the rear gun, and change over with six seconds' notice. Player 2 opens the hatch,
+    falls out of the plane and climbs back in; both pull sailors aboard and both have enemies on their side
+  - Vendetta: two snipers. Both wake up in the fountain and both get a rifle; the German sniper hunts whoever shot last; both lie under the beam, jump out of the window, are thrown down by the tank and
+    end up in the river. Whoever is left behind a closed way is brought along
+- Player 2's view no longer jumps ahead for single pictures (seen on every map, most of all while moving fast)
 - Aim assist as on the PS3, compared with that version setting by setting. The pull of v0.2.2 (slow, against the stick, "spongy") is gone. Instead, in zombies and in the campaign:
   - at the moment you take aim the sight goes to an enemy near the middle, four times as fast as before, within the range of the weapon, and your stick counts beside it
   - the areas around an enemy in which the aim slows down and follows have the right size in both halves (in the classic view player 1's were half as wide as they should be, player 2's had another size)
@@ -30,6 +36,8 @@
 - Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg and its Mule Kick lift (all three teleporters linked, bought by player 2), the hidden songs of Abandoned School and UGX Cabin, the radios of Empty Walls and Nacht der Untoten
 
 Not tried:
+- Black Cats and Vendetta by two people: Black Cats was flown from start to end by a test program, of Vendetta each scene by itself. How hard they are for two only a real round can tell
+- The recorded voices speak to one soldier, also where player 2 is meant ("Locke!")
 - The new aim assist with real controllers in real hands (tried with a test program for both players: beside zombies and in the mission in the Reichstag the sight went to the enemy)
 - Those quests played by hand from start to end; the tune Der Berg plays by chance in its first round
 - Known: in the classic view long objective lines of Comosea are cut off at the right edge; at the end of a match the table of points stands in the left half only

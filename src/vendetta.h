@@ -45,47 +45,58 @@ constexpr char kVendettaMore[] =
 #ifdef WAWSS_TEST
     "level thread two_test();"
 #endif
-    "while(get_players().size<2)wait .05;p=get_players()[1];if(level.start_point==\"default\"){p freezecontrols(true);p setorigin((88,325,10));p setplayerangles((0,179,0));}}\r\n"
+    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"){p freezecontrols(true);p setorigin((88,325,10));p setplayerangles((0,179,0));}}\r\n"
     // the starting places the makers used have room for one: the second beside it
     "two_at(a){if(isdefined(a[0])&&!isdefined(a[1])){b=spawnstruct();b.origin=a[0].origin+anglestoright(a[0].angles)*45;b.angles=a[0].angles;a[1]=b;}return a;}\r\n"
     "two_arm(){a=get_players();for(i=0;i<a.size;i++){a[i] giveweapon(\"mosin_rifle_scoped\");a[i] switchtoweapon(\"mosin_rifle_scoped\");}}\r\n"
+    // The mission has no body for the player, there was nobody to see it: they look like the other men of the guard.
+    "two_dress(){while(1){a=get_players();for(i=0;i<a.size;i++)if(a[i].health>0&&(!isdefined(a[i].two_md)||a[i].model!=a[i].two_md)){a[i] detachall();a[i] character\\char_rus_r_ppsh_forsniper::main();a[i].two_md=a[i].model;}wait 1;}}\r\n"
+    // Whoever is down: nobody hunts them, and before a scene that takes both along they get up again.
+    "two_dn(){return isdefined(self.revivetrigger);}\r\n"
+    "two_raise(){a=get_players();for(i=0;i<a.size;i++)if(a[i] two_dn())a[i] maps\\_laststand::revive_force_revive(a[a.size-1-i]);}\r\n"
+    // The sniper's last hit is a real bullet: one goes down, the other can help. What the mission takes away by itself would end it for both.
+    "two_hit(p,d){e=level.e2sniper;if(p two_dn())return;if(d<p.health){p dodamage(d,e.origin,e,e);return;}for(i=0;i<8&&isalive(p)&&!p two_dn();i++){v=p geteye();n=vectornormalize(e.origin-v);magicbullet(\"mosin_rifle_scoped\",v+(n[0]*40,n[1]*40,n[2]*40),v);wait .05;}}\r\n"
     "two_2(){a=get_players();if(a.size>1&&a[1].health>0)return a[1];}\r\n"
     "two_nades(){while(get_players().size<2)wait .1;a=get_players();for(i=0;i<a.size;i++){a[i] thread grenadetoss_is_attacking();a[i] thread two_trail();}}\r\n"
     // Where each of them came from, for the other one to be brought along when the way closes behind them.
     "two_trail(){self endon(\"death\");self endon(\"disconnect\");b=self.origin;self.two_o=b;while(1){if(distance(b,self.origin)>55){self.two_o=b;b=self.origin;}wait .1;}}\r\n"
     "two_bring(){p=level.hero two_near();a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&isdefined(p.two_o)&&(distance2d(a[i].origin,p.origin)>400||abs(a[i].origin[2]-p.origin[2])>80))a[i] setorigin(p.two_o);}\r\n"
     // Whoever touches it is remembered with it: he gets what the mission has for player 1.
-    "two_touch(t){a=get_players();t.two_tch=a[0];for(i=0;i<a.size;i++)if(a[i].health>0&&a[i] istouching(t)){t.two_tch=a[i];return true;}return false;}\r\n"
+    "two_touch(t){a=get_players();t.two_tch=a[0];for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] istouching(t)){t.two_tch=a[i];return true;}return false;}\r\n"
+    // Who goes back over the road gets shot: only when both have come over it.
+    "two_past(y){a=get_players();for(i=0;i<a.size;i++)if(a[i].origin[1]>y)return false;return true;}\r\n"
     "two_all(s){a=get_players();for(i=0;i<a.size;i++)if(a[i] getstance()!=s)return false;return true;}\r\n"
     "two_fire(){a=get_players();for(i=0;i<a.size;i++)if(a[i] isfiring())return true;return false;}\r\n"
-    "two_shot(p){a=get_players();for(i=0;i<a.size;i++)if(a[i].health>0&&a[i] isfiring())return a[i];if(flag(\"player_shotat_sniper\"))return a[randomint(a.size)];return p;}\r\n"
+    "two_shot(p){a=get_players();for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] isfiring())return a[i];if(flag(\"player_shotat_sniper\"))p=a[randomint(a.size)];if(p two_dn())p=level.hero two_near();return p;}\r\n"
     "two_blur(b,t){a=get_players();for(i=0;i<a.size;i++)a[i] setblur(b,t);}\r\n"
     "two_shock(s,t){a=get_players();for(i=0;i<a.size;i++)a[i] shellshock(s,t);}\r\n"
     "two_ref(){a=get_players();for(i=0;i<a.size;i++)a[i] playersetgroundreferenceent(level.ground_ref_ent);}\r\n"
     "two_v(){v=(0,0,0);a=get_players();for(i=0;i<a.size;i++){w=a[i] getvelocity();if(length(w)>length(v))v=w;}return v;}\r\n"
     "two_arms(){a=get_players();for(i=0;i<a.size;i++)a[i] setviewmodel(\"viewmodel_rus_guardsinged_arms\");}\r\n"
     "two_w(b){a=get_players();for(i=0;i<a.size;i++)if(b)a[i] enableweapons();else a[i] disableweapons();}\r\n"
-    "two_st(s,c,p,j,n){a=get_players();for(i=0;i<a.size;i++)a[i] two_s1(s,c,p,j,n);}\r\n"
+    "two_st(s,c,p,j,n){two_raise();a=get_players();for(i=0;i<a.size;i++)a[i] two_s1(s,c,p,j,n);}\r\n"
     "two_s1(s,c,p,j,n){self allowstand(s);self allowcrouch(c);self allowprone(p);self allowjump(j);self setstance(n);}\r\n"
     "two_quiet(){a=get_players();for(i=0;i<a.size;i++)a[i] thread stealth_checker();}\r\n"
     // The beam: player 2 falls next to player 1, with arms of their own, and Reznov frees both.
-    "two_beam(){p=two_2();if(!isdefined(p))return;n=getnode(\"bb_debris_align_node\",\"targetname\");o=spawn(\"script_origin\",n.origin+two_off(\"two_ob\",(0,22,0)));o.angles=n.angles;h=spawn_anim_model(\"player_hands\");h hide();h.animname=\"player_hands\";h.origin=o.origin;h.angles=o.angles;"
+    "two_beam(){two_raise();p=two_2();if(!isdefined(p))return;n=getnode(\"bb_debris_align_node\",\"targetname\");o=spawn(\"script_origin\",n.origin+two_off(\"two_ob\",(0,22,0)));o.angles=n.angles;h=spawn_anim_model(\"player_hands\");h hide();h.animname=\"player_hands\";h.origin=o.origin;h.angles=o.angles;"
     "o anim_first_frame_solo(h,\"fall\");p lerp_player_view_to_tag(h,\"tag_player\",.1,1,20,20,10,10);p disableweapons();h show();o anim_single_solo(h,\"fall\");o anim_single_solo(h,\"move\");h delete();p unlink();o delete();}\r\n"
     // Out of the window: half a second after player 1, and beside them on the ground.
-    "two_jump(){p=two_2();if(!isdefined(p))return;a=getstruct(\"jump_spot\",\"targetname\");b=getstruct(\"roll_spot\",\"targetname\");o=two_off(\"two_oj\",(50,0,0));wait .4;p lerp_player_view_to_position(a.origin,a.angles,.2,.7,2,2,2,2,undefined);"
+    "two_jump(){two_raise();p=two_2();if(!isdefined(p))return;a=getstruct(\"jump_spot\",\"targetname\");b=getstruct(\"roll_spot\",\"targetname\");o=two_off(\"two_oj\",(50,0,0));wait .4;p lerp_player_view_to_position(a.origin,a.angles,.2,.7,2,2,2,2,undefined);"
     "p lerp_player_view_to_position(b.origin+o,b.angles,.2,.7,2,2,2,2,undefined);p disableweapons();s=spawn(\"script_origin\",b.origin+o);s.angles=b.angles;p playerlinktoabsolute(s);p allowstand(false);p setstance(\"crouch\");"
     "while(isdefined(level.two_spot)){s moveto(level.two_spot.origin+o,.05);s rotateto(level.two_spot.angles,.05);wait .05;}p unlink();s delete();a=level.player getplayerangles();p setplayerangles(a);wait .1;p setplayerangles(a);}\r\n"
     "two_out(){p=two_2();if(!isdefined(p))return;p shellshock(\"tankblast\",5);p two_s1(false,false,true,false,\"prone\");p setclientdvar(\"bg_prone_yawcap\",\"15\");p.nopronerotation=true;p shellshock(\"aftermath\",20);"
     "flag_wait(\"friendlies_vignette_go\");wait .1;p enableweapons();p setclientdvar(\"bg_prone_yawcap\",\"85\");p.nopronerotation=false;p allowstand(true);p allowcrouch(true);p allowjump(true);p allowsprint(true);}\r\n"
     // The tank's shot and the river: player 2 beside player 1.
-    "two_lerp(n,o,t){p=two_2();if(!isdefined(p))return;s=getent(n,\"targetname\");if(!isdefined(s))s=getstruct(n,\"targetname\");e=spawn(\"script_model\",s.origin+o);e.angles=s.angles;e setmodel(\"tag_origin\");p lerp_player_view_to_tag(e,\"tag_origin\",t,1,0,0,0,0);if(t<1)p unlink();}\r\n"
+    "two_bub(){for(i=0;i<8;i++){s=spawn(\"script_model\",(self geteye())+(randomint(40)-20,randomint(40)-20,0-randomint(5)));s setmodel(\"tag_origin\");s linkto(self);f=\"limb_bubbles\";if(i>3)f=\"torso_bubbles\";playfxontag(level._effect[f],s,\"tag_origin\");s thread two_gone(3+randomfloat(3));}}\r\n"
+    "two_gone(t){wait t;self delete();}\r\n"
+    "two_lerp(n,o,t){two_raise();p=two_2();if(!isdefined(p))return;s=getent(n,\"targetname\");if(!isdefined(s))s=getstruct(n,\"targetname\");e=spawn(\"script_model\",s.origin+o);e.angles=s.angles;e setmodel(\"tag_origin\");if(t>1)p thread two_bub();p lerp_player_view_to_tag(e,\"tag_origin\",t,1,0,0,0,0);if(t<1)p unlink();}\r\n"
 #ifdef WAWSS_TEST
-    "two_test(){while(1){s=getdvar(\"two_go\");if(s!=\"\"){setdvar(\"two_go\",\"\");a=strtok(s,\",\");p=get_players();for(i=0;i<p.size;i++)p[i] setorigin((int(a[0]),int(a[1])+i*40,int(a[2])));}if(getdvar(\"two_safe\")==\"1\"){p=get_players();for(i=0;i<p.size;i++)p[i] enableinvulnerability();}wait .1;}}\r\n"
+    "two_test(){while(1){s=getdvar(\"two_go\");if(s!=\"\"){setdvar(\"two_go\",\"\");a=strtok(s,\",\");p=get_players();for(i=0;i<p.size;i++)p[i] setorigin((int(a[0]),int(a[1])+i*40,int(a[2])));}h=getdvar(\"two_hurt\");if(h!=\"\"){setdvar(\"two_hurt\",\"\");p=get_players();v=p[int(h)-1];for(i=0;i<200&&v.health>0&&!v two_dn();i++){e=v geteye();magicbullet(\"mp40\",e+(0,0,45),e);wait .05;}}if(getdvar(\"two_safe\")==\"1\"){p=get_players();for(i=0;i<p.size;i++)p[i] enableinvulnerability();}wait .1;}}\r\n"
     "two_off(n,o){s=getdvar(n);if(s==\"\")return o;a=strtok(s,\",\");return (int(a[0]),int(a[1]),int(a[2]));}\r\n"
 #else
     "two_off(n,o){return o;}\r\n"
 #endif
-    "two_near(){a=get_players();p=a[0];for(i=1;i<a.size;i++)if(a[i].health>0&&distance2d(a[i].origin,self.origin)<distance2d(p.origin,self.origin))p=a[i];return p;}\r\n"
+    "two_near(){a=get_players();p=a[0];for(i=1;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&(p two_dn()||distance2d(a[i].origin,self.origin)<distance2d(p.origin,self.origin)))p=a[i];return p;}\r\n"
     // Waking up: the dark over the picture and the tilt are for both already, this is what is left for player 2.
     "two_groggy(){self setstance(\"prone\");self shellshock(\"sniper_intro\",55);level waittill(\"gunner_fired\");self freezecontrols(true);wait 8;self freezecontrols(false);}\r\n"
     // Whoever takes the rifle from the edge of the fountain: the other one has theirs, too.
@@ -101,7 +112,7 @@ constexpr Change kVendetta1[] = {
     {"switch_rifles", "weap = level.player getcurrentweapon();", ";", "weap=two_gun();"},
 };
 constexpr Change kVendetta1b[] = {
-    {"event1_start", "get_players()[0] takeallweapons();", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] takeallweapons();"},
+    {"event1_shooting_start", "get_players()[0] takeallweapons();", ";", "while(get_players().size<2)wait .05;wait .5;a=get_players();for(i=0;i<a.size;i++)a[i] takeallweapons();"},
     {"crouch_hint", "while(get_players()[0] getstance() != \"crouch\" )", "\" )", "while(!two_all(\"crouch\"))"},
     {"e1_backtrack_blocking", "getent(\"e1_backtrack_blocker\", \"targetname\") trigger_on();", ";", "getent(\"e1_backtrack_blocker\",\"targetname\") trigger_on();two_bring();"},
 };
@@ -127,6 +138,8 @@ constexpr Change kVendetta2[] = {
     {"player_vs_sniper", "thread sniper_on_u_damage_control();", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] thread sniper_on_u_damage_control();"},
     {"player_vs_sniper", "if ( player isfiring() || flag(\"player_shotat_sniper\") )", "\") )", "player=two_shot(player);if(player isfiring()||flag(\"player_shotat_sniper\"))"},
     {"sniper_on_u_damage_control", "player = get_players()[0];", ";", "player=self;self.two_h=0;self endon(\"death\");"},
+    {"sniper_on_u_damage_control", "player waittill (\"damage\", amount, attacker);", ";", "player waittill(\"damage\",amount,attacker);if(player two_dn())continue;"},
+    {"sniper_on_u_damage_control", "player dodamage(damage_amount * damage_modifier,", ";", "two_hit(player,damage_amount*damage_modifier);"},
     {"", "bullettracer(spot1.origin, get_players()[0].origin, true);", ";", "bullettracer(spot1.origin,players[i].origin,true);"},
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", spot1.origin, get_players()[0].origin);", ";", "magicbullet(\"mosin_rifle_scoped_noflash\",spot1.origin,players[i].origin);"},
     {"", "get_players()[0] dodamage (get_players()[0].health *10, spot1.origin);", ";", "players[i] dodamage(players[i].health*10,spot1.origin);"},
@@ -138,7 +151,7 @@ constexpr Change kVendetta2[] = {
     {"give_ammo_to_stupid_player", "level.player setweaponammostock(", "(", "p setweaponammostock("},
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", shotspot.origin, level.player geteye() );", ";", "magicbullet(\"mosin_rifle_scoped_noflash\",shotspot.origin,trig.two_tch geteye());"},
     {"", "level.player thread kill_on_hit(ender,", ",", "trig.two_tch thread kill_on_hit(ender,"},
-    {"no_sniper_backtracking", "trig waittill(\"trigger\");", ";", "trig waittill(\"trigger\",w);"},
+    {"no_sniper_backtracking", "trig waittill(\"trigger\");", ";", "two_bring();while(!two_past(250))wait .1;trig waittill(\"trigger\",w);"},
     {"no_sniper_backtracking", "level.player geteye()", ")", "w geteye()"},
     {"no_sniper_backtracking", "level.player dodamage (level.player.health*10,", ",", "w dodamage(w.health*10,"},
 };

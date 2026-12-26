@@ -132,7 +132,7 @@ bool pad_for_hints(bool* playstation);  // of the player whose half is being mad
 extern "C" int on_key(char* out, const char* command) {
   static const struct { const char *command, *ps, *xbox; } keys[] = {
       {"+activate", "\x01""c", "\x01""C"}, {"+usereload", "\x01""c", "\x01""C"}, {"+reload", "\x01""c", "\x01""C"}, {"+gostand", "\x01""a", "\x01""A"},
-      {"+moveup", "\x01""a", "\x01""A"}, {"+stance", "\x01""b", "\x01""B"}, {"togglecrouch", "\x01""b", "\x01""B"}, {"toggleprone", "\x01""b", "\x01""B"},
+      {"+moveup", "\x01""a", "\x01""A"}, {"+stance", "\x01""b", "\x01""B"}, {"togglecrouch", "\x01""b", "\x01""B"}, {"toggleprone", "\x01""b", "\x01""B"}, {"gocrouch", "\x01""b", "\x01""B"}, {"goprone", "\x01""b", "\x01""B"}, {"+movedown", "\x01""b", "\x01""B"}, {"+prone", "\x01""b", "\x01""B"},
       {"weapnext", "\x01""d", "\x01""D"}, {"+smoke", "\x01""e", "\x01""i"}, {"+frag", "\x01""f", "\x01""j"}, {"+speed_throw", "\x01""g", "\x01""k"},
       {"+toggleads_throw", "\x01""g", "\x01""k"}, {"toggleads", "\x01""g", "\x01""k"}, {"+attack", "\x01""h", "\x01""l"}, {"+breath_sprint", "\x01""m", "\x01""m"},
       {"+sprint", "\x01""m", "\x01""m"}, {"+melee", "\x01""n", "\x01""n"}, {"+scores", "\x01""y", "\x01""z"}, {"togglemenu", "\x01""o", "\x01""s"},
