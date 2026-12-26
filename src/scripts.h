@@ -412,8 +412,8 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     // Player 2 is told where to go, too, and presses for themselves; after ten seconds (the mission gives three) they go anyway, as player 1 does, and before player 1 gets to their gun.
     const bool w = script_swap(text, "/*\r\n\tlevel.scr_anim[\"fletcher\"]", "*/\r\n}", 1500,
         "}\ntwo_w(s){f=\"pby_frontgun\";t=&\"PBY_FLY_SWITCH_REAR\";if(s==f)t=&\"PBY_FLY_SWITCH_FRONT\";if(s==\"pby_leftgun\")t=&\"PBY_FLY_SWITCH_LEFT\";if(s==\"pby_rightgun\")t=&\"PBY_FLY_SWITCH_RIGHT\";"
-        "h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
-        "q=level.player;c=self.current_seat;j=0;for(i=0;i<200&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(10-i/20)+\") \");wait .05;}while(q.current_seat==s&&two_a(q)!=c)wait .05;h destroy();k destroy();}\n"
+        "q=level.player;c=self.current_seat;while(q.current_seat==s&&two_a(q)!=c)wait .05;h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
+        "j=0;for(i=0;i<200&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(10-i/20)+\") \");wait .05;}h destroy();k destroy();}\n"
         // where player 1 is, goes, or is told to go
         "two_a(q){if(q.in_transition)return q.wanted_seat;if(isdefined(q.need_to_switch)&&q.need_to_switch)return q.required_seat;return q.current_seat;}\n"
         "two_i(e,t){h=two_t(e.alignX,e.x,e.y);h.alignY=e.alignY;h.horzAlign=e.horzAlign;h.vertAlign=e.vertAlign;h.foreground=true;h.fontScale=e.fontScale;h SetText(t);h.alpha=0;h FadeOverTime(1.2);h.alpha=1;"
