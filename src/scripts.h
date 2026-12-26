@@ -116,7 +116,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 #endif
         "return b;}\n"
         "two_l(){while(!isdefined(level.introstring)||level.introstring.size<4)wait .05;e=level.introstring[3];self thread two_i(e,\"Petty Officer Laughlin\");get_players()[0] thread two_i(e,&\"PBY_FLY_INTROSCREEN_NAME\");e.x=-3000;}\n");
-    const bool w10 = script_swap(text, "time_until_forced_switch = 3;", "}", 60, "time_until_forced_switch = 10; }");
+    const bool w10 = script_swap(text, "time_until_forced_switch = 3;", "}", 60, "time_until_forced_switch = 6; }");
     // Nobody is sent to a gun the other one sits at: in the air player 1 goes to the free gun with the most enemies before it, near ones count more, or stays.
     // With both side guns manned nobody has to climb to the other side: both stay, and the story is told that the change is done.
     const bool w11 = script_swap(text, "//-- ADD IN PROPER UI ELEMENTS", "self.need_to_switch = true;", 900,
@@ -412,8 +412,8 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     // Player 2 is told where to go, too, and presses for themselves; after ten seconds (the mission gives three) they go anyway, as player 1 does, and before player 1 gets to their gun.
     const bool w = script_swap(text, "/*\r\n\tlevel.scr_anim[\"fletcher\"]", "*/\r\n}", 1500,
         "}\ntwo_w(s){f=\"pby_frontgun\";t=&\"PBY_FLY_SWITCH_REAR\";if(s==f)t=&\"PBY_FLY_SWITCH_FRONT\";if(s==\"pby_leftgun\")t=&\"PBY_FLY_SWITCH_LEFT\";if(s==\"pby_rightgun\")t=&\"PBY_FLY_SWITCH_RIGHT\";"
-        "q=level.player;c=self.current_seat;while(q.current_seat==s&&two_a(q)!=c)wait .05;h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
-        "j=0;for(i=0;i<200&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(10-i/20)+\") \");wait .05;}h destroy();k destroy();}\n"
+        "q=level.player;c=self.current_seat;while(q.current_seat==s&&!q.in_transition&&two_a(q)!=c)wait .05;h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
+        "j=0;for(i=0;i<120&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(6-i/20)+\") \");wait .05;}h destroy();k destroy();}\n"
         // where player 1 is, goes, or is told to go
         "two_a(q){if(q.in_transition)return q.wanted_seat;if(isdefined(q.need_to_switch)&&q.need_to_switch)return q.required_seat;return q.current_seat;}\n"
         "two_i(e,t){h=two_t(e.alignX,e.x,e.y);h.alignY=e.alignY;h.horzAlign=e.horzAlign;h.vertAlign=e.vertAlign;h.foreground=true;h.fontScale=e.fontScale;h SetText(t);h.alpha=0;h FadeOverTime(1.2);h.alpha=1;"
@@ -446,14 +446,9 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_t2(){while(1){wait .5;if(getdvar(\"two_safe\")==\"1\"){a=get_players();for(i=0;i<2;i++){a[i].maxhealth=99999;a[i].health=99999;}}h=getdvarint(\"two_hurt\");if(h>0&&h<3){setdvar(\"two_hurt\",\"0\");p=get_players()[h-1];two_say(\"HURT \"+h+\" \"+p.health);p disableinvulnerability();p dodamage(1000,p.origin+(0,300,50));wait .05;two_say(\"HEALTH \"+p.health);}}}\r\n"
 #endif
     );
-    // The front gun has a cannon beside it, which player 1 has for the planes: player 2 gets one at the side guns, too. And planes for it: the attacks from behind that the mission knows,
+    // The cannon stays at the front gun, for whoever sits there: at a side gun there is none to be seen. Planes for player 2: the attacks from behind that the mission knows,
     // past the side player 2 sits at, while player 1 has the front gun for those that come from ahead.
     const bool y = script_swap(text, "play_radio_nav_switch(", "\r\n}\r\n", 2000,
-        "two_c(){v=level.plane_a;b=spawn(\"script_model\",v.origin);b setmodel(\"tag_origin\");while(1){wait .05;s=self.current_seat;"
-        "if(!self fragbuttonpressed()||self.in_transition||(s!=\"pby_leftgun\"&&s!=\"pby_rightgun\")||flag(\"pby_out_of_ammo\"))continue;n=\"2\";if(s==\"pby_rightgun\")n=\"3\";"
-        "a=v gettagangles(\"tag_gunner_barrel\"+n);o=v gettagorigin(\"tag_flash_gunner\"+n);f=anglestoforward(a);b unlink();b.origin=o;b.angles=a;b linkto(v);"
-        "playfxontag(level._effect[\"pby_20mm_flash\"],b,\"tag_origin\");magicbullet(\"pby_20mm\",o+f*60,o+f*5000,self);earthquake(.3,.3,self.origin,100);self playrumbleonentity(\"damage_heavy\");wait .25;"
-        "}}\r\n"
         "two_v(z,p){if(isdefined(level.two_n)||!isdefined(level.two_s)||level.two_s!=1)return;wait 3;if(!isdefined(z)||two_z2()>7)return;v=level.plane_a;s=get_players()[1].current_seat;"
         "y=angleclamp180(vectortoangles(z.origin-v.origin)[1]-v.angles[1]);if(s==\"pby_rightgun\")y=0-y;if(y<35||y>150||!issubstr(\"pby_leftgun pby_rightgun\",s))return;level.two_n=1;spawn_and_path_a_zero(p,true,true);level.two_n=undefined;"
 #ifdef WAWSS_TEST
@@ -463,7 +458,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     const bool g = script_swap(text, "play_engineer_anim(", "\r\n}\r\n", 2000,
         "two_h(o,y){h=spawn(\"script_model\",self.origin);h setmodel(\"tag_origin\");h linkto(self,\"tag_engineer\",o,(0,y,0));return h;}\r\n"
         "two_r(a,r,t,h){x=two_x2(a);v=level.plane_a;n=\"tag_engineer\";if(isdefined(h)){v=h;n=\"tag_origin\";}self linkto(v,n,(0,0,0),(0,0,0));self animscripted(\"two\",v gettagorigin(n),v gettagangles(n),x);self setflaggedanimknobrestart(\"two\",x,1,0,r);if(t>0)self setanimtime(x,t);return getanimlength(x);}\r\n"
-        "two_g(){self EnableInvulnerability();self AllowCrouch(false);self AllowProne(false);self.save_anim=false;level thread two_b(self);self thread two_z();self thread two_c();self thread two_s4();"
+        "two_g(){self EnableInvulnerability();self AllowCrouch(false);self AllowProne(false);self.save_anim=false;level thread two_b(self);self thread two_z();self thread two_s4();"
 #ifdef WAWSS_TEST
         "if(getdvar(\"two_log\")!=\"\")level thread two_e();"
 #endif
