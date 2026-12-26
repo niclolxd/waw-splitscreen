@@ -119,8 +119,8 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // sharks round the boat while there are people in the water, on both sides
         "two_k3b(){v=level.plane_a;v waittill(\"switch_for_pby_pt\");for(n=0;n<14;n++){wait 7;d=330+randomint(350);if(n%2)d=0-d;o=v.origin;e=1200;if(n%4>1)e=-1200;level thread two_k2((o[0]+d,o[1]+e,40),(o[0]+d*.8,o[1]-e,40),14);}}\n"
         // the ways of the boats may cross that of the plane: they keep off, and one that comes close all the same blows up
-        "two_off(){self endon(\"death\");k=false;while(1){wait .1;d=distance2d(self.origin,level.plane_a.origin);if(d<420)self dodamage(self.health+9999,self.origin);if(d<900&&!k){k=true;self setspeed(0,30,30);}if(d>1200&&k){k=false;self resumespeed(20);}}}\n"
-        "two_7(p,g){n=getvehiclenode(p,\"targetname\");if(!isdefined(n))return level.undef;b=spawn_and_path_a_ptboat(n,true,undefined,true);b.notify_level=true;b startpath();b thread two_off();if(isdefined(g))b thread manage_ptboat_target(g);"
+        "two_off(){self endon(\"death\");k=false;while(1){wait .1;if(!isdefined(level.plane_a)||level.plane_a.origin[2]>130)continue;d=distance2d(self.origin,level.plane_a.origin);if(d<480){self.attacker=level.undef;self notify(\"death\");return;}if(d<900&&!k){k=true;self setspeed(0,30,30);}if(d>1200&&k){k=false;self resumespeed(20);}}}\n"
+        "two_7(p,g){n=getvehiclenode(p,\"targetname\");if(!isdefined(n))return level.undef;b=spawn_and_path_a_ptboat(n,true,undefined,true);b.notify_level=true;b startpath();if(isdefined(g))b thread manage_ptboat_target(g);"
 #ifdef WAWSS_TEST
         "iprintln(\"BOAT \"+p);"
 #endif
@@ -138,24 +138,26 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // The mission has no pool of blood: one spray after the other, low and spread out, where he goes under, for eight seconds.
         "two_red(o){for(i=0;i<27;i++){a=i*137;d=10+i*3;playfx(level._effect[\"drone_burst\"],(o[0]+cos(a)*d,o[1]+sin(a)*d,42));wait .3;}}\n"
         // He reaches up and is pulled under at one place, while the shark goes round him; then it dives, in one movement without a stop
-        "two_jaw3(g,x,y,h,z){level thread two_red((x,y,0));f=anglestoforward((0,h,0));u=x+f[0]*50;w=y+f[1]*50;b=self.b;b moveto((u,w,z),.2);for(i=0;i<9;i++){h+=20*self.turn;f=anglestoforward((0,h,0));x+=f[0]*42;y+=f[1]*42;if(!isdefined(self.dead)){self rotateyaw(20*self.turn,.32);self moveto((x,y,36),.34);}"
+        "two_jaw3(g,x,y,h,z){level thread two_red((x,y,0));f=anglestoforward((0,h,0));u=x+f[0]*50;w=y+f[1]*50;b=self.b;b moveto((u,w,z),.2);for(i=0;i<9;i++){h+=20*self.turn;f=anglestoforward((0,h,0));x+=f[0]*42;y+=f[1]*42;if(!isdefined(self.dead)){self rotateyaw(20*self.turn,.32);self moveto((x,y,54),.34);}"
         "playfx(level._effect[\"drone_burst_water\"],(u,w,64));wait .3;}level thread two_red((x,y,0));if(!isdefined(self.dead)){self rotatepitch(24,1.2);self moveto((x+f[0]*380,y+f[1]*380,-190),3.6,.2,0);}b moveto((u,w,z-210),3.6,.2,0);"
         "wait 3;if(isalive(g)){g hide();g unlink();g delete();}wait .7;b delete();if(isdefined(self)&&!isdefined(self.dead))self delete();}\n"
         // The sharks can be shot: the game has two models of a hurt one that it never shows. Who is being dragged off then gets free and comes back.
+        // At a gun the game gives the angles of the view as seen from the seat, not from the world.
+        "two_look(){g=self getplayerangles();y=level.plane_a.angles[1]+g[1];if(self.current_seat==\"pby_leftgun\")y+=90;if(self.current_seat==\"pby_rightgun\")y-=90;return(g[0],y,0);}\n"
         // The model of the shark has nothing a bullet could hit: whoever fires with it in their sight hits it.
-        "two_hit(){self endon(\"death\");n=0;w=0;while(n<700){wait .1;h=0;if(self.origin[2]>0){a=get_players();for(i=0;i<a.size;i++){p=a[i];if(!p attackbuttonpressed()||!isdefined(p.current_seat)||(isdefined(p.in_transition)&&p.in_transition))continue;"
-        "e=p geteye();f=anglestoforward(p getplayerangles());o=self.origin+(0,0,15);d=vectordot(o-e,f);if(d<100||d>3000)continue;c=distance(e+f*d,o);"
+        "two_hit(){self endon(\"death\");n=0;w=0;while(n<300){wait .1;h=0;if(self.origin[2]>0){a=get_players();for(i=0;i<a.size;i++){p=a[i];if(!p attackbuttonpressed()||!isdefined(p.current_seat)||(isdefined(p.in_transition)&&p.in_transition))continue;"
+        "e=p geteye();f=anglestoforward(p two_look());o=self.origin+(0,0,15);d=vectordot(o-e,f);if(d<100||d>3000)continue;c=distance(e+f*d,o);"
 #ifdef WAWSS_TEST
         "if(c<400&&gettime()>w){w=gettime()+500;iprintln(\"AIM p\"+i+\" off \"+int(c)+\" far \"+int(d)+\" hit \"+n);}"
 #endif
-        "if(c<70+d*.02)h+=50;}}if(h==0)continue;n+=h;playfx(level._effect[\"drone_burst_water\"],(self.origin[0],self.origin[1],60));if(n>450)self setmodel(\"greatwhite_shark2_dmg2\");else if(n>200)self setmodel(\"greatwhite_shark2_dmg1\");}"
+        "if(c<85+d*.04)h+=50;}}if(h==0)continue;n+=h;playfx(level._effect[\"drone_burst_water\"],(self.origin[0],self.origin[1],60));if(n>150)self setmodel(\"greatwhite_shark2_dmg2\");else if(n>50)self setmodel(\"greatwhite_shark2_dmg1\");}"
 
         "self.dead=true;"
 #ifdef WAWSS_TEST
         "iprintln(\"SHARK DEAD\");"
 #endif
         "level thread two_red(self.origin);self moveto((self.origin[0],self.origin[1],48),1);self rotateroll(170,1.4);wait 5;self moveto(self.origin-(0,0,300),5);wait 5;self delete();}\n"
-        "two_free(){self unlink();self setcandamage(true);self stopanimscripted();self.fell=undefined;self.hanging_on=undefined;self.sw_t=undefined;if(!isdefined(self.rescue_tag)){self thread two_far();return;}self.rescue_tag=undefined;self.activity=\"swimming\";"
+        "two_free(){self notify(\"two_end\");self unlink();self setcandamage(true);self stopanimscripted();self.fell=undefined;self.hanging_on=undefined;self.sw_t=undefined;if(!isdefined(self.rescue_tag)){self thread two_far();return;}self.rescue_tag=undefined;self.activity=\"swimming\";"
         "self thread rescue_scenario();self thread survivor_update_pos();self thread survivor_watch_for_goal();if(self.side==\"left\")self thread two_swim();}\n"
         "two_fin(){self thread two_hit();self useanimtree(#animtree);self setanim(level.scr_anim[\"shark\"][\"idle\"][0],1,.1,1);}\n"
         "two_k2(o,e,t){m=spawn(\"script_model\",o);m setmodel(\"greatwhite_shark2\");m.angles=vectortoangles(e-o);m two_fin();c=((o[0]+e[0])*.5,(o[1]+e[1])*.5,0);s=260;if(randomint(2))s=-260;q=((o[0]+c[0])*.5+s,(o[1]+c[1])*.5,0);m two_way(o,q,c,t*.5);m two_way(c,(c[0]*2-q[0],c[1]*2-q[1],0),e,t*.5);if(isdefined(m)&&!isdefined(m.dead))m delete();}");
@@ -166,21 +168,23 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     const bool z10 = jaw && script_swap(jaw, "sharks_big_group()", "new_shark StartPath();\r\n}", 900,
         "sharks_big_group(){}\nsharks_rescue_one(){}\n"
         // from one point to another in a bend, as something that swims; b: who it has in its mouth
-        "two_way(p,q,e,t,b,z){n=int(t*10);for(i=1;i<=n;i++){if(!isdefined(self)||isdefined(self.dead))return;k=i/n;if(t>5)k+=.03*sin(k*720);u=1-k;x=p[0]*u*u+q[0]*2*u*k+e[0]*k*k;y=p[1]*u*u+q[1]*2*u*k+e[1]*k*k;d=((q[0]-p[0])*u+(e[0]-q[0])*k,(q[1]-p[1])*u+(e[1]-q[1])*k,0);h=vectortoangles(d)[1];"
-        "j=angleclamp180(h-self.angles[1]);l=0-j*3;if(l>28)l=28;if(l<-28)l=-28;self rotateto((0,self.angles[1]+j,l),.15);self moveto((x,y,38),.15);if(isdefined(b)){f=anglestoforward((0,h,0));b moveto((x+f[0]*50,y+f[1]*50,z),.15);if(i%3==0)playfx(level._effect[\"zero_part_splash_small\"],(b.origin[0],b.origin[1],64));}wait .1;}}\n"
+        "two_way(p,q,e,t,b,z){c=38;if(isdefined(b))c=56;n=int(t*10);for(i=1;i<=n;i++){if(!isdefined(self)||isdefined(self.dead))return;k=i/n;if(t>5)k+=.03*sin(k*720);u=1-k;x=p[0]*u*u+q[0]*2*u*k+e[0]*k*k;y=p[1]*u*u+q[1]*2*u*k+e[1]*k*k;d=((q[0]-p[0])*u+(e[0]-q[0])*k,(q[1]-p[1])*u+(e[1]-q[1])*k,0);h=vectortoangles(d)[1];"
+        "j=angleclamp180(h-self.angles[1]);l=0-j*3;if(l>28)l=28;if(l<-28)l=-28;self rotateto((0,self.angles[1]+j,l),.15);self moveto((x,y,c),.15);if(isdefined(b)){f=anglestoforward((0,h,0));b moveto((x+f[0]*50,y+f[1]*50,z),.15);if(i%3==0)playfx(level._effect[\"zero_part_splash_small\"],(b.origin[0],b.origin[1],64));}wait .1;}}\n"
         // It comes along the boat from afar, takes him in passing and swims on in the same bend to where the one at the gun looks (nearer than 450 the water is below their picture).
         "two_jaw(g,o){w=level.plane_a;v=w.origin;wait .1;v=(w.origin-v)*10;r=anglestoright(w.angles);if(g.side==\"left\")r=(0-r[0],0-r[1],0);a=anglestoforward(w.angles);t=2.4;l=isdefined(g.rescue_tag)&&g.rescue_tag!=\"\";e=o;p=level.undef;"
-        "if(l){t=getanimlength(level.scr_anim[\"survivor\"][g.fall_anim])-.1;if(t<1.5)t=1.5;p=two_s2(\"pby_\"+g.side+\"gun\");c=vectortoangles(r)[1];n=0;if(isdefined(p))n=angleclamp180(p getplayerangles()[1]-c);if(n>45)n=45;if(n<-45)n=-45;"
-        "f=anglestoforward((0,c+n,0));o=o+v*t;s=v*(t+3);e=(w.origin[0]+f[0]*700+s[0],w.origin[1]+f[1]*700+s[1],0);if(vectordot(e-o,a)<0)a=(0-a[0],0-a[1],0);}"
+        "if(l){t=getanimlength(level.scr_anim[\"survivor\"][g.fall_anim])-.1;if(t<1.5)t=1.5;p=two_s2(\"pby_\"+g.side+\"gun\");c=vectortoangles(r)[1];n=0;if(isdefined(p))n=angleclamp180(p two_look()[1]-c);if(n>45)n=45;if(n<-45)n=-45;"
+        "f=anglestoforward((0,c+n,0));o=o+v*t;s=v*(t+3);e=(w.origin[0]+f[0]*580+s[0],w.origin[1]+f[1]*580+s[1],0);if(vectordot(e-o,a)<0)a=(0-a[0],0-a[1],0);}"
         "q=(o[0]-a[0]*380,o[1]-a[1]*380,0);b=(q[0]-a[0]*450+r[0]*650,q[1]-a[1]*450+r[1]*650,30);m=two_jaw2(b,(q[0],q[1],30));m.turn=1;if(a[0]*r[1]-a[1]*r[0]<0)m.turn=-1;m two_way(b,q,o,t);"
         "while(isalive(g)&&!isdefined(g.fell))wait .05;if(!isdefined(m)||isdefined(m.dead)){if(isalive(g))g thread two_free();return;}if(!isalive(g)){m delete();return;}z=g.origin[2];if(isdefined(g.swim_z))z=g.swim_z;"
-        "b=spawn(\"script_model\",(o[0],o[1],z));b setmodel(\"tag_origin\");b.angles=m.angles;m.b=b;g notify(\"stop treading\");g stopanimscripted();g linkto(b);if(l){g thread two_an(\"float_0\");m two_way(o,(o[0]+a[0]*330,o[1]+a[1]*330,0),e,1.7,b,z);"
-        "if(!isdefined(m)||isdefined(m.dead)){if(isalive(g))g thread two_free();wait .1;b delete();return;}if(isalive(g))g stopanimscripted();}if(isalive(g))g thread anim_single_solo(g,\"shark\");m two_jaw3(g,m.origin[0],m.origin[1],m.angles[1],z);}"
+        "b=spawn(\"script_model\",(o[0],o[1],z));b setmodel(\"tag_origin\");b.angles=m.angles;m.b=b;g notify(\"stop treading\");g stopanimscripted();g linkto(b);if(l){g thread two_cry();q=(o[0]+a[0]*330,o[1]+a[1]*330,0);m two_way(o,q,e,1.7,b,z);"
+        // a round out there with him, away from the boat: time to shoot it before it pulls him under
+        "d=vectornormalize((e[0]-q[0],e[1]-q[1],0));n=(0-d[1],d[0],0);u=1;if(vectordot(n,r)<0){u=-1;n=(d[1],0-d[0],0);}if(isdefined(m))m.turn=u;q=e+d*150;s=q+n*150;m two_way(e,q,s,1.6,b,z);m two_way(s,s+n*150,e+n*300,1.6,b,z);"
+        "if(!isdefined(m)||isdefined(m.dead)){if(isalive(g))g thread two_free();wait .1;b delete();return;}if(isalive(g)){g notify(\"two_end\");g stopanimscripted();}}if(isalive(g))g thread two_end();m two_jaw3(g,m.origin[0],m.origin[1],m.angles[1],z);}"
 );
     const bool z11 = attach && script_swap(attach, "spawn_and_attach_shark()", "\r\n}", 400,
         "two_jaw2(a,b){m=spawn(\"script_model\",a);m setmodel(\"greatwhite_shark2\");m.angles=vectortoangles(b-a);m two_fin();return m;}");
     const bool z12 = z10 && z11 && sink && script_swap(sink, "//-- now we make him sink or something", "self DoDamage(self.health + 1000, self.origin);", 300,
-        "self unlink();level thread two_jaw(self,self.plane gettagorigin(self.rescue_tag));self.plane anim_single_solo(self,self.fall_anim,self.rescue_tag);self.fell=true;wait 4;");
+        "self setcandamage(false);self unlink();level thread two_jaw(self,self.plane gettagorigin(self.rescue_tag));self.plane anim_single_solo(self,self.fall_anim,self.rescue_tag);self.fell=true;wait 4;");
     // In the mission one sailor at a time holds on to the boat. Here each window has a place of its own, with its own words for the one who sits there.
     const int sides = script_every(text, "\nrescue_scenario()", "\nsurvivor_run_swim()", "\"rescue_ready\"", "\"rescue_ready\"+self.side") + script_every(text, "\nrescue_scenario()", "\nsurvivor_run_swim()", "\"saver_ready\"", "\"saver_ready\"+self.side");
     script_swap(strstr(text, "\nrescue_scenario()"), "self.plane pby_veh_idle(idle_holder);", "self.plane pby_veh_idle(idle_holder);", 80, "self.plane pby_veh_idle(\"float\");");  // two at the same time: not the pose of the other rescue
@@ -206,7 +210,15 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_far(){self endon(\"death\");self.exception[\"stop_immediate\"]=::two_idle;self notify(\"stop treading\");self stopanimscripted();while(!isdefined(self.fell)){wait .05;v=level.plane_a.origin;q=v;if(distance2d(v,self.origin)<1200)q=self.origin+(0,3000,0);two_sw(q,9999);}}\n"
         // Who has nothing to do would stand there as if with a rifle: they tread water.
         "two_z0(){z=self.origin[2];if(z>-15&&!isdefined(self.rescue_tag))z=-15;return(self.origin[0],self.origin[1],z);}\n"  // some come from above, and would swim up there
-        "two_idle(){self animscripted(\"two_idle\",self two_z0(),self.angles,level.scr_anim[\"survivor\"][\"float_0\"]);self waittill(\"killanimscript\");}\n"
+        // Between two animations of a scene nobody has anything to do for a moment, either: only who still has nothing a little later, and never one at the boat or with a shark.
+        "two_shot(){self endon(\"being saved\");self endon(\"got tired\");s=self.side;self waittill(\"death\");if(isdefined(self))self unlink();flag_clear(\"rescue_ready\"+s);flag_clear(\"saver_ready\"+s);"
+#ifdef WAWSS_TEST
+        "iprintln(\"SHOT OFF \"+s);"
+#endif
+        "}\n"
+        "two_cry(){self endon(\"death\");self endon(\"two_end\");while(1)self two_an(\"wave_\"+randomint(4));}\n"
+        "two_end(){self endon(\"death\");self anim_single_solo(self,\"shark\");self hide();}\n"
+        "two_idle(){self endon(\"killanimscript\");wait .15;if(isdefined(self.rescue_tag)||isdefined(self.fell))return;self animscripted(\"two_idle\",self two_z0(),self.angles,level.scr_anim[\"survivor\"][\"float_0\"]);self waittill(\"killanimscript\");}\n"
         // An animation that is cut short returns at once, and the loops of the mission then went round without end: the game stood still for a moment.
         "two_an(a){t=gettime();self anim_single_solo(self,a);if(gettime()==t)wait .1;}\n"
         // now and then a shark takes one of those who only swim about, not too far away and not too close
@@ -249,11 +261,14 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
       snprintf(from, sizeof from, "self anim_single_solo(self, %s);", a), snprintf(to, sizeof to, "self two_an(%s);", a), loops += script_swap(text, from, from, 80, to);
     }
     loops += script_swap(text, "self.plane anim_single_solo(self, self.loop_anim, self.rescue_tag);", ";", 90, "t=gettime();self.plane anim_single_solo(self,self.loop_anim,self.rescue_tag);if(gettime()==t)wait .1;");
-    // At the end of a rescue the mission does away with everybody: who holds on just then, or is in the jaws of a shark, stayed hanging in the air beside the plane. They play their scene to its end.
+    // At the end of a rescue the mission does away with everybody: but who holds on just then, or is in the jaws of a shark, plays his scene to its end.
     const bool gone = script_swap(strstr(text, "\nevent4_cleanup_swimmers( _guy_array"), "if(IsDefined(_guy_array[i]))", "))", 60, "if(IsDefined(_guy_array[i])&&!isdefined(_guy_array[i].rescue_tag))");
-    // Who is shot while holding on would hang there for good, with his place taken: the boats cannot kill him then, only the shark gets him.
-    const bool holds = script_swap(strstr(text, "\nsurvivor_hang_on()"), "self LinkTo(self.plane, self.rescue_tag);", ";", 60, "self setcandamage(false);self LinkTo(self.plane, self.rescue_tag);");
-    const bool z5 = script_swap(text, "flag_init( \"rescue_ready\" );", "flag_init( \"rescue_ready\" );", 60, "a=strtok(\"rescue_readyleft rescue_readyright saver_readyleft saver_readyright rescue_ready\",\" \");for(i=0;i<a.size;i++)flag_init(a[i]);") && sides == 8 && hud && swim && loops == 4 && gone && holds;
+    // The boats may shoot who holds on: he falls off, and his place is free for the next one. Nothing of him may go on to wait for a rescue.
+    const bool holds = script_swap(strstr(text, "\nsurvivor_hang_on()"), "self LinkTo(self.plane, self.rescue_tag);", ";", 60, "self thread two_shot();self LinkTo(self.plane, self.rescue_tag);") &&
+        script_swap(strstr(text, "\nrescue_scenario()"), "self endon(\"got tired\");", ";", 60, "self endon(\"got tired\");self endon(\"death\");") &&
+        script_swap(strstr(text, "\nsurvivor_fall_timer("), "self endon(\"being saved\");", ";", 60, "self endon(\"being saved\");self endon(\"death\");");
+    const bool off = script_swap(strstr(text, "\nspawn_and_path_a_ptboat("), "the_ptboat PlayLoopSound(\"pt_engines\");", ";", 60, "the_ptboat PlayLoopSound(\"pt_engines\");the_ptboat thread two_off();");
+    const bool z5 = script_swap(text, "flag_init( \"rescue_ready\" );", "flag_init( \"rescue_ready\" );", 60, "a=strtok(\"rescue_readyleft rescue_readyright saver_readyleft saver_readyright rescue_ready\",\" \");for(i=0;i<a.size;i++)flag_init(a[i]);") && sides == 8 && hud && swim && loops == 4 && gone && holds && off;
     // Player 2 is told where to go, too, and presses for themselves; after ten seconds (the mission gives three) they go anyway, as player 1 does, and before player 1 gets to their gun.
     const bool w = script_swap(text, "/*\r\n\tlevel.scr_anim[\"fletcher\"]", "*/\r\n}", 1500,
         "}\ntwo_w(s){f=\"pby_frontgun\";t=&\"PBY_FLY_SWITCH_REAR\";if(s==f)t=&\"PBY_FLY_SWITCH_FRONT\";if(s==\"pby_leftgun\")t=&\"PBY_FLY_SWITCH_LEFT\";if(s==\"pby_rightgun\")t=&\"PBY_FLY_SWITCH_RIGHT\";"
@@ -351,8 +366,9 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_e(){q=level.player;v=level.plane_a;level thread two_k();level thread two_dbg();while(1){wait 2;a=getentarray(\"script_vehicle\",\"classname\");n=0;s=\"\";for(i=0;i<a.size;i++){b=a[i];if(b==v||!isdefined(b.vehicletype)||b.health<=0)continue;"
         "d=b.origin-v.origin;l=length(d);if(l>12000)continue;y=angleclamp180(vectortoangles(d)[1]-v.angles[1]);s+=getsubstr(b.vehicletype,0,6)+\" \"+int(y)+\" \"+int(l)+\" \"+int(d[2])+\";\";n++;if(n==3){iprintln(\"FOE \"+s);s=\"\";n=0;}}"
         "iprintln(\"FOE \"+s+\"P \"+q.current_seat+\" \"+int(v.origin[2])+\" \"+get_players()[1].current_seat);}}\r\n"
-        "two_near(){v=level.plane_a;while(1){wait 3;a=getaiarray();for(i=0;i<a.size;i++){g=a[i];if(distance2d(g.origin,v.origin)>380||g.origin[2]<-5)continue;s=\"NEAR \"+g getentitynumber()+\" z\"+int(g.origin[2])+\" h\"+g.health;if(isdefined(g.animname))s+=\" \"+g.animname;if(isdefined(g.side))s+=\" \"+g.side;if(isdefined(g.hanging_on))s+=\" HANG\";if(isdefined(g.fell))s+=\" FELL\";if(isdefined(g.rescued))s+=\" RESCUED\";if(isdefined(g.sw_t))s+=\" SW\";if(isdefined(g.rescue_tag))s+=\" TAG\";if(isdefined(g.activity))s+=\" \"+g.activity;t=v gettagorigin(\"tag_blister_left_rescue\");s+=\" win\"+int(distance(t,g.origin));iprintln(s);}}}\n"
-        "two_dbg(){level thread two_near();while(1){wait 4;g=level.survivors_group_1;if(isdefined(level.survivors_group_2))g=level.survivors_group_2;if(!isdefined(g))continue;s=\"SWIM\";for(i=0;i<g.size;i++)if(isalive(g[i])){d=0;if(isdefined(g[i].goal_pos))d=int(distance2d(g[i].origin,g[i].goal_pos));s+=\" \"+i+getsubstr(g[i].side,0,1)+d;if(g[i].origin[2]>0)s+=\"UP\";}iprintln(s+\" \"+flag(\"rescue_ready\")+flag(\"saver_ready\"));}}\r\n"
+        "two_eye(){while(1){wait .5;a=get_players();for(i=0;i<a.size;i++){e=a[i] geteye();g=a[i] getplayerangles();o=a[i].origin;iprintln(\"EYE\"+i+\" \"+int(e[0])+\" \"+int(e[1])+\" \"+int(e[2])+\" ang \"+int(g[0])+\" \"+int(g[1])+\" look \"+int(angleclamp180(a[i] two_look()[1]))+\" org \"+int(o[0])+\" \"+int(o[1])+\" \"+int(o[2])+\" v \"+int(level.plane_a.angles[1]));}}}\n"
+        "two_near(){level notify(\"two_near\");level endon(\"two_near\");v=level.plane_a;while(1){wait 3;a=getaiarray();for(i=0;i<a.size;i++){g=a[i];if(distance2d(g.origin,v.origin)>380||g.origin[2]<-5)continue;s=\"NEAR \"+g getentitynumber()+\" z\"+int(g.origin[2])+\" h\"+g.health;if(isdefined(g.animname))s+=\" \"+g.animname;if(isdefined(g.side))s+=\" \"+g.side;if(isdefined(g.hanging_on))s+=\" HANG\";if(isdefined(g.fell))s+=\" FELL\";if(isdefined(g.rescued))s+=\" RESCUED\";if(isdefined(g.sw_t))s+=\" SW\";if(isdefined(g.rescue_tag))s+=\" TAG\";if(isdefined(g.activity))s+=\" \"+g.activity;t=v gettagorigin(\"tag_blister_left_rescue\");s+=\" win\"+int(distance(t,g.origin));iprintln(s);}}}\n"
+        "two_dbg(){level thread two_near();level thread two_eye();while(1){wait 4;g=level.survivors_group_1;if(isdefined(level.survivors_group_2))g=level.survivors_group_2;if(!isdefined(g))continue;s=\"SWIM\";for(i=0;i<g.size;i++)if(isalive(g[i])){d=0;if(isdefined(g[i].goal_pos))d=int(distance2d(g[i].origin,g[i].goal_pos));s+=\" \"+i+getsubstr(g[i].side,0,1)+d;if(g[i].origin[2]>0)s+=\"UP\";}iprintln(s+\" \"+flag(\"rescue_ready\")+flag(\"saver_ready\"));}}\r\n"
         "two_k(){v=level.plane_a;while(1){wait .5;s=\"BODY\";a=get_players();for(i=0;i<2;i++){e=v.engineer;if(i==0)e=v.engineer2;d=e.origin-v gettagorigin(\"tag_engineer\");s+=\" \"+a[i].current_seat+a[i].in_transition+\" \"+int(vectordot(d,anglestoforward(v.angles)))+\" head \"+int(vectordot(e gettagorigin(\"j_head\")-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)))+\" cam \"+int(vectordot(a[i] geteye()-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)));}iprintln(s);}}\r\n"));
 #endif
 #ifdef WAWSS_TEST
