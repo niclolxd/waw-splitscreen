@@ -45,7 +45,7 @@ constexpr char kVendettaMore[] =
 #ifdef WAWSS_TEST
     "level thread two_test();"
 #endif
-    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"){p freezecontrols(true);p setorigin((88,325,10));p setplayerangles((0,179,0));}}\r\n"
+    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"||level.start_point==\"event1b\"||level.start_point==\"event1c\"){if(level.start_point==\"default\")p freezecontrols(true);p setorigin((88,325,10));p setplayerangles((0,179,0));}}\r\n"
     // the starting places the makers used have room for one: the second beside it
     "two_at(a){if(isdefined(a[0])&&!isdefined(a[1])){b=spawnstruct();b.origin=a[0].origin+anglestoright(a[0].angles)*45;b.angles=a[0].angles;a[1]=b;}return a;}\r\n"
     "two_arm(){a=get_players();for(i=0;i<a.size;i++){a[i] giveweapon(\"mosin_rifle_scoped\");a[i] switchtoweapon(\"mosin_rifle_scoped\");}}\r\n"
@@ -60,8 +60,11 @@ constexpr char kVendettaMore[] =
     "two_nades(){while(get_players().size<2)wait .1;a=get_players();for(i=0;i<a.size;i++){a[i] thread grenadetoss_is_attacking();a[i] thread two_trail();}}\r\n"
     // Where each of them came from, for the other one to be brought along when the way closes behind them.
     "two_trail(){self endon(\"death\");self endon(\"disconnect\");b=self.origin;self.two_o=b;while(1){if(distance(b,self.origin)>55){self.two_o=b;b=self.origin;}wait .1;}}\r\n"
-    "two_bring(){p=level.hero two_near();a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&isdefined(p.two_o)&&(distance2d(a[i].origin,p.origin)>400||abs(a[i].origin[2]-p.origin[2])>80))a[i] setorigin(p.two_o);}\r\n"
+    "two_bring(){two_far(400,level.hero two_near());}\r\n"
+    "two_far(d,p){a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&isdefined(p.two_o)&&(distance2d(a[i].origin,p.origin)>d||abs(a[i].origin[2]-p.origin[2])>80))a[i] setorigin(p.two_o);}\r\n"
     // Whoever touches it is remembered with it: he gets what the mission has for player 1.
+    // A way back that closes waits for the slower one for 8 seconds, and brings them in.
+    "two_wall(n,p){if(!isdefined(p)||!isplayer(p))p=level.hero two_near();for(i=0;i<80;i++){a=get_players();if(distance(a[0].origin,a[1].origin)<100)break;wait .1;}getent(n,\"targetname\") trigger_on();if(p.health<=0||p two_dn())return;two_far(100,p);}\r\n"
     "two_touch(t){a=get_players();t.two_tch=a[0];for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] istouching(t)){t.two_tch=a[i];return true;}return false;}\r\n"
     // Who goes back over the road gets shot: only when both have come over it.
     "two_past(y){a=get_players();for(i=0;i<a.size;i++)if(a[i].origin[1]>y)return false;return true;}\r\n"
@@ -91,7 +94,11 @@ constexpr char kVendettaMore[] =
     "two_gone(t){wait t;self delete();}\r\n"
     "two_lerp(n,o,t){two_raise();p=two_2();if(!isdefined(p))return;s=getent(n,\"targetname\");if(!isdefined(s))s=getstruct(n,\"targetname\");e=spawn(\"script_model\",s.origin+o);e.angles=s.angles;e setmodel(\"tag_origin\");if(t>1)p thread two_bub();p lerp_player_view_to_tag(e,\"tag_origin\",t,1,0,0,0,0);if(t<1)p unlink();}\r\n"
 #ifdef WAWSS_TEST
-    "two_test(){while(1){s=getdvar(\"two_go\");if(s!=\"\"){setdvar(\"two_go\",\"\");a=strtok(s,\",\");p=get_players();for(i=0;i<p.size;i++)p[i] setorigin((int(a[0]),int(a[1])+i*40,int(a[2])));}h=getdvar(\"two_hurt\");if(h!=\"\"){setdvar(\"two_hurt\",\"\");p=get_players();v=p[int(h)-1];for(i=0;i<200&&v.health>0&&!v two_dn();i++){e=v geteye();magicbullet(\"mp40\",e+(0,0,45),e);wait .05;}}if(getdvar(\"two_safe\")==\"1\"){p=get_players();for(i=0;i<p.size;i++)p[i] enableinvulnerability();}wait .1;}}\r\n"
+    "two_say(){level waittill(\"player_broke_stealth\",p);while(1){iprintln(\"stealth broken\");wait 4;}}\r\n"
+    "two_flags(){level thread two_say();while(1){if(getdvar(\"two_log\")!=\"\"){iprintln(\"open \"+flag(\"player_by_opening\")+\" crawl \"+flag(\"crawl_done\")+\" w2 \"+flag(\"planes_wave2_come\")+\" near \"+flag(\"wave2_plane1_approaches\")+\" boom \"+flag(\"bombers_passing\")+\" b \"+flag(\"give_player_bullets\")+\" t \"+gettime());}wait 2;}}\r\n"
+    // two_kill 1 or 2: that player hits an enemy every 2 seconds, once the planes are there; 3: player 2 hits Amsel
+    "two_kills(){n=0;while(1){wait 2;k=getdvarint(\"two_kill\");if(k==0||get_players().size<2)continue;if(!flag(\"bombers_passing\")&&level.start_point==\"event1b\")continue;p=get_players()[1];if(k==1)p=get_players()[0];a=getaispeciesarray(\"axis\",\"all\");if(a.size==0)continue;e=a[0];for(i=1;i<a.size;i++)if(distance(a[i].origin,p.origin)<distance(e.origin,p.origin))e=a[i];if(k==3){e=level.officer;if(!isdefined(e)||!isalive(e))continue;}n++;iprintln(\"hit \"+n+\" of \"+a.size);e dodamage(e.health+500,p.origin,p);}}\r\n"
+    "two_test(){level thread two_flags();level thread two_kills();while(1){s=getdvar(\"two_go\");if(s!=\"\"){setdvar(\"two_go\",\"\");a=strtok(s,\",\");p=get_players();for(i=0;i<p.size;i++)p[i] setorigin((int(a[0]),int(a[1])+i*40,int(a[2])));}h=getdvar(\"two_hurt\");if(h!=\"\"){setdvar(\"two_hurt\",\"\");p=get_players();v=p[int(h)-1];for(i=0;i<200&&v.health>0&&!v two_dn();i++){e=v geteye();magicbullet(\"mp40\",e+(0,0,45),e);wait .05;}}if(getdvar(\"two_safe\")==\"1\"){p=get_players();for(i=0;i<p.size;i++)p[i] enableinvulnerability();}wait .1;}}\r\n"
     "two_off(n,o){s=getdvar(n);if(s==\"\")return o;a=strtok(s,\",\");return (int(a[0]),int(a[1]),int(a[2]));}\r\n"
 #else
     "two_off(n,o){return o;}\r\n"
@@ -114,7 +121,7 @@ constexpr Change kVendetta1[] = {
 constexpr Change kVendetta1b[] = {
     {"event1_shooting_start", "get_players()[0] takeallweapons();", ";", "while(get_players().size<2)wait .05;wait .5;a=get_players();for(i=0;i<a.size;i++)a[i] takeallweapons();"},
     {"crouch_hint", "while(get_players()[0] getstance() != \"crouch\" )", "\" )", "while(!two_all(\"crouch\"))"},
-    {"e1_backtrack_blocking", "getent(\"e1_backtrack_blocker\", \"targetname\") trigger_on();", ";", "getent(\"e1_backtrack_blocker\",\"targetname\") trigger_on();two_bring();"},
+    {"e1_backtrack_blocking", "getent(\"into_event2\", \"targetname\") waittill (\"trigger\");", "trigger_on();", "getent(\"into_event2\", \"targetname\") waittill(\"trigger\",w);level thread two_wall(\"e1_backtrack_blocker\",w);"},
 };
 constexpr Change kVendetta2[] = {
     {"player_knocked_down2", "get_players()[0] allowstand(true);", "setstance(\"stand\");", "two_st(true,false,false,false,\"stand\");"},
@@ -144,7 +151,8 @@ constexpr Change kVendetta2[] = {
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", spot1.origin, get_players()[0].origin);", ";", "magicbullet(\"mosin_rifle_scoped_noflash\",spot1.origin,players[i].origin);"},
     {"", "get_players()[0] dodamage (get_players()[0].health *10, spot1.origin);", ";", "players[i] dodamage(players[i].health*10,spot1.origin);"},
     {"mannequin_damage_control", "if (get_players()[0] != attacker)", "attacker)", "if(!isplayer(attacker))"},
-    {"hero_downstairs_bb", "getent(\"player_backup_bbstairs_blocker\", \"targetname\") trigger_on();", ";", "getent(\"player_backup_bbstairs_blocker\",\"targetname\") trigger_on();two_bring();"},
+    {"hero_downstairs_bb", "getent(\"sarge_over_table\", \"targetname\") waittill (\"trigger\");", "trigger_on();", "getent(\"sarge_over_table\", \"targetname\") waittill(\"trigger\",w);level thread two_wall(\"player_backup_bbstairs_blocker\",w);"},
+    {"e2_backtrack_blocking", "getent(\"inside_sniper_building_trig\", \"script_noteworthy\") waittill (\"trigger\");", "trigger_on();", "getent(\"inside_sniper_building_trig\", \"script_noteworthy\") waittill(\"trigger\",w);level thread two_wall(\"sniper_building_playerclip\",w);"},
     {"", "level.player thread stealth_checker();", ";", "two_quiet();"},
     {"give_ammo_to_stupid_player", "weap = level.player getcurrentweapon();", ";", "if(!isdefined(self.two_k)||get_players().size<2)self.two_k=0;else self.two_k=1-self.two_k;p=get_players()[self.two_k];weap=p getcurrentweapon();"},
     {"give_ammo_to_stupid_player", "level.player \tgetammocount(weap)", ")", "p getammocount(weap)"},
@@ -159,7 +167,8 @@ constexpr Change kVendetta3[] = {
     {"event3_start", "level.player SetViewModel( \"viewmodel_rus_guardsinged_arms\" );", ";", "two_arms();"},
     {"", "level.player thread stealth_checker();", ";", "two_quiet();"},
     {"", "if (level.player isfiring() )", " )", "if(two_fire())"},
-    {"", "getent(\"e3_plank_blocker\", \"targetname\") trigger_on();", ";", "getent(\"e3_plank_blocker\",\"targetname\") trigger_on();two_bring();"},
+    {"", "trig thread waittill_trigg_and_say(\"more_infantry\", 1);", "trigger_on();", "trig thread waittill_trigg_and_say(\"more_infantry\",1);trig waittill(\"trigger\",w);level thread two_wall(\"e3_plank_blocker\",w);"},
+    {"", "getent(\"player_inplace\", \"script_noteworthy\") waittill (\"trigger\");", "trigger_on();", "getent(\"player_inplace\", \"script_noteworthy\") waittill(\"trigger\",w);level thread two_wall(\"e3_ladderbacktrack_clip\",w);"},
 };
 constexpr Change kVendetta4[] = {
     {"", "getstructarray(\"event4_player_start\", \"targetname\");", ";", "two_at(getstructarray(\"event4_player_start\",\"targetname\"));"},
