@@ -76,7 +76,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 #endif
         "if(s==\"pby_frontgun\")p play_transition_to_front(v);else if(s==\"pby_leftgun\")p play_transition_to_left(v);else if(s==\"pby_rightgun\")p play_transition_to_right(v);else p play_transition_to_rear(v);}"
         "n=1;d=level.default_pitch_down;if(s==\"pby_leftgun\")n=2;if(s==\"pby_rightgun\")n=3;if(s==\"pby_backgun\"){n=4;d=level.ventral_turret_pitch;}"
-        "while(q.current_seat==s&&!q.in_transition)wait .05;v usevehicle(p,n);p setclientdvar(\"player_view_pitch_down\",d);p DisableTurretDismount();p.current_seat=s;p.in_transition=false;"
+        "two_hold(p,q,s,v);v usevehicle(p,n);p setclientdvar(\"player_view_pitch_down\",d);p DisableTurretDismount();p.current_seat=s;p.in_transition=false;"
 #ifdef WAWSS_TEST
         "two_say(\"TWO \"+s);"
 #endif
@@ -97,13 +97,18 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_t(a,x,y){h=newclienthudelem(self);h.x=x;h.y=y;h.alignX=a;h.alignY=\"bottom\";h.fontScale=1.5;h.sort=20;return h;}\n"
         // the start tells where, when and who: player 1 is Locke, player 2 the other gunner Booth calls, Laughlin
         // Whoever changes guns is not hurt on the way, nor in the first six seconds at the new one: with the glass gone the boats took all the health in less than two.
-        "two_new(){self endon(\"death\");s=\"\";e=0;x=false;while(1){wait .05;if(!isdefined(self.current_seat))continue;if(self.current_seat!=s||(isdefined(self.in_transition)&&self.in_transition)){s=self.current_seat;e=gettime()+6000;}"
-        "if(gettime()<e){x=true;self enableinvulnerability();if(self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;}else if(x){x=false;if(flag(\"ok_to_shoot_at_player\"))self disableinvulnerability();}}}\n"
+        // Later on a hit takes 20 at most, the next one counts after 1.2 seconds, and none does while no enemy is near and in sight: boats hit through wrecks.
+        "two_seen(){a=getentarray(\"script_vehicle\",\"classname\");for(i=0;i<a.size;i++){g=a[i];if(isdefined(g.vehicletype)&&(g.vehicletype==\"jap_ptboat\"||g.vehicletype==\"zero\")&&g.health>0&&distance(g.origin,level.plane_a.origin)<4500&&sighttracepassed(self geteye(),g.origin+(0,0,60),false,level.plane_a))return true;}return false;}\n"
+        "two_new(){self endon(\"death\");s=\"\";e=0;x=false;h=self.health;l=0;c=0;r=true;while(1){wait .05;if(!isdefined(self.current_seat))continue;t=gettime();if(self.current_seat!=s||(isdefined(self.in_transition)&&self.in_transition)){s=self.current_seat;e=t+6000;}if(t>c){c=t+500;r=self two_seen();}"
+        "if(self.health>0&&self.health<h){if(t<l||!r)self.health=h;else{if(h-self.health>20)self.health=h-20;l=t+1200;}}if(t<e&&self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;h=self.health;"
+        "if(t<e||t<l||!r){x=true;self enableinvulnerability();}else if(x){x=false;if(flag(\"ok_to_shoot_at_player\"))self disableinvulnerability();}}}\n"
 #ifdef WAWSS_TEST
         // notes for the log only: what is told to player 2 alone is not on the screen
         "two_say(t){p=get_players();if(p.size>1)p[1] iprintln(t);}\n"
 #endif
         "two_go(){p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
+        // the seat is still taken: tied to the boat until it is free, or it flies away from under player 2
+        "two_hold(p,q,s,v){if(q.current_seat!=s)return;b=spawn(\"script_model\",p.origin);b setmodel(\"tag_origin\");b.angles=p.angles;b linkto(v);p playerlinktoabsolute(b,\"tag_origin\");while(q.current_seat==s)wait .05;p unlink();b delete();}\n"
         "two_best(n){v=level.plane_a;o=two_a(get_players()[1]);s=[];s[0]=\"pby_frontgun\";s[1]=\"pby_leftgun\";s[2]=\"pby_backgun\";s[3]=\"pby_rightgun\";a=getentarray(\"script_vehicle\",\"classname\");w=0;b=self.current_seat;for(k=0;k<4;k++){if(s[k]==o||(k==2&&(!isdefined(level.two_b)||isdefined(level.two_s))))continue;t=0;if(s[k]==self.current_seat)t=.5;"
         "for(i=0;i<a.size;i++){g=a[i];if(!isdefined(g.vehicletype)||(g.vehicletype!=\"jap_ptboat\"&&g.vehicletype!=\"zero\")||g.health<=0)continue;d=g.origin-v.origin;e=length(d);y=angleclamp180(vectortoangles(d)[1]-v.angles[1]-k*90);if(e<8000&&y<60&&y>-60)t+=2-e/8000;}if(t>w){w=t;b=s[k];}}"
 #ifdef WAWSS_TEST
@@ -408,7 +413,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     const bool w = script_swap(text, "/*\r\n\tlevel.scr_anim[\"fletcher\"]", "*/\r\n}", 1500,
         "}\ntwo_w(s){f=\"pby_frontgun\";t=&\"PBY_FLY_SWITCH_REAR\";if(s==f)t=&\"PBY_FLY_SWITCH_FRONT\";if(s==\"pby_leftgun\")t=&\"PBY_FLY_SWITCH_LEFT\";if(s==\"pby_rightgun\")t=&\"PBY_FLY_SWITCH_RIGHT\";"
         "h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
-        "q=level.player;c=self.current_seat;j=0;for(i=0;i<200&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(10-i/20)+\") \");wait .05;}while(s!=f&&c!=f&&q.current_seat==s&&!q.in_transition)wait .05;h destroy();k destroy();}\n"
+        "q=level.player;c=self.current_seat;j=0;for(i=0;i<200&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(10-i/20)+\") \");wait .05;}while(q.current_seat==s&&two_a(q)!=c)wait .05;h destroy();k destroy();}\n"
         // where player 1 is, goes, or is told to go
         "two_a(q){if(q.in_transition)return q.wanted_seat;if(isdefined(q.need_to_switch)&&q.need_to_switch)return q.required_seat;return q.current_seat;}\n"
         "two_i(e,t){h=two_t(e.alignX,e.x,e.y);h.alignY=e.alignY;h.horzAlign=e.horzAlign;h.vertAlign=e.vertAlign;h.foreground=true;h.fontScale=e.fontScale;h SetText(t);h.alpha=0;h FadeOverTime(1.2);h.alpha=1;"
