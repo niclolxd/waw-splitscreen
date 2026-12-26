@@ -2834,6 +2834,8 @@ extern "C" int on_window(uint32_t* a, int client, int window) {  // a[0]: x; 1: 
   static bool told[8];
   if (window >= 0 && window < 8 && !told[window] && g_viewsShown > 1) told[window] = true, logf("message window %d at %d %d, kinds %d %d, size %.2f, %d %d %d", window, int(a[0]), int(a[1]), int(a[2]), int(a[3]), double(reinterpret_cast<float&>(a[5])), int(a[7]), int(a[8]), int(a[9]));
 #endif
+  // "Objective completed" and what comes with it: older lines go up, and in the lower pictures the uppermost was cut off by the edge
+  if (window == 0 && g_viewsShown > 1 && g_splitMission && int(a[1]) > 0 && int(a[1]) < 60) a[1] += 18;
   if (window != kSubtitles || g_viewsShown < 2) return 0;
   g_said.window = window, g_said.client = client, g_said.at = GetTickCount();
   memcpy(g_said.a, a, sizeof g_said.a), memcpy(g_said.rgba, reinterpret_cast<const void*>(a[6]), sizeof g_said.rgba);

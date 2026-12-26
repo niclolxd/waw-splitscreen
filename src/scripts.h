@@ -67,18 +67,18 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     if (g_roomy && strlen(text) < kRoomy / 4 * 3) text = strcpy(g_roomy, text);
     const bool a = script_swap(text, "init_callbacks();", "#/", 200, "init_callbacks(); level thread two();");
     const bool b = script_swap(strstr(text, "\nscriptmodel_dump()"), "scriptmodel_dump()", "//*** SPECIAL SETUP FOR SHOWING PRESS / RETAILERS ***//", 2000,
-        "two(){q=spawnstruct();q.current_seat=\"\";level.two_q=q;while(get_players().size<2)wait .05;p=get_players()[1];p endon(\"death\");p thread two_l();q=level.player;while(p.sessionstate!=\"playing\"||q.in_transition)wait .05;wait 1;"
+        "two(){q=spawnstruct();q.current_seat=\"\";level.two_q=q;while(get_players().size<2)wait .05;p=get_players()[1];p endon(\"death\");p thread two_l();level thread two_go();q=level.player;while(p.sessionstate!=\"playing\"||q.in_transition)wait .05;wait 1;"
         "p two_g();p Unlink();p.in_transition=false;v=level.plane_a;s=two_o(q.current_seat);"
         
         "while(1){if(isdefined(p.current_seat)){while(s==p.current_seat){wait .05;level.two_q=p;if(q.current_seat==\"pby_frontgun\")level.two_q=q;s=two_o(two_a(q));}p two_w(s);e=two_o(two_a(q));if(e!=s){s=e;continue;}while(p.save_anim)wait .05;p.wanted_seat=s;p.in_transition=true;"
 #ifdef WAWSS_TEST
-        "iprintln(\"MOVE \"+s);"
+        "two_say(\"MOVE \"+s);"
 #endif
         "if(s==\"pby_frontgun\")p play_transition_to_front(v);else if(s==\"pby_leftgun\")p play_transition_to_left(v);else if(s==\"pby_rightgun\")p play_transition_to_right(v);else p play_transition_to_rear(v);}"
         "n=1;d=level.default_pitch_down;if(s==\"pby_leftgun\")n=2;if(s==\"pby_rightgun\")n=3;if(s==\"pby_backgun\"){n=4;d=level.ventral_turret_pitch;}"
         "while(q.current_seat==s&&!q.in_transition)wait .05;v usevehicle(p,n);p setclientdvar(\"player_view_pitch_down\",d);p DisableTurretDismount();p.current_seat=s;p.in_transition=false;"
 #ifdef WAWSS_TEST
-        "iprintln(\"TWO \"+s);"
+        "two_say(\"TWO \"+s);"
 #endif
         "}}");
     // At the end of a climb the camera jumps behind the gun: the mission lets it glide only for level.player, and only while the stick is pushed.
@@ -88,7 +88,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // The gun for player 2, given that of player 1. In the air one that covers much of the same side, so that both have the same to shoot at: the front gun turns 90 degrees to both sides, those
         // at the sides reach from 50 degrees off the nose to the tail. From the distress call until the boat has left the water (63): the other window, there are people to pull in on both sides.
         "two_o(a){z=level.plane_a.origin[2];if(isdefined(level.player.pacing_moment))level.two_s=1;if(z<250)level.two_s=2;f=isdefined(level.two_s);if(f&&level.two_s==2&&z>400&&!flag(\"pby_out_of_ammo\")){level.two_s=undefined;f=false;}"
-        "if(a==\"pby_frontgun\"||a==\"pby_backgun\"){if(f&&level.two_s==2)return get_players()[1].current_seat;return level.two_d;}"
+        "if(!f&&level.start_point!=\"rescue\"){if(a!=\"pby_frontgun\"&&a!=\"pby_backgun\")level.two_d=a;if(a==\"pby_backgun\"){level.two_b=true;return \"pby_frontgun\";}if(isdefined(level.two_b))return \"pby_backgun\";return \"pby_leftgun\";}if(a==\"pby_frontgun\"||a==\"pby_backgun\"){if(f&&level.two_s==2)return get_players()[1].current_seat;return level.two_d;}"
         "level.two_d=a;if(!f)return \"pby_frontgun\";if(a==\"pby_leftgun\")return \"pby_rightgun\";return \"pby_leftgun\";}\n"
         // what fires the cannon, told only to the one at the front gun
         "two_m(t){a=get_players();for(i=0;i<2;i++)a[i] thread two_n(t);}\n"
@@ -96,11 +96,27 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "h SetText(t);wait 5;h destroy();}\n"
         "two_t(a,x,y){h=newclienthudelem(self);h.x=x;h.y=y;h.alignX=a;h.alignY=\"bottom\";h.fontScale=1.5;h.sort=20;return h;}\n"
         // the start tells where, when and who: player 1 is Locke, player 2 the other gunner Booth calls, Laughlin
+        // Whoever changes guns is not hurt on the way, nor in the first six seconds at the new one: with the glass gone the boats took all the health in less than two.
+        "two_new(){self endon(\"death\");s=\"\";e=0;x=false;while(1){wait .05;if(!isdefined(self.current_seat))continue;if(self.current_seat!=s||(isdefined(self.in_transition)&&self.in_transition)){s=self.current_seat;e=gettime()+6000;}"
+        "if(gettime()<e){x=true;self enableinvulnerability();if(self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;}else if(x){x=false;if(flag(\"ok_to_shoot_at_player\"))self disableinvulnerability();}}}\n"
+#ifdef WAWSS_TEST
+        // notes for the log only: what is told to player 2 alone is not on the screen
+        "two_say(t){p=get_players();if(p.size>1)p[1] iprintln(t);}\n"
+#endif
+        "two_go(){p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
+        "two_best(n){v=level.plane_a;o=two_a(get_players()[1]);s=[];s[0]=\"pby_frontgun\";s[1]=\"pby_leftgun\";s[2]=\"pby_backgun\";s[3]=\"pby_rightgun\";a=getentarray(\"script_vehicle\",\"classname\");w=0;b=self.current_seat;for(k=0;k<4;k++){if(s[k]==o||(k==2&&(!isdefined(level.two_b)||isdefined(level.two_s))))continue;t=0;if(s[k]==self.current_seat)t=.5;"
+        "for(i=0;i<a.size;i++){g=a[i];if(!isdefined(g.vehicletype)||(g.vehicletype!=\"jap_ptboat\"&&g.vehicletype!=\"zero\")||g.health<=0)continue;d=g.origin-v.origin;e=length(d);y=angleclamp180(vectortoangles(d)[1]-v.angles[1]-k*90);if(e<8000&&y<60&&y>-60)t+=2-e/8000;}if(t>w){w=t;b=s[k];}}"
+#ifdef WAWSS_TEST
+        "two_say(\"BEST \"+n+\" \"+b);"
+#endif
+        "return b;}\n"
         "two_l(){while(!isdefined(level.introstring)||level.introstring.size<4)wait .05;e=level.introstring[3];self thread two_i(e,\"Petty Officer Laughlin\");get_players()[0] thread two_i(e,&\"PBY_FLY_INTROSCREEN_NAME\");e.x=-3000;}\n");
     const bool w10 = script_swap(text, "time_until_forced_switch = 3;", "}", 60, "time_until_forced_switch = 10; }");
+    // Nobody is sent to a gun the other one sits at: in the air player 1 goes to the free gun with the most enemies before it, near ones count more, or stays.
     // With both side guns manned nobody has to climb to the other side: both stay, and the story is told that the change is done.
     const bool w11 = script_swap(text, "//-- ADD IN PROPER UI ELEMENTS", "self.need_to_switch = true;", 900,
-        "p=get_players()[1];n=turret_needed;c=self.current_seat;l=\"pby_leftgun\";r=\"pby_rightgun\";if(isdefined(p)&&isdefined(p.current_seat)&&(c==l||c==r)&&(n==l||n==r)&&two_a(p)==n){self.required_seat=c;self.need_to_switch=false;"
+        "p=get_players()[1];n=turret_needed;c=self.current_seat;l=\"pby_leftgun\";r=\"pby_rightgun\";x=false;if(isdefined(p)&&isdefined(p.current_seat)&&two_a(p)==n){if(level.plane_a.origin[2]>250){n=self two_best(n);self.required_seat=n;}x=(n==c||((c==l||c==r)&&(n==l||n==r)&&two_a(p)==n));}"
+        "if(x){self.required_seat=c;self.need_to_switch=false;"
         "wait 3;self notify(\"switching_turret\");wait 2;self notify(\"done_switching_turrets\");return;}"
         "t=&\"PBY_FLY_SWITCH_REAR\";if(n==l)t=&\"PBY_FLY_SWITCH_LEFT\";if(n==r)t=&\"PBY_FLY_SWITCH_RIGHT\";if(n==\"pby_frontgun\")t=&\"PBY_FLY_SWITCH_FRONT\";self thread turret_switch_hud_elem(t,time_until_forced_switch);self.need_to_switch=true;");
     // In both rescues the boats come from one side. More of them for the other side, three at a time for player 2 and two for player 1, on ways the map still has. They count: the story waits for four sunk boats instead of two before it goes on.
@@ -122,7 +138,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_off(){self endon(\"death\");k=false;while(1){wait .1;if(!isdefined(level.plane_a)||level.plane_a.origin[2]>130)continue;d=distance2d(self.origin,level.plane_a.origin);if(d<480){self.attacker=level.undef;self notify(\"death\");return;}if(d<900&&!k){k=true;self setspeed(0,30,30);}if(d>1200&&k){k=false;self resumespeed(20);}}}\n"
         "two_7(p,g){n=getvehiclenode(p,\"targetname\");if(!isdefined(n))return level.two_none;b=spawn_and_path_a_ptboat(n,true,undefined,true);b.notify_level=true;b startpath();if(isdefined(g))b thread manage_ptboat_target(g);"
 #ifdef WAWSS_TEST
-        "iprintln(\"BOAT \"+p);"
+        "two_say(\"BOAT \"+p);"
 #endif
         "return b;}");
     const bool z3 = script_swap(text, "level waittill(\"ptboat_died\"); //-- there are only 2 now", "2 now", 60, "for(i=0;i<3;i++)level waittill(\"ptboat_died\");");
@@ -152,7 +168,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "level thread two_k4((c[0]-f[0]*k,c[1]-f[1]*k,30),(c[0]+f[0]*k,c[1]+f[1]*k,30));wait(4+randomint(5));if(isdefined(level.two_late))wait(7);}}\n"
         "two_k4(o,e){level.two_sh++;"
 #ifdef WAWSS_TEST
-        "iprintln(\"CALM \"+level.two_sh);"
+        "two_say(\"CALM \"+level.two_sh);"
 #endif
         "two_k2(o,e,13);level.two_sh--;}\n"
         // At a gun the game gives the angles of the view as seen from the seat, not from the world.
@@ -161,7 +177,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_hit(){self endon(\"death\");n=0;w=0;v=170;while(n<300){u=self.origin;wait .1;v=(v+distance2d(u,self.origin)*10)*.5;h=0;if(self.origin[2]>0){a=get_players();for(i=0;i<a.size;i++){p=a[i];if(!p attackbuttonpressed()||!isdefined(p.current_seat)||(isdefined(p.in_transition)&&p.in_transition))continue;"
         "e=p geteye();f=anglestoforward(p two_look());o=self.origin+(0,0,15);d=vectordot(o-e,f);if(d<100||d>3000)continue;c=distance(e+f*d,o);"
 #ifdef WAWSS_TEST
-        "if(c<400&&gettime()>w){w=gettime()+500;iprintln(\"AIM p\"+i+\" off \"+int(c)+\" far \"+int(d)+\" hit \"+n);}"
+        "if(c<400&&gettime()>w){w=gettime()+500;two_say(\"AIM p\"+i+\" off \"+int(c)+\" far \"+int(d)+\" hit \"+n);}"
 #endif
         "if(c<85+d*.04)h+=50;}}"
 #ifdef WAWSS_TEST
@@ -171,13 +187,13 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 
         "self.dead=true;"
 #ifdef WAWSS_TEST
-        "iprintln(\"SHARK DEAD\");"
+        "two_say(\"SHARK DEAD\");"
 #endif
         "level thread two_red(self.origin,5);f=anglestoforward((0,self.angles[1],0));o=self.origin;"
         // it glides on with the speed it had, less and less, turns belly up while it slowly gets lower, goes up and down on the swell, lower every time, and is gone
         "if(v<130)v=130;if(v>480)v=480;x=randomint(4);"
 #ifdef WAWSS_TEST
-        "iprintln(\"DIE \"+x);"
+        "two_say(\"DIE \"+x);"
 #endif
         "if(x>0){self two_die(x,o,f,v);return;}v=v*1.7;self moveto((o[0]+f[0]*v,o[1]+f[1]*v,38),3.4,0,3.4);wait .3;self rotateroll(172,3.4,.7,1.6);wait 3.1;o=o+f*v;self moveto((o[0]+f[0]*14,o[1]+f[1]*14,33),2.4,1,1);wait 2.4;"
         "for(i=0;i<6;i++){k=1-2*(i%2);self moveto((o[0]+f[0]*(18+i*5),o[1]+f[1]*(18+i*5),33-i*2+k*5),1.7,.8,.8);self rotateroll(k*8,1.7,.8,.8);wait 1.7;}"
@@ -192,12 +208,12 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "m setanimknobrestart(s[\"float_\"+randomint(4)],1,.35,1);d=1-2*randomint(2);wait .3;m rotateyaw(d*60,.6,.2,.3);wait .9;m rotateyaw(d*-125,.8,.3,.3);wait 1.1;if(c)for(i=0;i<40&&!isdefined(m.go);i++)wait .05;if(c&&!isdefined(m.go)){m setanimknobrestart(s[\"wave_0\"],1,.3,1);wait 25;m delete();return;}"
         "f=anglestoforward((0,randomint(360),0));t=s[\"shark\"];m setanimknobrestart(t,1,.2,.7);"
 #ifdef WAWSS_TEST
-        "iprintln(\"PULL \"+getanimlength(t)+\" far \"+int(distance2d(o,level.plane_a.origin)));"
+        "two_say(\"PULL \"+getanimlength(t)+\" far \"+int(distance2d(o,level.plane_a.origin)));"
 #endif
         "playfx(level._effect[\"zero_part_splash_small\"],(o[0],o[1],64));m thread two_told();m two_sink(61,.35);m two_sink(72,.7);playfx(level._effect[\"zero_part_splash_small\"],(o[0],o[1],64));m thread two_sink(48,2.4);wait .9;level thread two_pool(o+f*10);wait 1.6;m two_sink(26,1.3);m two_sink(-80,2.5);m delete();}\n"
         // These movements push a man out of the water or pull him down at once: his head is kept at the height it should have, whatever they do.
 #ifdef WAWSS_TEST
-        "two_told(){self endon(\"death\");s=\"\";for(i=0;i<14;i++){s=s+\" \"+int(self gettagorigin(\"j_head\")[2]);wait .4;}iprintln(\"UNDER\"+s);}\n"
+        "two_told(){self endon(\"death\");s=\"\";for(i=0;i<14;i++){s=s+\" \"+int(self gettagorigin(\"j_head\")[2]);wait .4;}two_say(\"UNDER\"+s);}\n"
 #else
         "two_told(){}\n"
 #endif
@@ -206,7 +222,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 
         // Three groups along the way of the landing swim for their lives. Two men in the middle of each wave; when the plane is nearly there the sharks come for these.
 #ifdef WAWSS_TEST
-        "two_tell(a,k){g=two_man();m=spawn(\"script_model\",(20000,-30000+k*100,-300));m setmodel(g.model);n=g getattachsize();for(i=0;i<n;i++)m attach(g getattachmodelname(i),g getattachtagname(i));m useanimtree(#animtree);x=level.scr_anim[\"survivor\"][a];m setanimknobrestart(x,1,0,1);t=getanimlength(x);s=\"\";for(i=0;i<10;i++){wait(t/10);s=s+\" \"+int(m gettagorigin(\"j_head\")[2]+300);}iprintln(\"TELL \"+a+\" \"+int(t*10)+\" :\"+s);m delete();}\n"
+        "two_tell(a,k){g=two_man();m=spawn(\"script_model\",(20000,-30000+k*100,-300));m setmodel(g.model);n=g getattachsize();for(i=0;i<n;i++)m attach(g getattachmodelname(i),g getattachtagname(i));m useanimtree(#animtree);x=level.scr_anim[\"survivor\"][a];m setanimknobrestart(x,1,0,1);t=getanimlength(x);s=\"\";for(i=0;i<10;i++){wait(t/10);s=s+\" \"+int(m gettagorigin(\"j_head\")[2]+300);}two_say(\"TELL \"+a+\" \"+int(t*10)+\" :\"+s);m delete();}\n"
 #endif
         // of the four ways to wave only wave_0 is as high in the water as the rest, the others stand 24 higher
         "two_man(){a=getaiarray();g=level.two_none;for(i=0;i<a.size;i++)if(isdefined(a[i].animname)&&a[i].animname==\"survivor\"&&isalive(a[i])&&(!isdefined(g)||randomint(3)==0))g=a[i];return g;}\n"
@@ -217,7 +233,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "level thread two_group((20680,-38140,-15));level thread two_group((22180,-35160,-15));level thread two_group((23373,-35861,-15));}\n"
         "two_group(o){"
 #ifdef WAWSS_TEST
-        "iprintln(\"GROUP \"+int(o[0])+\" \"+int(o[1]));level thread two_ring(o,520,9);level thread two_ring((o[0]+cos(60)*300,o[1]+sin(60)*300,0),300,12);"
+        "two_say(\"GROUP \"+int(o[0])+\" \"+int(o[1]));level thread two_ring(o,520,9);level thread two_ring((o[0]+cos(60)*300,o[1]+sin(60)*300,0),300,12);"
 #endif
         "f=anglestoforward((0,60,0));r=anglestoright((0,60,0));for(i=0;i<10;i++){g=two_man();if(!isdefined(g))return;x=(i%5)*330-760+randomint(200);y=int(i/5)*300-190+randomint(170);p=(o[0]+f[0]*x+r[0]*y,o[1]+f[1]*x+r[1]*y,-15);if(i==2||i==6)level thread two_lost2(g,p,randomint(360),true);else level thread two_crowd(g,(p[0],p[1],8));wait .1;}}\n"
         "two_leave(){self.quiet=true;level thread two_crowd(self,(self.origin[0],self.origin[1],8));self delete();}\n"
@@ -231,14 +247,20 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_show(i){for(k=0;k<12;k++){p=get_players()[i];g=two_man();if(!isdefined(p)||!isdefined(g))return;if(isdefined(p.current_seat)&&!p.in_transition){w=level.plane_a.origin;y=p two_look()[1]+randomint(20)-10;f=anglestoforward((0,y,0));o=(w[0]+f[0]*680,w[1]+f[1]*680,-15);j=75;if(randomint(2))j=-75;f=anglestoforward((0,y+j,0));e=(w[0]+f[0]*760,w[1]+f[1]*760,-15);"
         "if(bullettrace((o[0],o[1],700),(o[0],o[1],75),false,level.undef)[\"fraction\"]==1){"
 #ifdef WAWSS_TEST
-        "iprintln(\"SHOW \"+i);"
+        "two_say(\"SHOW \"+i);"
 #endif
         "level thread two_lost2(g,o,0,true,e);return;}}wait 1;}}\n"
         // Where people swim there are sharks: they go round them. Most of them at the first rescue, few later on.
         "two_rings(){w=level.plane_a;level thread two_late();w waittill(\"switch_for_pby_pt\");wait 3;for(n=0;n<30;n++){if(!isdefined(w)||w.origin[2]>130)return;a=getaiarray();g=level.two_none;c=0;for(i=0;i<a.size;i++){if(!isdefined(a[i].animname)||a[i].animname!=\"survivor\"||isdefined(a[i].fell)||isdefined(a[i].rescue_tag))continue;d=distance2d(a[i].origin,w.origin);if(d<750||d>2000)continue;c++;if(randomint(c)==0)g=a[i];}"
-        "if(isalive(g)){iprintln(\"RING \"+int(distance2d(g.origin,w.origin)));level thread two_ring(g.origin,170+randomint(120),8);}wait(8+randomint(5));if(isdefined(level.two_late))wait 14;}}\n"
+        "if(isalive(g)){"
+#ifdef WAWSS_TEST
+        "two_say(\"RING \"+int(distance2d(g.origin,w.origin)));"
+#endif
+        "level thread two_ring(g.origin,170+randomint(120),8);}wait(8+randomint(5));if(isdefined(level.two_late))wait 14;}}\n"
         "two_late(){level.plane_a waittill(\"speeding_up\");level.two_late=true;}\n"
         "two_ring(o,r,n){d=1-2*randomint(2);a=randomint(360);p=(o[0]+cos(a)*r,o[1]+sin(a)*r,0);m=spawn(\"script_model\",(p[0],p[1],-60));m setmodel(\"greatwhite_shark2\");m.angles=(0,a+90*d,0);m two_fin();for(i=0;i<n&&isdefined(m)&&!isdefined(m.dead);i++){b=a+30*d;q=(o[0]+cos(b)*r*1.155,o[1]+sin(b)*r*1.155,0);a+=60*d;e=(o[0]+cos(a)*r,o[1]+sin(a)*r,0);m two_way(p,q,e,r*1.05/140);p=e;}if(isdefined(m)&&!isdefined(m.dead)){f=anglestoforward(m.angles);m moveto(m.origin+(f[0]*300,f[1]*300,-120),2.5,0,0);wait 2.5;if(isdefined(m)&&!isdefined(m.dead))m delete();}}\n"
+        // Boats at player 2's window on the first way over the ships, where the mission has them all in front of player 1.
+        "two_b2(){v=level.plane_a;if(level.start_point!=\"default\")return;while(v.origin[2]>4500)wait .2;a=[];a[0]=\"5\";a[1]=\"7\";a[2]=\"2\";a[3]=\"4\";for(i=0;i<4;i++){two_7(\"second_pass_pt_boat_\"+a[i]);wait 2.5;}}\n"
         "two_lost4(o){self endon(\"death\");w=level.plane_a;v=w.origin;while(1){wait .25;if(!isdefined(w))return;l=distance2d(w.origin,v)*4;v=w.origin;if(distance2d(v,o)<l*2.7+400)break;}wait(randomfloat(1.4));self thread two_lost3(o);}\n"
         "two_lost3(o){f=anglestoforward((0,randomint(360),0));p=(o[0]-f[0]*760,o[1]-f[1]*760,30);e=(o[0]-f[0]*260,o[1]-f[1]*260,30);r=anglestoright(vectortoangles(f));q=(p[0]+e[0])*.5;s=spawn(\"script_model\",p);s setmodel(\"greatwhite_shark2\");s.angles=vectortoangles(e-p);s two_fin();"
         "s two_way(p,(q+r[0]*200,(p[1]+e[1])*.5+r[1]*200,0),e,1.7);if(!isdefined(s)||isdefined(s.dead))return;self.look=true;s rotatepitch(26,.7);s moveto((o[0],o[1],-170),1.2,.2,0);wait 1.8;if(!isdefined(s)||isdefined(s.dead))return;self.go=true;s delete();}\n"
@@ -283,7 +305,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         script_swap(text, "\nsurvivor_run_swim()", "\nsurvivor_run_swim()", 40,
         "\ntwo_help(){self endon(\"death\");self endon(\"being saved\");self endon(\"got tired\");while(!flag(\"saver_ready\"+self.side))wait .05;p=two_s2(\"pby_\"+self.side+\"gun\");"
 #ifdef WAWSS_TEST
-        "iprintln(\"SAVE \"+self.side+\" \"+(p==level.player));"
+        "two_say(\"SAVE \"+self.side+\" \"+(p==level.player));"
 #endif
         "h=p two_t(\"right\",450,300);h SetText(&\"PBY_FLY_RESCUE\");self thread two_help2(h);while(isdefined(h)){h.alpha=1;if(p==level.player&&flag(\"turret_hud\"))h.alpha=0;wait .05;}}\n"
         "two_help2(h){self waittill_any(\"death\",\"being saved\",\"got tired\");h destroy();}\n"
@@ -294,7 +316,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "q=getstartorigin(self.plane gettagorigin(t),self.plane gettagangles(t),level.scr_anim[\"survivor\"][\"rescue_in_left\"]);d=distance2d(self.origin,q);if(flag(\"rescue_readyleft\")){if(d<w){"
         "two_stop();self.goalradius=32;self notify(\"goal\");while(self.goalradius!=24)wait .05;continue;}}else if(d<120){"
 #ifdef WAWSS_TEST
-        "iprintln(\"THERE \"+int(d));"
+        "two_say(\"THERE \"+int(d));"
 #endif
         "two_stop();self notify(\"goal\");return;}m=1500;if(d<700)m=600;if(d>500)q=q+anglestoforward(self.plane.angles)*u;two_sw(q,m);}}\n"
         // and those who are only there to be seen swim about far out
@@ -304,7 +326,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // Between two animations of a scene nobody has anything to do for a moment, either: only who still has nothing a little later, and never one at the boat or with a shark.
         "two_shot(){self endon(\"being saved\");self endon(\"got tired\");s=self.side;self waittill(\"death\");if(isdefined(self))self unlink();flag_clear(\"rescue_ready\"+s);flag_clear(\"saver_ready\"+s);"
 #ifdef WAWSS_TEST
-        "iprintln(\"SHOT OFF \"+s);"
+        "two_say(\"SHOT OFF \"+s);"
 #endif
         "}\n"
         "two_cry(){self endon(\"death\");self endon(\"two_end\");while(1)self two_an(\"wave_0\");}\n"
@@ -316,7 +338,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_hunt(){a=getentarray(\"ambient_rescue_1_0\",\"targetname\");for(i=0;i<a.size;i++){a[i].origin=(25600+i*150,-31300-i*450,72);if(i>2)a[i].origin=(21600-i*60,-29700-i*500,72);}level.plane_a waittill(\"guy_start_swimming\");wait 1;a=level.amb_surv_group_1;for(i=0;i<a.size;i++)if(isalive(a[i]))a[i] thread two_far();for(n=0;n<20;n++){wait(11+randomint(6));if(!isdefined(level.amb_surv_group_1))continue;a=level.amb_surv_group_1;g=level.two_none;d=1900;for(i=0;i<a.size;i++)if(isalive(a[i])&&!isdefined(a[i].fell)&&distance2d(a[i].origin,level.plane_a.origin)<d){g=a[i];d=distance2d(g.origin,level.plane_a.origin);}"
         "if(!isdefined(g)||d<600||d>=1900||!isalive(g))continue;g.fell=true;g.side=\"right\";"
 #ifdef WAWSS_TEST
-        "iprintln(\"HUNT \"+int(d)+\" z \"+int(g.origin[2]));"
+        "two_say(\"HUNT \"+int(d)+\" z \"+int(g.origin[2]));"
 #endif
         "level thread two_jaw(g,g.origin);}}\n"
         "survivor_run_swim()");
@@ -395,6 +417,9 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     const bool h2 = script_swap(text, "if(!IsDefined(level.switch_time_text))", "level.switch_time_text.x = 450;", 200,
                                 "if(!isdefined(level.switch_time_text)){level.switch_time_text=newclienthudelem(self);}level.switch_time_text.x=450;");
     const bool m = script_swap(text, "level.ads_remind_text SetText( str_ref );", "wait(5);", 80, "level.ads_remind_text SetText(\"\");two_m(str_ref);");
+    // The mission lets the cannon follow the sight for 15 degrees only, and never upwards: at the ships below and the planes above it shot past whatever one aimed at.
+    const bool follows = script_swap(text, "Clamp( pitch_to_use, 0, 15 )", ")", 60, "Clamp( pitch_to_use, -40, 60 )") && script_swap(text, "Clamp( yaw_to_use, -15, 15 )", ")", 60, "Clamp( yaw_to_use, -60, 60 )");
+    if (!follows) logf("Black Cats: the cannon keeps its narrow way");
     int cannon = 0;  // the cannon belongs to whoever sits at the front gun
     if (char* f = strstr(text, "\nplayer_controlled_20mm_cannon()"))
       if (const char* end = strstr(f, "\nClamp("))
@@ -413,7 +438,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 #endif
         "self endon(\"death\");while(1){wait .2;if(flag(\"ok_to_shoot_at_player\"))self DisableInvulnerability();else self EnableInvulnerability();}}\r\n"
 #ifdef WAWSS_TEST
-        "two_t2(){while(1){wait .5;if(getdvar(\"two_safe\")==\"1\"){a=get_players();for(i=0;i<2;i++){a[i].maxhealth=99999;a[i].health=99999;}}h=getdvarint(\"two_hurt\");if(h>0&&h<3){setdvar(\"two_hurt\",\"0\");p=get_players()[h-1];iprintln(\"HURT \"+h+\" \"+p.health);p disableinvulnerability();p dodamage(1000,p.origin+(0,300,50));wait .05;iprintln(\"HEALTH \"+p.health);}}}\r\n"
+        "two_t2(){while(1){wait .5;if(getdvar(\"two_safe\")==\"1\"){a=get_players();for(i=0;i<2;i++){a[i].maxhealth=99999;a[i].health=99999;}}h=getdvarint(\"two_hurt\");if(h>0&&h<3){setdvar(\"two_hurt\",\"0\");p=get_players()[h-1];two_say(\"HURT \"+h+\" \"+p.health);p disableinvulnerability();p dodamage(1000,p.origin+(0,300,50));wait .05;two_say(\"HEALTH \"+p.health);}}}\r\n"
 #endif
     );
     // The front gun has a cannon beside it, which player 1 has for the planes: player 2 gets one at the side guns, too. And planes for it: the attacks from behind that the mission knows,
@@ -427,7 +452,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_v(z,p){if(isdefined(level.two_n)||!isdefined(level.two_s)||level.two_s!=1)return;wait 3;if(!isdefined(z)||two_z2()>7)return;v=level.plane_a;s=get_players()[1].current_seat;"
         "y=angleclamp180(vectortoangles(z.origin-v.origin)[1]-v.angles[1]);if(s==\"pby_rightgun\")y=0-y;if(y<35||y>150||!issubstr(\"pby_leftgun pby_rightgun\",s))return;level.two_n=1;spawn_and_path_a_zero(p,true,true);level.two_n=undefined;"
 #ifdef WAWSS_TEST
-        "iprintln(\"ZERO \"+int(y));"
+        "two_say(\"ZERO \"+int(y));"
 #endif
         "}\r\n");
     const bool g = script_swap(text, "play_engineer_anim(", "\r\n}\r\n", 2000,
@@ -460,7 +485,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_s2(w){a=get_players();for(i=0;i<a.size;i++)if(isdefined(a[i].current_seat)&&a[i].current_seat==w)return a[i];return level.two_none;}\r\n"
         "two_s4(){while(1){wait .05;"
 #ifdef WAWSS_TEST
-        "if(self usebuttonpressed())iprintln(\"USE \"+self.in_transition);"
+        "if(self usebuttonpressed())two_say(\"USE \"+self.in_transition);"
 #endif
         "if(isdefined(self.in_saving_position)&&self.in_saving_position&&self usebuttonpressed()&&!self.in_transition){self.in_saving_position=false;self notify(\"perform_save\");wait 2;}}}\r\n");
     const bool k4 = script_swap(text, "if(level.player.current_seat == seat_wanted)", "return level.undef;", 200, "return two_s2(seat_wanted);");
@@ -477,12 +502,12 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     // where the enemies are, seen from the boat, every two seconds: degrees to the left of the nose, how far, how much higher
     logf("the list of enemies: %d", script_swap(text, "play_legs_anim(", "\r\n}\r\n", 1500,
         "two_e(){q=level.player;v=level.plane_a;level thread two_k();level thread two_dbg();while(1){wait 2;a=getentarray(\"script_vehicle\",\"classname\");n=0;s=\"\";for(i=0;i<a.size;i++){b=a[i];if(b==v||!isdefined(b.vehicletype)||b.health<=0)continue;"
-        "d=b.origin-v.origin;l=length(d);if(l>12000)continue;y=angleclamp180(vectortoangles(d)[1]-v.angles[1]);s+=getsubstr(b.vehicletype,0,6)+\" \"+int(y)+\" \"+int(l)+\" \"+int(d[2])+\";\";n++;if(n==3){iprintln(\"FOE \"+s);s=\"\";n=0;}}"
-        "iprintln(\"FOE \"+s+\"P \"+q.current_seat+\" \"+int(v.origin[2])+\" \"+get_players()[1].current_seat);}}\r\n"
-        "two_eye(){while(1){wait .5;a=get_players();for(i=0;i<a.size;i++){e=a[i] geteye();g=a[i] getplayerangles();o=a[i].origin;iprintln(\"EYE\"+i+\" \"+int(e[0])+\" \"+int(e[1])+\" \"+int(e[2])+\" ang \"+int(g[0])+\" \"+int(g[1])+\" look \"+int(angleclamp180(a[i] two_look()[1]))+\" org \"+int(o[0])+\" \"+int(o[1])+\" \"+int(o[2])+\" v \"+int(level.plane_a.angles[1]));}}}\n"
-        "two_near(){level notify(\"two_near\");level endon(\"two_near\");v=level.plane_a;while(1){wait 3;a=getaiarray();for(i=0;i<a.size;i++){g=a[i];if(distance2d(g.origin,v.origin)>380||g.origin[2]<-5)continue;s=\"NEAR \"+g getentitynumber()+\" z\"+int(g.origin[2])+\" h\"+g.health;if(isdefined(g.animname))s+=\" \"+g.animname;if(isdefined(g.side))s+=\" \"+g.side;if(isdefined(g.hanging_on))s+=\" HANG\";if(isdefined(g.fell))s+=\" FELL\";if(isdefined(g.rescued))s+=\" RESCUED\";if(isdefined(g.sw_t))s+=\" SW\";if(isdefined(g.rescue_tag))s+=\" TAG\";if(isdefined(g.activity))s+=\" \"+g.activity;t=v gettagorigin(\"tag_blister_left_rescue\");s+=\" win\"+int(distance(t,g.origin));iprintln(s);}}}\n"
-        "two_dbg(){level thread two_near();level thread two_eye();while(1){wait 4;g=level.survivors_group_1;if(isdefined(level.survivors_group_2))g=level.survivors_group_2;if(!isdefined(g))continue;s=\"SWIM\";for(i=0;i<g.size;i++)if(isalive(g[i])){d=0;if(isdefined(g[i].goal_pos))d=int(distance2d(g[i].origin,g[i].goal_pos));s+=\" \"+i+getsubstr(g[i].side,0,1)+d;if(g[i].origin[2]>0)s+=\"UP\";}iprintln(s+\" \"+flag(\"rescue_ready\")+flag(\"saver_ready\"));}}\r\n"
-        "two_k(){v=level.plane_a;while(1){wait .5;s=\"BODY\";a=get_players();for(i=0;i<2;i++){e=v.engineer;if(i==0)e=v.engineer2;d=e.origin-v gettagorigin(\"tag_engineer\");s+=\" \"+a[i].current_seat+a[i].in_transition+\" \"+int(vectordot(d,anglestoforward(v.angles)))+\" head \"+int(vectordot(e gettagorigin(\"j_head\")-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)))+\" cam \"+int(vectordot(a[i] geteye()-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)));}iprintln(s);}}\r\n"));
+        "d=b.origin-v.origin;l=length(d);if(l>12000)continue;y=angleclamp180(vectortoangles(d)[1]-v.angles[1]);s+=getsubstr(b.vehicletype,0,6)+\" \"+int(y)+\" \"+int(l)+\" \"+int(d[2])+\";\";n++;if(n==3){two_say(\"FOE \"+s);s=\"\";n=0;}}"
+        "two_say(\"FOE \"+s+\"P \"+q.current_seat+\" \"+int(v.origin[2])+\" \"+get_players()[1].current_seat);}}\r\n"
+        "two_eye(){while(1){wait .5;a=get_players();for(i=0;i<a.size;i++){e=a[i] geteye();g=a[i] getplayerangles();o=a[i].origin;two_say(\"EYE\"+i+\" \"+int(e[0])+\" \"+int(e[1])+\" \"+int(e[2])+\" ang \"+int(g[0])+\" \"+int(g[1])+\" look \"+int(angleclamp180(a[i] two_look()[1]))+\" org \"+int(o[0])+\" \"+int(o[1])+\" \"+int(o[2])+\" v \"+int(level.plane_a.angles[1]));}}}\n"
+        "two_near(){level notify(\"two_near\");level endon(\"two_near\");v=level.plane_a;while(1){wait 3;a=getaiarray();for(i=0;i<a.size;i++){g=a[i];if(distance2d(g.origin,v.origin)>380||g.origin[2]<-5)continue;s=\"NEAR \"+g getentitynumber()+\" z\"+int(g.origin[2])+\" h\"+g.health;if(isdefined(g.animname))s+=\" \"+g.animname;if(isdefined(g.side))s+=\" \"+g.side;if(isdefined(g.hanging_on))s+=\" HANG\";if(isdefined(g.fell))s+=\" FELL\";if(isdefined(g.rescued))s+=\" RESCUED\";if(isdefined(g.sw_t))s+=\" SW\";if(isdefined(g.rescue_tag))s+=\" TAG\";if(isdefined(g.activity))s+=\" \"+g.activity;t=v gettagorigin(\"tag_blister_left_rescue\");s+=\" win\"+int(distance(t,g.origin));two_say(s);}}}\n"
+        "two_dbg(){level thread two_near();level thread two_eye();while(1){wait 4;g=level.survivors_group_1;if(isdefined(level.survivors_group_2))g=level.survivors_group_2;if(!isdefined(g))continue;s=\"SWIM\";for(i=0;i<g.size;i++)if(isalive(g[i])){d=0;if(isdefined(g[i].goal_pos))d=int(distance2d(g[i].origin,g[i].goal_pos));s+=\" \"+i+getsubstr(g[i].side,0,1)+d;if(g[i].origin[2]>0)s+=\"UP\";}two_say(s+\" \"+flag(\"rescue_ready\")+flag(\"saver_ready\"));}}\r\n"
+        "two_k(){v=level.plane_a;while(1){wait .5;s=\"BODY\";a=get_players();for(i=0;i<2;i++){e=v.engineer;if(i==0)e=v.engineer2;d=e.origin-v gettagorigin(\"tag_engineer\");s+=\" \"+a[i].current_seat+a[i].in_transition+\" \"+int(vectordot(d,anglestoforward(v.angles)))+\" head \"+int(vectordot(e gettagorigin(\"j_head\")-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)))+\" cam \"+int(vectordot(a[i] geteye()-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)));}two_say(s);}}\r\n"));
 #endif
 #ifdef WAWSS_TEST
     if (FILE* f = fopen(getenv("WAWSS_DUMP") ? getenv("WAWSS_DUMP") : "nul", "wb")) fwrite(text, 1, strlen(text), f), fclose(f);
