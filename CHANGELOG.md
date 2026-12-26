@@ -2,6 +2,12 @@
 
 ## Not released yet
 
+- Taking aim no longer pulls the sight to an enemy (it came with v0.2.2 and felt spongy); aim assist is again as it was before. In zombies and in the campaign
+- The round Xbox buttons are as large as the PlayStation ones (in the console's fonts they are a tenth smaller)
+- Maps that paint the frame of their whole HUD as one picture (Abandoned School): it was stretched, and round and ammo stood beside their boxes. Both players see it as on the full screen now
+- Menus of maps: with a controller the selection went to entries that were hidden at the moment (Comosea)
+- Maps without a list of their own (mod.arena): the largest file is the map. Of Comosea the wrong one was taken
+- A map that breaks off at its start with "Could not find .." is started once more by itself, as with the other error of this kind (not seen at work yet: it happened once in six starts of Abandoned School)
 - Buttons have the size they have on the consoles, measured in the fonts of the console versions; the D-pad beside the mines, too
 - Zombies, classic view: "Press & hold .. to .." and "Reload" are as large and in the same place as in pictures of the PS3 version
 - Lobby and settings: the text stands in the middle of the highlighted line
@@ -9,7 +15,18 @@
   to draw was full). Each is one picture now
 - Zombies: the D-pad beside the mines is the one of the player's own pad with the direction lit, instead of a tiny one in brackets
 - The simple drawn buttons of older versions are gone; if a picture cannot be read, the name of the button stands there
+- Things a map shows to one player only (the symbols of Abandoned School) are each player's own: player 2 saw those of player 1, or none
+- A menu that a map opens no longer stops the game behind it: the choice was lost (Comosea: "Objectives: Yes" did nothing). The pause menu stops it as before
+- Player 2 sees the lightning over the picture in an electric trap
+- Maps that change the colours through their client script (UGX Cabin): player 2 has them, too
+- A crash of the game after some minutes in maps whose script keeps reporting a mistake (UGX Cabin, after eight): the line for these messages ran over its end
+- Texts of maps that begin left of the middle part of a wide screen (subtitles of UGX Cabin) lost their first letters in a half
 - Tried with a test program: all 27 buttons in four sizes, an Xbox pad and a PlayStation pad for either player
+- Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg
+
+Not tried:
+- Those quests played by hand from start to end; the hidden songs; the Mule Kick lift of Der Berg
+- Known: in the classic view long objective lines of Comosea are cut off at the right edge; at the end of a match the table of points stands in the left half only
 
 ## v0.2.4 (2026-12-25)
 

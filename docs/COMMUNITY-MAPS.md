@@ -8,11 +8,14 @@ measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a m
 
 | Map | Made by | Split screen | Download page | Size |
 |---|---|---|---|---|
+| Abandoned School 1.02 | JBird632 | tested, 10 minutes, 90 fps; its quest works for two | [callofdutyrepo](https://callofdutyrepo.com/2015/06/30/abandoned-school/) | 544 MB |
 | Backlot Revisited R1.1 | ConvictioNDR | tested, 10 minutes, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/05/22/backlot-revisited/) | 408 MB |
 | Black Ops 2 Town Remake | IZaRTaX | tested, round 3, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/06/05/black-ops-2-town-remake/) | 466 MB |
 | Cargo (beta) | FreeFall | tested, 10 minutes, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/02/16/zombie-cargo/) | 356 MB |
 | Clinic of Evil | IZaRTaX | tested, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/06/22/clinic-of-evil/) | 446 MB |
 | Das Herrenhaus 1.2 | sethnorris | tested, 10 minutes, 90 fps; 60 of 60 on a Steam Machine | [callofdutyrepo](https://callofdutyrepo.com/2016/02/01/das-herrenhaus/) | 375 MB |
+| Der Berg 1.1a | c.h.n | tested, 10 minutes, 90 fps; Electric Cherry works for two | [callofdutyrepo](https://callofdutyrepo.com/2017/02/11/derberg/) | 372 MB |
+| Empty Walls | BazookaJimmy | tested, 10 minutes, 80 to 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2023/01/02/empty-walls/) | 133 MB |
 | Leviathan v1.2 | AwesomePieMan | tested, 10 minutes, and played by hand, 90 fps; its quest works for two | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
 | Lockdown | JBird632 | tested, 10 minutes, 90 fps; the other player can look white | [callofdutyrepo](https://callofdutyrepo.com/2014/01/01/lockdown/) | 293 MB |
 | Nacht der Untoten Reimagined 2.1 | ProRevenge | tested, 10 minutes, 90 fps | [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/nacht-der-untoten-reimagined-version-2-1/7467/), [callofdutyrepo](https://callofdutyrepo.com/2015/07/12/nacht-der-untoten-reimagined/) | 294 MB |
@@ -20,6 +23,8 @@ measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a m
 | Shi No Mori 2.0 | ERAWEX | tested, round 3, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2020/06/14/shi-no-mori-nacht-der-untoten-reborn/) | 771 MB |
 | TMG Castle | Quizz | tested, 10 minutes, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2014/10/13/tmg-castle/) | 386 MB |
 | TMG Castle Defence (comes with TMG Castle) | Quizz | tested, 10 minutes, 80 to 90 fps; its questions are answered with the controllers | as above | |
+| UGX Cabin 1.1 | W1NG3D | tested, 10 minutes, 90 fps; its story works for two | [callofdutyrepo](https://callofdutyrepo.com/2011/06/30/ugx-cabin/) | 115 MB |
+| UGX Comosea 1.1.2 | treminaor (UGX) | tested, 10 minutes, 80 to 90 fps; its objectives work for two | [callofdutyrepo](https://callofdutyrepo.com/2012/10/29/comosea/) | 323 MB |
 
 The maps are the work of their makers and are not part of this project; there are no copies of them here. The pages above belong to others: we have not checked the files behind them
 for viruses, so do that before running an installer. Many maps are gone from the web by now. If a link is dead or a map does not work, please open an issue with its name and `wawss.log`.

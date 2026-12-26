@@ -70,7 +70,7 @@ Start: `wawss.exe -game FOLDER -split -map nazi_zombie_prototype`. Pads: src/pad
 
 Texts: 0x6f5f10 draws (colour in ecx), 0x6e8da0 measures (text in eax), 0x5c7530 names the key of a command (room in eax): src/buttons.h puts our button
 pictures there. The game keeps numbers in xmm registers across such calls: put them back.
-Menus: they follow the pointer only. 0x208e920 (+0x834 open ones, +0x874 how many), entries at menu +0x11c (+4 place, +0x4c, +0x50, +0xb4 type, +0xfc action);
+Menus: they follow the pointer only. Does an entry show now ("visible when")? 0x5ce930, entry in eax, client in edi. 0x208e920 (+0x834 open ones, +0x874 how many), entries at menu +0x11c (+4 place, +0x4c, +0x50, +0xb4 type, +0xfc action);
 0x475890 key event. Bit 0x10 of 0x3058424: a menu is open. The pause shows the picture of who paused, on the full screen.
 
 Start: Steam's wrapper unlocks the code from the front to the end while the program begins: check places up to the end before patching. Several threads ask
@@ -141,6 +141,10 @@ What the server tells one player alone (texts in client +0x33c*4 + (n & 127) * 0
 - `SetClientDvar` is message `v NAME "VALUE" ..`; the client puts it into the one set of settings (0x45a870). Player 2's lie in `src/told.h` and are in place while their half is made. A setting: flags
   +8 (0x4000 made by a map), kind +0xa (0 yes/no, 1 number, 5 whole number, 7 text), value +0x10. Left out: what server or renderer read (`r_`, `bg_`, `perk_`, `player_`), and `cg_fov`.
 - 0x47a300 (x alone) and 0x47a450 (x, y, w, h) turn units into pixels; kinds 1 left, 2 middle, 3 right.
+- Elements of maps go through 0x44c070 instead (structure in eax, kinds in edx: bits 3 to 5 across, 0 to 2 down); kind 0, the 4:3 area, is worked out right there.
+- Client scripts run for player 1 only. What the server tells them ("9 0 WORD", setClientSysState) comes for player 2 as well; WORD as the name of a vision set is set for player 2 by the mod.
+- 0x94c9a0: the line being put together for the developer window, 512 characters, the count at 0x94cba0; without a line break it grew until the game crashed (guard at 0x471656; "!lines 400 0" in a test build shows it).
+- The menus a map opens are the 32 of `asked_name`; the server must go on while one is open, or its answer never arrives.
 - The game does not take a view of exactly 90 degrees from player 1 in tests that set it; 91 works.
 - Tests: the clean-up of one run closes the game of the next if that starts too soon. Wait for the script, not only for the program.
 - A script that runs 2500 ms without a wait is ended (0x6962e8, looked at only when a loop jumps back) and the game stands still meanwhile: "potential infinite loop in script" on channel 0x17

@@ -66,7 +66,9 @@ void maps_find() {
       if (map.empty() || !is_file(dir + "\\" + map + ".ff")) continue;
       g_maps.push_back({map, map_title(quoted_behind(arena, "longname", at_, end), map, mod), mod, nullptr}), any = true;
     }
-    if (any) continue;  // without a usable list: the file that is none of the usual others
+    if (any) continue;  // without a usable list: the largest file that is none of the usual others (Comosea has small ones beside it: a room to dress in, the credits)
+    std::string best;
+    uint64_t most = 0;
     WIN32_FIND_DATAA g;
     const HANDLE i = FindFirstFileA((dir + "\\*.ff").c_str(), &g);
     if (i == INVALID_HANDLE_VALUE) continue;
@@ -75,10 +77,10 @@ void maps_find() {
       n.resize(n.size() - 3);
       const auto ends = [&](const char* e) { return n.size() > strlen(e) && !_stricmp(n.c_str() + n.size() - strlen(e), e); };
       if (!_stricmp(n.c_str(), "mod") || !_strnicmp(n.c_str(), "localized_", 10) || ends("_patch") || ends("_load")) continue;
-      g_maps.push_back({n, map_title("", n, mod), mod, nullptr});
-      break;
+      if (const uint64_t size = uint64_t(g.nFileSizeHigh) << 32 | g.nFileSizeLow; size > most) most = size, best = n;
     } while (FindNextFileA(i, &g));
     FindClose(i);
+    if (most) g_maps.push_back({best, map_title("", best, mod), mod, nullptr});
   } while (FindNextFileA(h, &f));
   FindClose(h);
   std::sort(g_maps.begin() + kOwnMaps, g_maps.end(), [](const MapEntry& a, const MapEntry& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });

@@ -210,10 +210,11 @@ extern float g_hudScale;
 extern bool g_joinSoon;
 void go_to(int player, float x, float y, float z, float yaw);
 void give(int player, const char* name);
+void quest_line(const char* line);
 void go_near(int player);
 extern bool g_angles;
 extern bool g_strong;
-void nuke();
+void nuke(); void many_lines(int, bool);
 void heaps_tell();
 uintptr_t setting(const char* name);
 extern bool g_marksLog;
@@ -302,6 +303,7 @@ void mailbox() {
     if (char a[64], c[64]; sscanf(lines[i], "!mod %63[^|]|%63s", a, c) == 2) g_lobby.playing = false, mod_load(a, c);
     if (char a[64], c[64]; sscanf(lines[i], "!mod2 %63[^|]|%63s", a, c) == 2) g_lobby.open = false, g_lobby.playing = g_lobby.joined = true, mod_load(a, c);  // for two
     if (!strcmp(lines[i], "!nuke")) nuke();
+    if (int n, guard; sscanf(lines[i], "!lines %d %d", &n, &guard) == 2) many_lines(n, guard);
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
     if (!strcmp(lines[i], "!strong1")) g_strong = g_strong1 = true, g_weakNow = true;
@@ -322,6 +324,7 @@ void mailbox() {
       for (int k = 0; k < 2; k++)
         for (int o = 0x20ac; o < at<int>(0x23d4aec); o += 4)
           if (int& v = at<int>(at<uintptr_t>(0x23d4ae8) + k * at<int>(0x23d4aec) + o); v == 500) logf("points of player %d at %x", k + 1, o), v = 20000;
+    quest_line(lines[i]);
     if (sscanf(lines[i], "!near %d", &b) == 1) go_near(b);
     if (char what[64]; sscanf(lines[i], "!give %d %63s", &b, what) == 2) give(b, what);
     if (float x, y, z, yaw; sscanf(lines[i], "!go %d %f %f %f %f", &b, &x, &y, &z, &yaw) == 5) go_to(b, x, y, z, yaw);
@@ -622,7 +625,7 @@ extern "C" void on_error(const int* a) {  // a[0] from where, a[1] kind, a[2] te
   t[sizeof t - 1] = 0;
   if (!t[0]) return;  // a change of map ends the old one this way, without a text
   logf("GAME ERROR %d from %x, player 2's half %d: %s", a[1], a[0], g_inP2, t);
-  if (a[1] == 5) g_scriptError = true;
+  if (a[1] == 5 || (a[1] == 1 && !strncmp(t, "Could not find ", 15))) g_scriptError = true;  // the second: "Could not find label 'main' in script ..", the same thing in Abandoned School
 }
 __attribute__((naked)) void hook_error() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_error; addl $4, %esp; popal; jmp *_g_errorOn"); }
 #ifdef WAWSS_TEST
@@ -741,6 +744,19 @@ void take_snapshot() {  // the newest picture of the server for player 2
   if (said++ < 3) logf("snapshot %d of player 2: %d entities, %d players, %d actors, %d small; player %d", g_snapTime, n[0], n[1], n[2], n[3], in<int>(s, 0x104));
 #endif
 }
+// A script can hide a thing from one player (setInvisibleToPlayer): the server leaves it out of that player's pictures. In Abandoned School every player sees a symbol of their own on the
+// monitors. The world of both comes from player 1's pictures, so player 2 saw that of player 1. The server's things: 0x176c6f0, 0x378 each, +0x120 one bit for each player who does not
+// get it. What only player 2 gets is added to the list (on_got_snapshot), and in each half the things not meant for that player are marked "not drawn" for as long as it is made.
+bool hidden_from(int thing, int client) { return client >= 0 && at<uint32_t>(0x176c6f0 + uintptr_t(thing) * 0x378 + 0x120) >> (client & 31) & 1; }
+int g_hidden[64], g_hiddenCount = 0;
+void hidden_show() {
+  while (g_hiddenCount > 0) at<uint32_t>(0x35d39f0 + uintptr_t(g_hidden[--g_hiddenCount]) * 0x2d4 + 0xd8) &= ~0x20u;
+}
+void hidden_hide(int client) {
+  hidden_show();
+  for (int i = 4; i < 0x3ff && g_hiddenCount < 64; i++)
+    if (uint32_t& flags = at<uint32_t>(0x35d39f0 + uintptr_t(i) * 0x2d4 + 0xd8); hidden_from(i, client) && !(flags & 0x20)) flags |= 0x20, g_hidden[g_hiddenCount++] = i;
+}
 // In a scene a player is tied to an invisible thing, each to their own, and the server sends it to that player alone. The world comes from player 1's pictures of the server, so
 // player 2's was missing: their view was made up instead and tilted to and fro 20 times a second. It is added here. Everything else is in both lists.
 extern "C" void on_got_snapshot(uint8_t* s) {  // player 1's, just copied (0x674436)
@@ -754,7 +770,7 @@ extern "C" void on_got_snapshot(uint8_t* s) {  // player 1's, just copied (0x674
   for (int i = 0; i < have && i < 0x400; i++) {
     const uint8_t* e = reinterpret_cast<const uint8_t*>(list + uintptr_t((first + i) % length) * 0x118);
     const int number = *reinterpret_cast<const int*>(e);
-    if (number < 4 || !(*reinterpret_cast<const int*>(e + 8) & 0x20)) continue;  // not drawn: only such a one can be for player 2 alone
+    if (number < 4 || number >= 0x3ff || (!(*reinterpret_cast<const int*>(e + 8) & 0x20) && !hidden_from(number, 0))) continue;  // not drawn, or hidden from player 1: only such a one can be for player 2 alone
     int& n = in<int>(s, 0x20b8);
     int place = 0;
     while (place < n && in<int>(s, 0xe4cc + place * 0x118) < number) place++;
@@ -784,6 +800,7 @@ extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the
 #endif
   static int things[2] = {-1, -1}, trees[2] = {};
   if (g_second < 0 || !at<uintptr_t>(0x46de3b0)) return;
+  hidden_hide(g_inP2 ? g_second : 0);
   uint8_t* const both[2] = {s, at<uint8_t*>(0x34732e0)};
   for (int k = 0; k < 2; k++) {
     const uintptr_t body = 0x35d39f0 + uintptr_t(k ? g_second : 0) * 0x2d4;
@@ -822,6 +839,16 @@ void look_message(const char* t) {  // behind "d "; numbers in hex, as 0x459690
 }
 // What else is for the eyes of one player: hands hidden or shown again, blur, drops of water, shaking, burning, electrified. The game's own reader (0x45ac30) does them in
 // player 2's own state; the text is cut into words (0x594ca0) and given back as it does it for player 1 (0x45b8a0).
+// Some maps change the colours of the picture through their client script ("9 0 ugx_cabin": it waits for that word and sets the vision set of the same name). There is one client script,
+// player 1's: for player 2 the vision set is set here, over two seconds as such scripts do it.
+void word_look(const char* t) {  // behind "9 "
+  char name[48], path[80];
+  if (sscanf(t, "%*d %47s", name) != 1 || strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != strlen(name)) return;
+  snprintf(path, sizeof path, "vision/%s.vision", name);
+  if (!reinterpret_cast<const char* (*)(const char*)>(0x596600)(path)) return;
+  Look& l = g_looks[0];
+  snprintf(l.text, sizeof l.text, "\\%d\\%s 2000", g_second, name), l.fresh = true;
+}
 char g_sights[32][128];
 int g_sightCount = 0;
 void sight_message(const char* text) {
@@ -918,6 +945,7 @@ void own_out() {
   g_inP2 = false;
 }
 extern "C" int own_snapshots() {  // instead of 0x674480 in player 2's half
+  hidden_show();
   if (!g_inP2) return 0;
   const int was = in<int>(g_snaps[g_snapNow ^ 1], 8), next = in<int>(g_snaps[g_snapNow], 8), now = at<int>(0x351df34);
   float f = next > was ? float(now - was) / float(next - was) : 1.f;
@@ -960,6 +988,34 @@ void saved_part(int player) {  // which part of the saved screen the effects of 
   const Box b = box_of(player, w, h);
   t[0] = float(b.x) / float(w), t[1] = float(b.y) / float(h), t[2] = float(b.w) / float(w), t[3] = float(b.h) / float(h);
 }
+// Some maps (Abandoned School) paint the frame of their whole HUD as one picture over all of the screen. In a half it was stretched, and the numbers stood beside their boxes. With such
+// a map everything stands as on the full screen, and the picture is drawn in three parts that keep their shape: left, middle, right, at the lower edge.
+DWORD g_frameSeen = 0;
+bool g_framed = false;
+void frame_place(float* p, float w, float h) {  // the edges as on the full screen, in the size of this half
+  float t[18];
+  const float sw = float(at<int>(0x3bed830)), sh = float(at<int>(0x3bed834));
+  place_(t, 0, 0, sw, sh);
+  p[0] = p[1] = fminf(p[0], w * sh / (480 * sw)), p[4] = 1 / p[0], p[5] = 1 / p[1];
+  const float k = p[1] * 480 / sh;
+  p[12] = t[12] * k, p[13] = t[13] * k, p[14] = w - (sw - t[14]) * k, p[15] = h - (sh - t[15]) * k;
+}
+extern "C" int on_frame(const uint32_t* a) {  // a[1..4] x, y, w, h, [5..8] the part of the picture, [9] colour, [10] material; 1: drawn here
+  const float* const f = reinterpret_cast<const float*>(a);
+  const float* const p = &at<float>(0x957318);
+  if (g_viewsShown < 2 || !a[10] || f[3] < p[10] - 2 || f[4] < p[11] - 2) return 0;
+  const char* const name = *reinterpret_cast<const char* const*>(a[10]);
+  if (!name || strncmp(name, "hud_back", 8)) return 0;
+  g_frameSeen = GetTickCount();
+  if (!g_framed) return 1;  // the places follow with the next picture
+  const float tall = 480 * p[1], wide = tall * float(at<int>(0x3bed830)) / float(at<int>(0x3bed834)), h = fminf(tall, p[11]);
+  for (int i = 0; i < 3; i++)
+    reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, uint32_t, uint32_t)>(0x6f58e0)((p[10] - wide) / 2 * float(i) + wide / 3 * float(i), p[11] - h, wide / 3, h, float(i) / 3, 1 - h / tall, float(i + 1) / 3, 1, a[9], a[10]);
+  return 1;
+}
+__attribute__((naked)) void hook_frame() {  // 0x44cd1c, instead of 0x6f58e0
+  __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_frame; addl $4, %esp; testl %eax, %eax; popal; jz 1f; ret; 1: pushl $0x6f58e0; ret");
+}
 void hud_place(int player) {  // -1: the whole screen
   saved_part(player);
   float* p = &at<float>(0x957318);
@@ -976,6 +1032,8 @@ void hud_place(int player) {  // -1: the whole screen
   p[12] = edge, p[13] = edge, p[14] = w - edge, p[15] = h - edge;
   if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12], p[15] -= 0.0895f * h * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50);  // on the console everything stands further inside
   else if (g_splitMission) p[12] += 0.02f * h * (1 - whole), p[14] = w - p[12], p[15] -= 47 * p[1] * (1 - whole);  // the console's HUD counts on the edge of a TV
+  g_framed = g_frameSeen && GetTickCount() - g_frameSeen < 1000;
+  if (g_framed) frame_place(p, w, h);
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
 }
 
@@ -994,7 +1052,18 @@ __attribute__((naked)) void hook_place_x() {  // 0x47a300: structure in eax, kin
 __attribute__((naked)) void hook_place_all() {  // 0x47a450: width at ecx, x at edx; structure and kinds on the stack
   __asm__("pushal; pushl 40(%esp); pushl %edx; pushl 44(%esp); call _on_place; addl $12, %esp; popal; jmp *_g_placeAll");
 }
+extern "C" { void* g_placeHud = nullptr; }
+extern "C" void on_place_hud(const float* p, int kinds, int align, float* x) {  // a wide screen has 107 units left of the 4:3 area, a half hardly any: texts from there lost their beginning (UGX Cabin)
+  if (g_viewsShown < 2 || p != &at<float>(0x957318) || (kinds >> 3 & 7) || (align >> 2 & 3) || *x >= 0 || *x <= -107) return;
+  const float most = p[16] / p[0] - 4;
+  *x = most > 0 ? *x * most / 107 : -most;
+}
+__attribute__((naked)) void hook_place_hud() {  // 0x44c070: structure in eax, kinds in edx; how it is aligned, x, y, w, h on the stack
+  __asm__("pushal; leal 40(%esp), %ecx; pushl %ecx; pushl 40(%esp); pushl %edx; pushl %eax; call _on_place_hud; addl $16, %esp; popal; jmp *_g_placeHud");
+}
 bool install_place() {
+  static const uint8_t hud[] = {0x8b, 0xca, 0xc1, 0xf9, 0x03};
+  if (!detour(0x44c070, hud, sizeof hud, reinterpret_cast<void*>(hook_place_hud), &g_placeHud)) return false;
   static const uint8_t x[] = {0xff, 0x24, 0x8d, 0x84, 0xa3, 0x47, 0x00}, all[] = {0x8b, 0x44, 0x24, 0x04, 0xf3, 0x0f, 0x10, 0x05, 0x78, 0xb6, 0x82, 0x00};
   return detour(0x47a300, x, sizeof x, reinterpret_cast<void*>(hook_place_x), &g_placeX) && detour(0x47a450, all, sizeof all, reinterpret_cast<void*>(hook_place_all), &g_placeAll);
 }
@@ -1742,7 +1811,8 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
     ask_note(text);
     if (text[0] == 'v' && text[1] == ' ') told_message(text + 2);
     if (text[0] == 'd' && text[1] == ' ') look_message(text + 2);
-    if (text[0] && strchr("{}|A0XUWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
+    if (text[0] == '9' && text[1] == ' ') word_look(text + 2);
+    if (text[0] && strchr("(){}|A0XUWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
   }
   at<int>(cl + 0x443d * 4) = newest;  // all received
 }
@@ -1812,55 +1882,6 @@ static_assert(sizeof(AimIn) == 0x30);
 __attribute__((naked)) void aim_(const AimIn*, AimOut*) {  // 0x4036c0: input in esi, output in edi
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %esi; movl 24(%esp), %edi; movl $0x4036c0, %eax; call *%eax; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
-// On the consoles the sight is pulled to an enemy near it at the moment one takes aim. The PC version has the settings for it (aim_autoaim_..) but no longer the code (0x402e60 only
-// clears its notes). Ours: the enemies on the screen stand at 0x8e878c, 0x34 bytes each, the nearest to the middle first: number, box on the screen (-1..1), place to aim at, speed,
-// square of the distance; how many at 0x8e948c. Eye at 0x8e86b4, view angles at 0x8e86c0, half the size of the area that counts at 0x8e869c.
-struct Pull { bool aimed = false; int target = 0x3ff; DWORD until = 0; } g_pull[2];
-void aim_pull(int player, const AimIn* in, AimOut* out) {  // with this player's own state in place
-  Pull& p = g_pull[player];
-  const bool aims = in->buttons & kAim, began = aims && !p.aimed;
-  p.aimed = aims;
-  const int n = at<int>(0x8e948c);
-  const auto target = [](int i) { return 0x8e878cu + uintptr_t(i) * 0x34; };
-  if (!g_set.aim[player] || !aims || n < 0 || n > 64) return void(p.target = 0x3ff);
-  const float w = at<float>(0x8e869c), h = at<float>(0x8e86a0);
-  if (began) {
-    p.target = 0x3ff;
-    for (int i = 0; i < n && p.target == 0x3ff; i++) {
-      const float* const t = &at<float>(target(i));
-      if (t[1] <= w && t[3] >= -w && t[2] <= h && t[4] >= -h && t[11] < 3000.f * 3000.f) p.target = at<int>(target(i)), p.until = GetTickCount() + 350;
-    }
-#ifdef WAWSS_TEST
-    logf("player %d takes aim: %d enemies on the screen, area %.3f %.3f, pulled to %d", player + 1, n, double(w), double(h), p.target);
-#endif
-  }
-  if (p.target == 0x3ff) return;
-  if (int(GetTickCount() - p.until) > 0) return void(p.target = 0x3ff);
-  for (int i = 0; i < n; i++) {
-    if (at<int>(target(i)) != p.target) continue;
-    const float* const t = &at<float>(target(i));
-    const float* const eye = &at<float>(0x8e86b4);
-    const float* const view = &at<float>(0x8e86c0);
-    const float dx = t[5] - eye[0], dy = t[6] - eye[1], dz = t[7] - eye[2], flat = sqrtf(dx * dx + dy * dy);
-    if (flat < 1) return;
-    const float pitch = remainderf(-atan2f(dz, flat) * 57.29578f - view[0], 360), yaw = remainderf(atan2f(dy, dx) * 57.29578f - view[1], 360);
-    if (fabsf(pitch) > 12 || fabsf(yaw) > 12) return void(p.target = 0x3ff);
-    const float part = 1 - expf(-11 * (in->dt < 0.1f ? in->dt : 0.1f));  // most of the way in a fifth of a second
-    out->pitch += pitch * part, out->yaw += yaw * part;
-#ifdef WAWSS_TEST
-    static float first[2];
-    static DWORD tell[2];
-    if (p.until != tell[player]) tell[player] = p.until, first[player] = hypotf(pitch, yaw);
-    if (int(p.until - GetTickCount()) < 25 && first[player] >= 0) logf("sight of player %d: %.2f degrees beside the enemy, then %.2f", player + 1, double(first[player]), double(hypotf(pitch, yaw))), first[player] = -1;
-#endif
-    return;
-  }
-}
-extern "C" void p1_aim(const AimIn* in, AimOut* out) {  // the game's own call for player 1's controller
-  aim_(in, out);
-  if (g_pads[0].on && g_views > 1) aim_pull(0, in, out);
-}
-__attribute__((naked)) void hook_p1_aim() { __asm__("pushal; pushl %edi; pushl %esi; call _p1_aim; addl $8, %esp; popal; ret"); }  // 0x63dd99: input in esi, output in edi
 void aim_apply(int player) {  // aim assist as this player wants it. Following a target is off in the PC version, on the console it is on.
   for (const uintptr_t a : {0x8e9a48u, 0x8e9a20u, 0x8e9a40u})  // aim_lockon_enabled, aim_slowdown_enabled, aim_autoaim_enabled
     if (const uintptr_t v = at<uintptr_t>(a)) at<uint8_t>(v + 0x10) = g_set.aim[player];
@@ -1909,7 +1930,6 @@ UserCmd p2_command(uintptr_t ps, int time) {
     own_in();
     aim_apply(1);
     aim_(&in, &out);
-    aim_pull(1, &in, &out);
     aim_apply(0);
     own_out();
     at<float>(sens + 0x10) = was;
@@ -1940,6 +1960,23 @@ UserCmd p2_command(uintptr_t ps, int time) {
 }
 
 #ifdef WAWSS_TEST
+bool g_noLineGuard = false;
+void many_lines(int n, bool guard) {  // "!lines N 0/1": N messages without a line break, as the script of UGX Cabin sends them
+  g_noLineGuard = !guard;
+  while (n-- > 0) reinterpret_cast<void (*)(int, const char*, ...)>(0x59a2c0)(0x17, "%s", "RandomInt parm: 0  ");
+  logf("lines: in the line now %d", at<int>(0x94cba0));
+  g_noLineGuard = false;
+}
+#endif
+#ifdef WAWSS_TEST
+extern "C" void on_answer() {  // what the server hears from menus
+  const int n = at<int>(0x1f52938);
+  char** const v = at<char**>(0x1f5299c + n * 4);
+  std::string s;
+  for (int k = 0; k < at<int>(0x1f5297c + n * 4) && k < 8; k++) s += std::string(v[k]) + " ";
+  logf("menu answer at the server: %s", s.c_str());
+}
+__attribute__((naked)) void hook_answer() { __asm__("pushal; call _on_answer; popal; pushl $0x4f4a50; ret"); }
 bool g_strong = false;  // "!strong": nobody dies, the ammo does not run out
 void nuke() {  // "!nuke": everything that is not a player and can be hurt dies, as by player 1
   if (!at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
@@ -1958,7 +1995,7 @@ void nuke() {  // "!nuke": everything that is not a player and can be hurt dies,
 }
 void strong_frame() {
   if (!g_strong || !at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
-  static int offset = 0;
+  static int offset = 0x1c8;
   for (int k = 0; k < 2; k++) {
     const int n = k ? g_second : 0;
     const uintptr_t ps = player_state(n), e = at<uintptr_t>(0x23d4ad8) + uintptr_t(n) * at<int>(0x23d4adc);
@@ -2011,6 +2048,32 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
   at<float>(p + 0x20) = x, at<float>(p + 0x24) = y, at<float>(p + 0x28) = z;
   if (player == 2) g_p2.yaw = yaw - at<float>(p + 0x80), g_p2.pitch = -at<float>(p + 0x7c);
   else at<float>(0x307d6d0) = -at<float>(p + 0x7c), at<float>(0x307d6d4) = yaw - at<float>(p + 0x80);
+}
+void quest_line(const char* line) {  // for trying the quests of maps
+  int b = 0, n = 0;
+  if (float a[6]; sscanf(line, "!aim %d %f %f %f %f %f %f", &b, a, a + 1, a + 2, a + 3, a + 4, a + 5) == 7) {  // feet there, eyes on that
+    const float dx = a[3] - a[0], dy = a[4] - a[1], dz = a[5] - a[2] - 60;
+    go_to(b, a[0], a[1], a[2], atan2f(dy, dx) * 57.29578f);
+    const float down = -atan2f(dz, hypotf(dx, dy)) * 57.29578f;
+    if (b == 2) g_p2.pitch = down - at<float>(player_state(g_second) + 0x7c);
+    else at<float>(0x307d6d0) = down - at<float>(player_state(0) + 0x7c);
+  }
+  if (sscanf(line, "!points %d %d", &b, &n) == 2 && g_pointsAt) at<int>(player_state(b == 2 ? g_second : 0) + g_pointsAt) = n;
+  if (float a[4]; sscanf(line, "!things %f %f %f %f", a, a + 1, a + 2, a + 3) == 4) {  // what the server has around a place
+    int o = 0;
+    const float* const me = &at<float>(player_state(0) + 0x20);
+    for (int k = 0; k < 0x370; k += 4)
+      if (const float* const q = &at<float>(0x176c6f0 + uintptr_t(k)); fabsf(q[0] - me[0]) < 0.5f && fabsf(q[1] - me[1]) < 0.5f && fabsf(q[2] - me[2]) < 0.5f) o = k;
+    logf("places of things at +%x", o);
+    for (int k = 0; o && k < 0x3ff; k++) {
+      const float* const q = &at<float>(0x176c6f0 + uintptr_t(k) * 0x378 + uintptr_t(o));
+      if (hypotf(hypotf(q[0] - a[0], q[1] - a[1]), q[2] - a[2]) < a[3]) logf("thing %d at %.0f %.0f %.0f, kind %d, flags %x, hidden from %x", k, double(q[0]), double(q[1]), double(q[2]), at<int>(0x176c6f0 + uintptr_t(k) * 0x378 + 4), at<uint32_t>(0x176c6f0 + uintptr_t(k) * 0x378 + 8), at<uint32_t>(0x176c6f0 + uintptr_t(k) * 0x378 + 0x120));
+    }
+  }
+  if (!strcmp(line, "!hidden"))  // what the scripts hide from one of the two
+    for (int k = 4; k < 0x3ff; k++)
+      if (const uint32_t m = at<uint32_t>(0x176c6f0 + k * 0x378 + 0x120); m)
+        logf("thing %d hidden from %x, at %.0f %.0f %.0f, drawn flags %x", k, m, double(at<float>(0x35d39f0 + k * 0x2d4 + 0x24)), double(at<float>(0x35d39f0 + k * 0x2d4 + 0x28)), double(at<float>(0x35d39f0 + k * 0x2d4 + 0x2c)), at<uint32_t>(0x35d39f0 + k * 0x2d4 + 0xd8));
 }
 #endif
 extern bool g_smooth;
@@ -2219,7 +2282,7 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
     if (part == 72) y -= 23 * k;
   }
   for (const auto& p : kParts)
-    if (p.part == part && p.w == reinterpret_cast<float&>(a[3])) {
+    if (!g_framed && p.part == part && p.w == reinterpret_cast<float&>(a[3])) {
       g_partX += p.x * k, y += p.y * k;
       if (part >= 168) reinterpret_cast<float&>(a[3]) += 8 * k, reinterpret_cast<float&>(a[4]) += 8 * k;  // 36 there
       break;
@@ -2243,6 +2306,7 @@ __attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0
   __asm__("movss %xmm0, _g_partX; pushal; leal 32(%esp), %eax; pushl %eax; call _on_part; addl $4, %esp; popal; movss _g_partX, %xmm0; pushl $0x4529e0; ret");
 }
 __attribute__((naked)) void hook_window();
+void hook_print_line();
 __attribute__((naked)) void hook_said();
 __attribute__((naked)) void hook_score_frame() {  // 0x66904e, instead of 0x5b5bd0: the frame around it, the same order
   __asm__("pushal; leal 52(%esp), %eax; leal 44(%esp), %edx; pushl %eax; pushl %edx; call _on_score_box; addl $8, %esp; popal; pushl $0x5b5bd0; ret");
@@ -2266,13 +2330,18 @@ void once_own_body();
 void once_own_notes();
 bool install_hud() {
   if (!install_place()) logf("places near the middle: FAILED");
+#ifdef WAWSS_TEST
+  patch_call(0x4f4fbc, 0x4f4a50, reinterpret_cast<void*>(hook_answer));
+#endif
+  if (!patch_call(0x44cd1c, 0x6f58e0, reinterpret_cast<void*>(hook_frame))) logf("the frame of a map's own HUD: FAILED");
   if (!patch_call(0x46262b, 0x60f990, reinterpret_cast<void*>(once_own_body)) || !patch_call(0x46263d, 0x442320, reinterpret_cast<void*>(once_own_notes))) logf("body of player 2: FAILED");
   if (!patch_call(0x46248b, 0x672560, reinterpret_cast<void*>(hook_orders))) logf("scenes going on: FAILED");
   if (!patch_call(0x674436, 0x63a490, reinterpret_cast<void*>(hook_got_snapshot))) logf("scenes for player 2: FAILED");
 #ifdef WAWSS_TEST
   patch_call(0x460be3, 0x460420, reinterpret_cast<void*>(hook_tie));
-  for (const uintptr_t q : std::initializer_list<uintptr_t>{0x42b814,0x42b954,0x42baca,0x42bc10,0x42be13,0x42cd1c,0x43d10d,0x43d162,0x43d1bd,0x43d21a,0x44cbf1,0x44cd1c,0x44d20a,0x44d273,0x457337,0x471dde,0x471e67,0x471ec2,0x471f0c,0x471f68,0x5b08d3,0x63b5f4,0x63b69d,0x64513d,0x645183,0x65e82e,0x6ec028,0x6ec077,0x6ec0f5}) patch_call(q, 0x6f58e0, reinterpret_cast<void*>(hook_quad));
+  for (const uintptr_t q : std::initializer_list<uintptr_t>{0x42b814,0x42b954,0x42baca,0x42bc10,0x42be13,0x42cd1c,0x43d10d,0x43d162,0x43d1bd,0x43d21a,0x44cbf1,0x44d20a,0x44d273,0x457337,0x471dde,0x471e67,0x471ec2,0x471f0c,0x471f68,0x5b08d3,0x63b5f4,0x63b69d,0x64513d,0x645183,0x65e82e,0x6ec028,0x6ec077,0x6ec0f5}) patch_call(q, 0x6f58e0, reinterpret_cast<void*>(hook_quad));
 #endif
+  if (!patch_call(0x471656, 0x471260, reinterpret_cast<void*>(hook_print_line))) logf("length of printed lines: FAILED");
   if (!patch_call(0x63b4d0, 0x471260, reinterpret_cast<void*>(hook_said))) logf("wide subtitles: FAILED");
   if (!patch_call(0x5c9265, 0x473c70, reinterpret_cast<void*>(hook_window))) logf("subtitles once: FAILED");
   if (!patch_call(0x66904e, 0x5b5bd0, reinterpret_cast<void*>(hook_score_frame))) logf("the frame of the points: FAILED");
@@ -2282,6 +2351,11 @@ bool install_hud() {
     if (!patch_call(call, 0x44c070, reinterpret_cast<void*>(hook_line_place))) return false;
   static const uint8_t clip[] = {0x83, 0xec, 0x1c, 0xf3, 0x0f, 0x10, 0x00}, reserve[] = {0xa1, 0x1c, 0xe0, 0x51, 0x03, 0x83, 0xec, 0x50}, score[] = {0x83, 0xec, 0x48, 0xa1, 0xe4, 0x20, 0x05, 0x03};
   return detour(0x42cb60, clip, sizeof clip, reinterpret_cast<void*>(hook_clip), &g_clipOn) && detour(0x42bf20, reserve, sizeof reserve, reinterpret_cast<void*>(hook_reserve), &g_reserveOn) && detour(0x668a40, score, sizeof score, reinterpret_cast<void*>(hook_score), &g_scoreOn);
+}
+bool entry_seen(uintptr_t e) {  // 0x5ce930: does the entry show now? Entry in eax, client in edi. Menus of maps have some that come with a choice only ("visible when")
+  int yes;
+  __asm__ volatile("pushl %%edi; xorl %%edi, %%edi; movl $0x5ce930, %%ecx; call *%%ecx; popl %%edi" : "=a"(yes) : "a"(e) : "ecx", "edx", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+  return yes;
 }
 int menu_spots(Spot* out, int most) {
   uintptr_t menu = 0;
@@ -2293,7 +2367,7 @@ int menu_spots(Spot* out, int most) {
     const uintptr_t e = at<uintptr_t>(at<uintptr_t>(menu + 0x11c) + i * 4);
     if (!e || !(at<int>(e + 0x50) & 4) || (at<int>(e + 0x4c) & 0x100000)) continue;
     const int type = at<int>(e + 0xb4);
-    if (!(at<int>(e + 0xfc) || type == 4 || (type >= 6 && type <= 18)) || at<float>(e + 12) <= 0) continue;
+    if (!(at<int>(e + 0xfc) || type == 4 || (type >= 6 && type <= 18)) || at<float>(e + 12) <= 0 || !entry_seen(e)) continue;
     out[n++] = on_screen(&at<float>(e + 4));
 #ifdef WAWSS_TEST
     static int said = 0;
@@ -2598,6 +2672,18 @@ extern "C" int on_window(uint32_t* a, int client, int window) {  // a[0]: x; 1: 
   memcpy(g_said.a, a, sizeof g_said.a), memcpy(g_said.rgba, reinterpret_cast<const void*>(a[6]), sizeof g_said.rgba);
   return 1;
 }
+// The line the game is putting together for its (hidden) developer window has room for 512 characters (0x94c9a0, how many at 0x94cba0). Messages without a line break are put into one line
+// for ever: UGX Cabin reports "RandomInt parm: 0" every two seconds, and after eight minutes the line ran over the window itself and the game crashed. A line that would get too long begins anew.
+extern "C" void on_print_line(const char* text) {
+#ifdef WAWSS_TEST
+  if (g_noLineGuard) return;
+#endif
+  int& count = at<int>(0x94cba0);
+  if (text && count > 0 && size_t(count) + strlen(text) > 0x1e0) count = 0;
+}
+__attribute__((naked)) void hook_print_line() {  // 0x471656
+  __asm__("pushal; pushl %eax; call _on_print_line; addl $4, %esp; popal; pushl $0x471260; ret");
+}
 // With the whole screen for them they can be wide: the breaks inside the texts, made for a narrow column, go: two lines at most, as wide as the game allows (520 of 640 units; more ran over the edges at 1920 x 1080). Where the translated
 // text comes in: 0x63b4d0 (0x471260: text in eax; on the stack client, kind, time, width, 0).
 extern "C" const char* on_said(const char* text, [[maybe_unused]] int* width) {
@@ -2880,7 +2966,7 @@ void pause_frame() {
   if (!v || !s) return;
   if (g_second >= 0 && at<int>(0x305842c) == 10) {
     ours = true;
-    at<int>(v + 0x10) = menu_up() && !ask_open();  // while a map asks something its script has to go on
+    at<int>(v + 0x10) = menu_up() && !ask_open() && !script_menu();  // while a map asks something its script has to go on
   } else if (ours) {  // after the match it stayed on: the main menu had no music, as sounds rest in a pause
     ours = false;
     at<int>(v + 0x10) = at<int>(s + 0x10) = 0;
@@ -3411,7 +3497,6 @@ DWORD WINAPI init(void*) {
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
   logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
-  logf("pulled to an enemy when taking aim: %s", patch_call(0x63dd99, 0x4036c0, reinterpret_cast<void*>(hook_p1_aim)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");

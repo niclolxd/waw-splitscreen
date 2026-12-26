@@ -68,6 +68,15 @@ void ask_look() {  // which menu is in front, and the numbers it takes
   if (g_ask.count) logf("a question for player %d: %s, %d answers; player 2 is asked: %s", g_ask.of2 + 1, g_ask.name.c_str(), g_ask.count, asked_name(g_ask.asked2));
 }
 bool ask_open() { return g_ask.count > 0; }
+// The menu in front is one of those a script opens (the vote of Comosea, a trader): no pause, or the script does not hear the answers.
+bool script_menu() {
+  const uintptr_t m = front_menu();
+  const char* const name = m ? at<const char*>(m) : nullptr;
+  if (!name || !*name || !_stricmp(name, "pausedmenu")) return false;
+  for (int i = 0; i < 32; i++)
+    if (!_stricmp(asked_name(i), name)) return true;
+  return false;
+}
 bool ask_both() { return g_second >= 0 && !g_ask.of2 && g_ask.asked2 >= 0 && !strcmp(asked_name(g_ask.asked2), g_ask.name.c_str()); }
 void ask_say();
 void ask_back() {  // the menu of player 2 goes, that of player 1 comes back
