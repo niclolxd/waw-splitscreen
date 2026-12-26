@@ -424,6 +424,7 @@ void share_frame() {
 float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast and the brightness, plus to the brightness, times the colours lost, times the tint of the dark
 // Black Cats: both change guns at once and meet in the narrow way through the boat. Each leans to the left, turns the shoulder and is jostled, the more the closer they are.
 bool in_the_boat();
+void sail();
 void squeeze(Refdef& r, int half) {
   static float eye[2][3], lean[2];
   static int when[2], last[2];
@@ -3247,6 +3248,26 @@ extern "C" int on_down() {
   return v && at<const char*>(v + 0x10) && !strcmp(at<const char*>(v + 0x10), "pby_fly");
 }
 bool in_the_boat() { return on_down(); }
+// Black Cats: boats for player 2 where the mission has no way for one. A vehicle keeps its place to itself (+0xc0 now, +0xcc before, +0xd8 and +0xe4 the angles) and undoes what a script sets,
+// so they are moved here, straight on. The script tells the time, then for each: number, where it began (x, y), where it heads, when.
+void sail() {
+  if (g_second < 0 || !at<uintptr_t>(0x23d4ad8) || !in_the_boat()) return;
+  const uintptr_t v = setting("two_sail");
+  const char* t = v ? at<const char*>(v + 0x10) : nullptr;
+  int now = 0, used = 0;
+  if (!t || sscanf(t, "%d%n", &now, &used) < 1 || now <= 0) return;
+  int thing, x, y, heads, began;
+  for (t += used; sscanf(t, "%d %d %d %d %d%n", &thing, &x, &y, &heads, &began, &used) == 5; t += used) {
+    if (thing < 1 || thing > 1022) return;
+    const uintptr_t a = at<uintptr_t>(at<uintptr_t>(0x23d4ad8) + uintptr_t(thing) * at<int>(0x23d4adc) + 0x18c);
+    if (!a) continue;
+    const float r = float(heads) * 3.14159265f / 180, f[3] = {cosf(r), sinf(r), 0}, o[3] = {float(x), float(y), 64};
+    for (int i = 0; i < 3; i++) {
+      at<float>(a + 0xcc + i * 4) = o[i] + f[i] * 0.16f * float(now - began), at<float>(a + 0xc0 + i * 4) = o[i] + f[i] * 0.16f * float(now + 50 - began);
+      at<float>(a + 0xd8 + i * 4) = at<float>(a + 0xe4 + i * 4) = i == 1 ? float(heads) : 0;
+    }
+  }
+}
 void start_match(const char* map) {
   char t[500];
   const bool mission = is_mission(map) && mod_now().empty();
@@ -3555,6 +3576,7 @@ void every_frame() {
     g_views = g_second >= 0 ? 2 : 1;
   }
   second_player();
+  sail();
 #ifdef WAWSS_TEST
   mailbox();
   if (static int was = 0; g_healthLog && at<uintptr_t>(0x23d4ad8)) {
