@@ -2212,16 +2212,19 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
   for (const auto& p : kParts)
     if (p.part == part && p.w == reinterpret_cast<float&>(a[3])) g_partX += p.x * k, y += p.y * k;
 }
-void dpad_text(const char* s, float* x, float* y) {  // the cross that belongs to such a thing is a text; the console has it beside, between left and right
-  if (!g_set.classic || g_viewsShown < 2 || g_splitMission || share_of(g_pass) > 0.51f) return;
+bool dpad_text(const char* s, float x, float alpha) {  // the cross that belongs to such a thing is a text, "[+]": a real D-pad of the player's own pad instead, with that direction lit
+  if (g_viewsShown < 2 || g_splitMission || menu_up()) return false;
   char id = 0;
   for (const char* p = s; *p; p++)
     if (*p == '\x01' && p[1]) id = *++p;
-    else if (isalnum(uint8_t(*p))) return;  // a sentence
-  if (id != 'w' && id != 'x') return;
-  const float* p = &at<float>(0x957318);
-  const float from = (*x - p[10] / 2) / p[0], place = id == 'w' ? -74 : 74;
-  if (fabsf(from + 8 - place) < 30) *x += (40 - place) * p[0], *y += 38.5f * p[1];
+    else if (isalnum(uint8_t(*p))) return false;  // a sentence
+  if (id != 'w' && id != 'x') return false;
+  const float* const p = &at<float>(0x957318);
+  const float from = (x - p[10] / 2) / p[0], place = id == 'w' ? -74 : 74;
+  if (fabsf(from + 8 - place) > 30) return false;
+  const bool beside = g_set.classic && share_of(g_pass) < 0.51f;  // the console has it beside, between left and right; else under the picture, as the PC game
+  const float size = beside ? 28 : 20, cx = p[10] / 2 + (beside ? 40 : place) * p[0], cy = p[15] + (beside ? 34 : -4.5f) * p[1];
+  return glyph_draw(id, cx - size / 2 * p[0], cy - size / 2 * p[1], size * p[0], size * p[1], alpha);
 }
 __attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0
   __asm__("movss %xmm0, _g_partX; pushal; leal 32(%esp), %eax; pushl %eax; call _on_part; addl $4, %esp; popal; movss _g_partX, %xmm0; pushl $0x4529e0; ret");

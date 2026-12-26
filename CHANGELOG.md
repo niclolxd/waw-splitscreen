@@ -4,6 +4,7 @@
 
 - Button pictures: after about three of them on the screen everything drawn later was missing, texts too (each was made of hundreds of small rectangles, and the game's list of things
   to draw was full). Each is one picture now
+- Zombies: the D-pad beside the mines is the one of the player's own pad with the direction lit, instead of a tiny one in brackets
 - The simple drawn buttons of older versions are gone; if a picture cannot be read, the name of the button stands there
 - Tried with a test program: all 27 buttons in four sizes, an Xbox pad and a PlayStation pad for either player
 
