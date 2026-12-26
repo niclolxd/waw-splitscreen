@@ -1,5 +1,25 @@
 # Changes
 
+## v0.2.3 (2026-12-25)
+
+- **Leviathan's quest works for two, from its beginning to "You escaped Leviathan".** Its four buttons that count for 3.5 seconds each want no four players: each takes the two of one long side of the room
+- What a map tells one player alone is player 2's own now: the hints of Leviathan ("Press and hold X to pick up ..."), its ammo and equipment, how the gun is held, and parts of the HUD of other
+  maps. Player 2 saw player 1's before
+- Hints that a map puts in the middle by counting from the edge of a wide screen stand in the middle of each half
+- Classic layout: the name of the weapon covered the ammo in maps with a HUD of their own
+- **The game no longer stands still for 2.5 seconds, over and over, on some maps.** With two players and more than four zombies near, a character is to shout something. Where a map has no such
+  recording a script of the game ran in circles until the game ended it (seen on Backlot, 91 pictures a second there now without a gap)
+- Backlot: player 2 was given the points challenge at the very beginning
+- Shi No Mori: a script searched for player 2 without an end at the start (2.5 seconds again), and their names and points were not shown afterwards
+- Nuketown (zm_nuked): hands, guns and cars shone like chrome, white in the sun, for one player as well. The map was published with a help for makers of maps switched on (`r_specularMap 3`,
+  "replace all specular maps"); it is off now
+- Classic layout: mines and what else lies on the D-pad stand in the middle at the lower edge, with the cross beside them, where the console has them
+
+Not tried, or known:
+- The quest was played by a test program that stood at each place at once and shortened the waits (the digger, the souls, the price of the last panels), not by people. Two of the three panels of
+  step 5 have to be hit through windows; that throw was made easier for the test
+- None of the scripts of the other maps asks for more than two players for a quest; those were read, not played
+
 ## v0.2.2 (2026-12-25)
 
 Found by playing the campaign for two by hand, most of it in zombies as well:

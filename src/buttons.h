@@ -156,6 +156,7 @@ extern bool g_hideTexts, g_ours;
 void note_menu_text(const char* s, void* font, float x, float y, float sx, float sy);  // settings.h
 void ammo_text(const float* rgba, const char* s, void* font, float x, float y, float sx, float sy);  // wawss.cpp
 bool score_text(const char* s, void* font, float* y, float* sx, float* sy);  // wawss.cpp
+void dpad_text(const char* s, float* x, float* y);
 extern "C" void on_text(const float* rgba, const char* s, int max, void* font, float x, float y, float sx, float sy, float rot, int style) {
   if (s) note_menu_text(s, font, x, y, sx, sy), ammo_text(rgba, s, font, x, y, sx, sy);
   if (g_hideTexts && !g_ours) return;
@@ -163,6 +164,7 @@ extern "C" void on_text(const float* rgba, const char* s, int max, void* font, f
   char own[128];
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_text(rgba, s, max, font, x, y, sx, sy, rot, style);
+  dpad_text(s, &x, &y);
 #ifdef WAWSS_TEST
   static int said = 0;
   if (!strstr(s, "follow") && said++ < 6) logf("text with a button: \"%s\" at %.0f %.0f, size %.2f %.2f, font %d", s, x, y, sx, sy, *reinterpret_cast<int*>(uintptr_t(font) + 4));

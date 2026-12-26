@@ -13,7 +13,7 @@ measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a m
 | Cargo (beta) | FreeFall | tested, 10 minutes, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/02/16/zombie-cargo/) | 356 MB |
 | Clinic of Evil | IZaRTaX | tested, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/06/22/clinic-of-evil/) | 446 MB |
 | Das Herrenhaus 1.2 | sethnorris | tested, 10 minutes, 90 fps; 60 of 60 on a Steam Machine | [callofdutyrepo](https://callofdutyrepo.com/2016/02/01/das-herrenhaus/) | 375 MB |
-| Leviathan v1.2 | AwesomePieMan | tested, 10 minutes, and played by hand, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
+| Leviathan v1.2 | AwesomePieMan | tested, 10 minutes, and played by hand, 90 fps; its quest works for two | [callofdutyrepo](https://callofdutyrepo.com/2015/03/22/leviathan/) | 432 MB |
 | Lockdown | JBird632 | tested, 10 minutes, 90 fps; the other player can look white | [callofdutyrepo](https://callofdutyrepo.com/2014/01/01/lockdown/) | 293 MB |
 | Nacht der Untoten Reimagined 2.1 | ProRevenge | tested, 10 minutes, 90 fps | [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/nacht-der-untoten-reimagined-version-2-1/7467/), [callofdutyrepo](https://callofdutyrepo.com/2015/07/12/nacht-der-untoten-reimagined/) | 294 MB |
 | Nuketown Remastered 1.2 | Sir Jammy Ege115 | tested, 90 fps | [callofdutyrepo](https://callofdutyrepo.com/2016/09/28/nuketown-remastered/), [UGX-Mods](https://www.ugx-mods.com/forum/map-releases/29/released-nuketown-remastered-1-2/12734) | 484 MB |
@@ -23,3 +23,9 @@ measured on a Ryzen 9 7900X3D with an RX 9070 XT, after the first seconds of a m
 
 The maps are the work of their makers and are not part of this project; there are no copies of them here. The pages above belong to others: we have not checked the files behind them
 for viruses, so do that before running an installer. Many maps are gone from the web by now. If a link is dead or a map does not work, please open an issue with its name and `wawss.log`.
+
+## Leviathan's quest for two
+Where two players need to know more than one:
+- One of you carries the hacker, there is only one. The last step takes 10000 points from its holder four times
+- The step in which a tank fills lasts four minutes, with both standing there; it runs empty while one is away
+- Four buttons in the corners of the room with the test tube, each pressed for 3.5 seconds: press one each on the same short side, run along the long side, press the other one. A barricade closes one of the short ways

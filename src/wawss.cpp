@@ -274,6 +274,7 @@ void mailbox() {
     if (extern int g_runLog; sscanf(lines[i], "!run %d", &g_runLog) == 1) {}
     if (extern int g_onlyLog; sscanf(lines[i], "!only %d", &g_onlyLog) == 1) {}
     if (extern int g_camLog; sscanf(lines[i], "!cam %d", &g_camLog) == 1) {}
+    if (extern bool g_toldOff; !strcmp(lines[i], "!told")) g_toldOff = !g_toldOff;
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);
@@ -618,13 +619,34 @@ extern "C" void on_error(const int* a) {  // a[0] from where, a[1] kind, a[2] te
   if (a[1] == 5) g_scriptError = true;
 }
 __attribute__((naked)) void hook_error() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_error; addl $4, %esp; popal; jmp *_g_errorOn"); }
+#ifdef WAWSS_TEST
+// What the script part of the game prints (channel 0x17): scripts that run 2.5 seconds without a wait are ended by the game (0x6962b0), and the whole game stands still for that time.
+extern "C" { void* g_printOn = nullptr; }
+extern "C" void on_print(int channel, const char* text) {
+  static int n = 0;
+  if (channel == 0x17 && text && n++ < 300) logf("script says: %.300s", text);
+  if (channel == 0x17 && text && text[0] == '@') {  // who called: places in the code, the innermost first
+    const uintptr_t code = at<uintptr_t>(0x3882bb8);
+    uintptr_t frame = at<uintptr_t>(0x3bd470c);
+    char t[400] = "";
+    for (int i = at<int>(0x3bd4708); i > 0 && strlen(t) < 380 && !IsBadReadPtr(reinterpret_cast<void*>(frame), 24); i--, frame -= 0x18) snprintf(t + strlen(t), sizeof t - strlen(t), " %d", int(at<uintptr_t>(frame) - code));
+    logf("called by:%s", t);
+  }
+}
+__attribute__((naked)) void hook_print() { __asm__("pushal; pushl 40(%esp); pushl 40(%esp); call _on_print; addl $8, %esp; popal; jmp *_g_printOn"); }
+#endif
 bool install_buttons() {
+#ifdef WAWSS_TEST
+  static const uint8_t print[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
+  logf("what scripts say: %s", detour(0x59a170, print, sizeof print, reinterpret_cast<void*>(hook_print), &g_printOn) ? "ok" : "FAILED");
+#endif
   static const uint8_t error[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   logf("errors of the game: %s", detour(0x59ac50, error, sizeof error, reinterpret_cast<void*>(hook_error), &g_errorOn) ? "ok" : "FAILED");
   static const uint8_t text[] = {0x8b, 0x44, 0x24, 0x04, 0x80, 0x38, 0x00}, width[] = {0x83, 0xec, 0x08, 0x53, 0x55}, key[] = {0x81, 0xec, 0x00, 0x01, 0x00, 0x00};
   return detour(0x6f5f10, text, sizeof text, reinterpret_cast<void*>(hook_text), &g_bridge[0]) && detour(0x6e8da0, width, sizeof width, reinterpret_cast<void*>(hook_width), &g_bridge[1]) &&
          detour(0x5c7530, key, sizeof key, reinterpret_cast<void*>(hook_key), &g_bridge[2]);
 }
+#include "told.h"
 template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + o); }
 void swap_own() {
   uint8_t* q = g_own;
@@ -854,6 +876,7 @@ void own_in() {
   memcpy(points, reinterpret_cast<void*>(0x352b408), sizeof points);
   swap_own();
   memcpy(reinterpret_cast<void*>(0x352b408), points, sizeof points);
+  told_in();
   g_inP2 = true;
   own_weapons();
   if (g_p2Weapon && at<int>(0x352b584) != g_p2Weapon) at<int>(0x352b584) = g_p2Weapon, at<int>(0x352b588) = at<int>(0x351df34);  // ammo and name are about this one
@@ -884,6 +907,7 @@ void own_weapons() {  // every weapon in one of the two bags has to be prepared 
       set_hands(w, at<uint8_t>(e + 0x14), 0, hands, at<int>(e + 8), at<int>(e + 12), at<int>(e + 16), 1);
 }
 void own_out() {
+  told_out();
   swap_own();
   g_inP2 = false;
 }
@@ -947,6 +971,26 @@ void hud_place(int player) {  // -1: the whole screen
   if (g_set.classic) p[12] = edge + 0.135f * w * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50), p[14] = w - p[12], p[15] -= 0.0895f * h * (1 - whole) * fminf(1.f, float(150 - g_set.hud) / 50);  // on the console everything stands further inside
   else if (g_splitMission) p[12] += 0.02f * h * (1 - whole), p[14] = w - p[12], p[15] -= 47 * p[1] * (1 - whole);  // the console's HUD counts on the edge of a TV
   p[16] = (w - 640 * p[0]) / 2, p[17] = (h - 480 * p[1]) / 2;
+}
+
+// Makers of maps place things near the middle of the screen from its right or left edge ("-458 from the right": the hints of Leviathan), which holds for their 16:9 screen only. In a
+// picture of another shape such a place is counted from the middle, as it was meant: 427 is half of a 16:9 screen in units of 480 for the height.
+extern "C" { void *g_placeX = nullptr, *g_placeAll = nullptr; }
+extern "C" void on_place(const float* p, float* x, int how) {
+  if (g_viewsShown < 2 || p != &at<float>(0x957318) || (how != 1 && how != 3)) return;
+  const float middle = p[10] / 2;
+  if (how == 3 && *x < -340) *x = *x > -700 ? (middle - p[14]) / p[0] + 427 + *x : (p[12] - p[14]) / p[0] + 854 + *x;  // a text in the middle begins far to its left
+  if (how == 1 && *x > 340) *x = *x < 600 ? (middle - p[12]) / p[0] - 427 + *x : (p[14] - p[12]) / p[0] - 854 + *x;
+}
+__attribute__((naked)) void hook_place_x() {  // 0x47a300: structure in eax, kind in ecx, x on the stack
+  __asm__("pushal; leal 36(%esp), %edx; pushl %ecx; pushl %edx; pushl %eax; call _on_place; addl $12, %esp; popal; jmp *_g_placeX");
+}
+__attribute__((naked)) void hook_place_all() {  // 0x47a450: width at ecx, x at edx; structure and kinds on the stack
+  __asm__("pushal; pushl 40(%esp); pushl %edx; pushl 44(%esp); call _on_place; addl $12, %esp; popal; jmp *_g_placeAll");
+}
+bool install_place() {
+  static const uint8_t x[] = {0xff, 0x24, 0x8d, 0x84, 0xa3, 0x47, 0x00}, all[] = {0x8b, 0x44, 0x24, 0x04, 0xf3, 0x0f, 0x10, 0x05, 0x78, 0xb6, 0x82, 0x00};
+  return detour(0x47a300, x, sizeof x, reinterpret_cast<void*>(hook_place_x), &g_placeX) && detour(0x47a450, all, sizeof all, reinterpret_cast<void*>(hook_place_all), &g_placeAll);
 }
 
 // ---- the saved picture behind the effects of a shock ----
@@ -1639,6 +1683,7 @@ bool join() {
       logf("in the world: state %d", at<int>(client(i)));
       g_second = i;
       g_p2New = true;
+      g_told.clear();
       return true;
     }
   return logf("nobody was let in"), false;
@@ -1684,6 +1729,7 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
     int n = 0;
     if (sscanf(text, "a %d", &n) == 1) g_p2.weapon = n;
     ask_note(text);
+    if (text[0] == 'v' && text[1] == ' ') told_message(text + 2);
     if (text[0] == 'd' && text[1] == ' ') look_message(text + 2);
     if (text[0] && strchr("{}|A0XUWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
   }
@@ -2142,7 +2188,9 @@ extern "C" void on_score_box(float* y, float* h) {
 __attribute__((naked)) void hook_score_box() {  // 0x668c64, instead of 0x5b0660: place, x, y, w, h on the stack, colour in ecx, material in eax
   __asm__("pushal; leal 52(%esp), %eax; leal 44(%esp), %edx; pushl %eax; pushl %edx; call _on_score_box; addl $8, %esp; popal; pushl $0x5b0660; ret");
 }
-constexpr struct { int part; float x, y; } kParts[] = {{81, 17.8f, 24.1f}, {103, 60.8f, 28.3f}, {104, 60.8f, 28.3f}, {105, 60.8f, 28.3f}, {106, 60.8f, 28.3f}, {119, 37.2f, 38.8f}};
+constexpr struct { int part; float x, y, w; } kParts[] = {{81, 17.8f, 24.1f, 290}, {103, 60.8f, 28.3f, 24}, {104, 60.8f, 28.3f, 24}, {105, 60.8f, 28.3f, 25}, {106, 60.8f, 28.3f, 25}, {119, 37.2f, 38.8f, 25},
+    {168, 74, 63, 28}, {169, 6, 63, 28}};  // the last row: what lies on the D-pad (left with the mines, right). The console has it closer together, the mines in the middle, at the lower edge ("dpad_ss")
+     // w: a map with a HUD of its own (Leviathan) has other sizes, and its places fit together
 // The console has the parts of the HUD further apart than the PC version. Classic layout: each where the console has it. y, w, h, two kinds of alignment and
 // x, y of the text are the 2nd to 8th on the stack, the number of the part is the 9th; x is in xmm0. In units of 480 for the height of a view.
 extern "C" { float g_partX = 0; }
@@ -2156,7 +2204,18 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
   if (!g_set.classic || g_viewsShown < 2 || g_splitMission) return;  // in a mission the HUD is the console's own
   const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1);  // 0 on the full screen
   for (const auto& p : kParts)
-    if (p.part == part) g_partX += p.x * k, y += p.y * k;
+    if (p.part == part && p.w == reinterpret_cast<float&>(a[3])) g_partX += p.x * k, y += p.y * k;
+}
+void dpad_text(const char* s, float* x, float* y) {  // the cross that belongs to such a thing is a text; the console has it beside, between left and right
+  if (!g_set.classic || g_viewsShown < 2 || g_splitMission || share_of(g_pass) > 0.51f) return;
+  char id = 0;
+  for (const char* p = s; *p; p++)
+    if (*p == '\x01' && p[1]) id = *++p;
+    else if (isalnum(uint8_t(*p))) return;  // a sentence
+  if (id != 'w' && id != 'x') return;
+  const float* p = &at<float>(0x957318);
+  const float from = (*x - p[10] / 2) / p[0], place = id == 'w' ? -74 : 74;
+  if (fabsf(from + 8 - place) < 30) *x += (40 - place) * p[0], *y += 38.5f * p[1];
 }
 __attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0
   __asm__("movss %xmm0, _g_partX; pushal; leal 32(%esp), %eax; pushl %eax; call _on_part; addl $4, %esp; popal; movss _g_partX, %xmm0; pushl $0x4529e0; ret");
@@ -2184,6 +2243,7 @@ __attribute__((naked)) void hook_orders();
 void once_own_body();
 void once_own_notes();
 bool install_hud() {
+  if (!install_place()) logf("places near the middle: FAILED");
   if (!patch_call(0x46262b, 0x60f990, reinterpret_cast<void*>(once_own_body)) || !patch_call(0x46263d, 0x442320, reinterpret_cast<void*>(once_own_notes))) logf("body of player 2: FAILED");
   if (!patch_call(0x46248b, 0x672560, reinterpret_cast<void*>(hook_orders))) logf("scenes going on: FAILED");
   if (!patch_call(0x674436, 0x63a490, reinterpret_cast<void*>(hook_got_snapshot))) logf("scenes for player 2: FAILED");
@@ -3298,6 +3358,10 @@ DWORD WINAPI init(void*) {
   logf("button pictures: %s", install_buttons() ? "ok" : "FAILED");
   g_play = strstr(GetCommandLineA(), "-split") != nullptr;
 #ifdef WAWSS_TEST
+  if (const char* ms = getenv("WAWSS_LIMIT")) {  // how long a script may run without a wait
+    DWORD old;
+    if (at<uint32_t>(0x6962e9) == 2500 && VirtualProtect(reinterpret_cast<void*>(0x6962e9), 4, PAGE_EXECUTE_READWRITE, &old)) at<int>(0x6962e9) = atoi(ms), logf("scripts may run %s ms", ms);
+  }
   if (getenv("WAWSS_MEM")) {
     auto* const at_ = reinterpret_cast<uint8_t*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtAllocateVirtualMemory"));
     uint8_t first[5];
