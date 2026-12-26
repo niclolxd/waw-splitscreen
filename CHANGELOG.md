@@ -27,11 +27,11 @@
 - A crash of the game after some minutes in maps whose script keeps reporting a mistake (UGX Cabin, after eight): the line for these messages ran over its end
 - Texts of maps that begin left of the middle part of a wide screen (subtitles of UGX Cabin) lost their first letters in a half
 - Tried with a test program: all 27 buttons in four sizes, an Xbox pad and a PlayStation pad for either player
-- Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg
+- Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg and its Mule Kick lift (all three teleporters linked, bought by player 2), the hidden songs of Abandoned School and UGX Cabin, the radios of Empty Walls and Nacht der Untoten
 
 Not tried:
 - The new aim assist with real controllers in real hands (tried with a test program for both players: beside zombies and in the mission in the Reichstag the sight went to the enemy)
-- Those quests played by hand from start to end; the hidden songs; the Mule Kick lift of Der Berg
+- Those quests played by hand from start to end; the tune Der Berg plays by chance in its first round
 - Known: in the classic view long objective lines of Comosea are cut off at the right edge; at the end of a match the table of points stands in the left half only
 
 ## v0.2.4 (2026-12-25)
