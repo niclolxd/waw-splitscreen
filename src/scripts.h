@@ -121,13 +121,21 @@ void scripts_repair(char* text) {
         "two_c(){v=level.plane_a;b=spawn(\"script_model\",v.origin);b setmodel(\"tag_origin\");while(1){wait .05;s=self.current_seat;"
         "if(!self fragbuttonpressed()||self.in_transition||(s!=\"pby_leftgun\"&&s!=\"pby_rightgun\")||flag(\"pby_out_of_ammo\"))continue;n=\"2\";if(s==\"pby_rightgun\")n=\"3\";"
         "a=v gettagangles(\"tag_gunner_barrel\"+n);o=v gettagorigin(\"tag_flash_gunner\"+n);f=anglestoforward(a);b unlink();b.origin=o;b.angles=a;b linkto(v);"
-        "playfxontag(level._effect[\"pby_20mm_flash\"],b,\"tag_origin\");magicbullet(\"pby_20mm\",o+f*60,o+f*5000,self);earthquake(.3,.3,self.origin,100);self playrumbleonentity(\"damage_heavy\");wait .25;}}\r\n"
-        "two_v(){q=level.player;n=0;while(1){wait 1;s=self.current_seat;if(!isdefined(level.two_s)||level.two_s!=1||q.current_seat!=\"pby_frontgun\"||q.in_transition||level.plane_a.origin[2]<1500)continue;n++;"
-        "if(n<20||n%7)continue;d=\"left\";if(s==\"pby_rightgun\")d=\"right\";level thread strafe_a_zero(\"back_strafe_\"+d,level.plane_a);}}\r\n");
+        "playfxontag(level._effect[\"pby_20mm_flash\"],b,\"tag_origin\");magicbullet(\"pby_20mm\",o+f*60,o+f*5000,self);earthquake(.3,.3,self.origin,100);self playrumbleonentity(\"damage_heavy\");wait .25;"
+#ifdef WAWSS_TEST
+        "iprintln(\"CANNON\");"
+#endif
+        "}}\r\n"
+        "two_v(z,p){if(isdefined(level.two_n)||!isdefined(level.two_s)||level.two_s!=1)return;wait 3;if(!isdefined(z)||two_z2()>7)return;v=level.plane_a;s=get_players()[1].current_seat;"
+        "y=angleclamp180(vectortoangles(z.origin-v.origin)[1]-v.angles[1]);if(s==\"pby_rightgun\")y=0-y;if(y<35||y>150||!issubstr(\"pby_leftgun pby_rightgun\",s))return;level.two_n=1;spawn_and_path_a_zero(p,true,true);level.two_n=undefined;"
+#ifdef WAWSS_TEST
+        "iprintln(\"ZERO \"+int(y));"
+#endif
+        "}\r\n");
     const bool g = script_swap(text, "play_engineer_anim(", "\r\n}\r\n", 2000,
         "two_h(o,y){h=spawn(\"script_model\",self.origin);h setmodel(\"tag_origin\");h linkto(self,\"tag_engineer\",o,(0,y,0));return h;}\r\n"
         "two_r(a,r,t,h){x=two_x2(a);v=level.plane_a;n=\"tag_engineer\";if(isdefined(h)){v=h;n=\"tag_origin\";}self linkto(v,n,(0,0,0),(0,0,0));self animscripted(\"two\",v gettagorigin(n),v gettagangles(n),x);self setflaggedanimknobrestart(\"two\",x,1,0,r);if(t>0)self setanimtime(x,t);return getanimlength(x);}\r\n"
-        "two_g(){self EnableInvulnerability();self AllowCrouch(false);self AllowProne(false);self.save_anim=false;level thread two_b(self);self thread two_z();self thread two_c();self thread two_v();"
+        "two_g(){self EnableInvulnerability();self AllowCrouch(false);self AllowProne(false);self.save_anim=false;level thread two_b(self);self thread two_z();self thread two_c();"
 #ifdef WAWSS_TEST
         "level thread two_e();"
 #endif
@@ -143,6 +151,8 @@ void scripts_repair(char* text) {
         "two_q(s){self.two_1=self two_h((235,0,0),0);self.two_2=self two_h((197,-175,0),-90);wait .1;self.engineer2=self two_j(s);s Delete();}\r\n"
         "two_j(s){e=s StalingradSpawn();e LinkTo(self,\"tag_engineer\",(0,0,0),(0,0,0));e.animname=\"engineer\";e thread magic_bullet_shield();e animscripts\\shared::placeWeaponOn(e.weapon,\"none\");e.drawoncompass=0;e.name=undefined;return e;}\r\n"
         "two_f(w){switch(w){case \"frontleft\":case \"frontright\":return \"pass ftol\";case \"frontback\":return \"pass pass\";case \"leftfront\":case \"rightfront\":return \"ltof\";case \"leftright\":return \"ltor\";case \"leftback\":case \"rightback\":return \"ltov\";case \"backfront\":return \"vtof ltof\";}return \"\";}\r\n");
+    // The story's Zeros come to player 1's gun. One that passes on player 2's side has a wingman three seconds behind.
+    const bool j6 = script_swap(strstr(text, "\nspawn_and_path_a_zero(") ? strstr(text, "\nspawn_and_path_a_zero(") : text, "//plane thread spawn_and_attach_shark();", "//plane thread spawn_and_attach_shark();", 60, "level thread two_v(plane,path);");
     const bool j3 = script_swap(text, "zero_strafe_getaway_part_1(", "\r\n}\r\n", 2000,
         "two_p(q){f=\"\";while(1){if(q.in_transition&&f!=\"\"){t=two_u(q.wanted_seat);k=strtok(two_f(f+t),\" \");n=0;for(i=0;i<k.size;i++)n+=getanimlength(two_x2(k[i]));r=n/two_len(f,t);"
         "for(i=0;i<k.size&&q.in_transition;i++){o=undefined;if(f==\"front\"&&i==0)o=level.plane_a.two_1;self two_r(k[i],r,(k.size-1)*i*.4*(k[i]==\"ltof\"),o);wait getanimlength(two_x2(k[i]))/r-.1;}while(q.in_transition)wait .05;}"
@@ -150,6 +160,7 @@ void scripts_repair(char* text) {
     const bool j4 = script_swap(text, "ptboat_test_run(", "\r\n}\r\n", 2000,
         "two_len(f,t){if(f==\"back\")f=\"rear\";if(t==\"back\")t=\"rear\";return getanimlength(level.scr_anim[\"player_hands\"][\"pby_\"+f+\"_to_\"+t]);}\r\n"
         "two_u(s){if(s==\"pby_frontgun\")return \"front\";if(s==\"pby_leftgun\")return \"left\";if(s==\"pby_backgun\")return \"back\";return \"right\";}\r\n"
+        "two_z2(){a=getentarray(\"script_vehicle\",\"classname\");z=0;for(i=0;i<a.size;i++)if(isdefined(a[i].vehicletype)&&a[i].vehicletype==\"zero\"&&a[i].health>0)z++;return z;}\r\n"
         "two_x2(a){x=level.scr_anim[\"engineer\"][a];if(isarray(x))x=x[0];return x;}\r\n");
 #ifdef WAWSS_TEST
     // where the enemies are, seen from the boat, every two seconds: degrees to the left of the nose, how far, how much higher
@@ -159,7 +170,7 @@ void scripts_repair(char* text) {
         "iprintln(\"FOE \"+s+\"P \"+q.current_seat+\" \"+int(v.origin[2])+\" \"+get_players()[1].current_seat);}}\r\n"
         "two_k(){v=level.plane_a;while(1){wait .5;s=\"BODY\";a=get_players();for(i=0;i<2;i++){e=v.engineer;if(i==0)e=v.engineer2;d=e.origin-v gettagorigin(\"tag_engineer\");s+=\" \"+a[i].current_seat+a[i].in_transition+\" \"+int(vectordot(d,anglestoforward(v.angles)))+\" head \"+int(vectordot(e gettagorigin(\"j_head\")-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)))+\" cam \"+int(vectordot(a[i] geteye()-v gettagorigin(\"tag_engineer\"),anglestoforward(v.angles)));}iprintln(s);}}\r\n"));
 #endif
-    logf("Black Cats for two: %d %d, glide %d %d, bodies %d, cannon %d %d, own button %d %d %d, health %d, cannon and planes %d %d, bodies %d %d %d %d %d", a, b, c, d, e, m, cannon, w, h1, h2, x, y, g, j1, j2, j3, j4, j5);
+    logf("Black Cats for two: %d %d, glide %d %d, bodies %d, cannon %d %d, own button %d %d %d, health %d, cannon and planes %d %d, bodies %d %d %d %d %d, wingmen %d", a, b, c, d, e, m, cannon, w, h1, h2, x, y, g, j1, j2, j3, j4, j5, j6);
   }
   // A script that takes health from a player takes it from their full health, too. For the Wunderwaffe, fired at one's own feet, nobody had thought
   // of that: from then on health came back only up to what was left, with or without Juggernog.
