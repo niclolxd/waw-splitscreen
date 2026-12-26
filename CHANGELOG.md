@@ -1,5 +1,18 @@
 # Changes
 
+## v0.2.4 (2026-12-25)
+
+- **The buttons in hints, menus and labels are pictures, as on the consoles**: the mod carries its own drawings of every button, in an Xbox set and a
+  PlayStation set, and draws the one that belongs to the controller in that player's hands (DualSense or DualShock 4: cross, circle, square, triangle,
+  L1..R3; Xbox pads and the Steam Controller: A, B, X, Y, LB..RT). With two different pads each half follows its own.
+- A picture of your own is used instead when it lies in `<game>\glyphs\xbox\...` or `<game>\glyphs\ps3\...` (same file names, PNG). None is needed:
+  the mod works without that folder.
+
+Not tried:
+- The PlayStation pictures were seen in the lobby and the Xbox ones in the lobby and hints; the D-pad cross of the equipment row is drawn by the
+  zombie HUD, not looked at with the new pictures
+
+
 ## v0.2.3 (2026-12-25)
 
 - **Leviathan's quest works for two, from its beginning to "You escaped Leviathan".** Its four buttons that count for 3.5 seconds each want no four players: each takes the two of one long side of the room

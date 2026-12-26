@@ -139,6 +139,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
 bool g_fakeOn = false;
+int g_psGlyphs = -1;  // !psglyph 0|1: which set of button pictures the hints name, whatever pad is in hand
 #endif
 bool g_menuOf2 = false;
 WORD g_heldFromMenu[2] = {};
@@ -260,6 +261,11 @@ void mailbox() {
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
     if (!strcmp(lines[i], "!join")) join();
+    if (sscanf(lines[i], "!psglyph %d", &b) == 1) g_psGlyphs = b;  // which set of button pictures the hints name
+    if (!strcmp(lines[i], "!glyphs"))  // which button pictures read, and how big they come out (file or carried inside the mod)
+      for (const char* p = "ABCDabcdefghijklmnouvwxyzsq"; *p; p++)
+        for (int ps = 0; ps < 2; ps++)
+          if (const Glyph* g = glyph_for(*p, ps)) logf("glyph %c %s %d x %d", *p, ps ? "ps3" : "xbox", g->w, g->h);
     if (!strcmp(lines[i], "!diff")) {  // player 1: as the server has it, as it arrives
       int n = 0;
       for (int o = 0x40; o < 0x20ac && n < 60; o += 4) {
@@ -603,6 +609,10 @@ bool pad_for_hints(bool* playstation) {
   const Pad& p = g_pads[g_inP2 ? 1 : 0];
   *playstation = slot_ps(p.slot);
 #ifdef WAWSS_TEST
+  if (g_psGlyphs >= 0) {
+    *playstation = g_psGlyphs == 1;
+    return true;
+  }
   if (g_inP2 || g_fakeOn) return true;
 #endif
   return p.on;

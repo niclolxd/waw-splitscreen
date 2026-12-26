@@ -1,4 +1,4 @@
-# WaW Split-Screen
+﻿# WaW Split-Screen
 
 Local 2-player split-screen (Nazi Zombies and the campaign) with controllers for the PC version of Call of Duty: World at War (2008, Steam, version 1.7). The
 console versions had it, the PC version did not.
@@ -8,6 +8,7 @@ console versions had it, the PC version did not.
 - the campaign for two, from v0.2.0 on: 13 missions with checkpoints, difficulty and competitive scoring (new: nobody has played one from beginning to end yet)
 - one above the other, side by side, or "Classic": the two pictures just as on the console
 - each player with their own controller (with vibration), gun, HUD, points and settings
+- button pictures as on the consoles (our own drawings, inside the mod; pictures of your own in `<game>\glyphs\xbox` or `<game>\glyphs\ps3` are used instead when they are there)
 - the look of the console: contrast and shadows, the slides when somebody pauses, dies or returns, button pictures in menus and hints
 - played offline; nothing is sent to other players
 - maps made by players, from v0.1.2 on: [tested ones with download pages](docs/COMMUNITY-MAPS.md)
