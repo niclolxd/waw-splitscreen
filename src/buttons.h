@@ -1,222 +1,28 @@
-// Controller buttons as pictures inside texts, drawn by us from small rectangles (no pictures of the game).
+// Controller buttons as pictures inside texts.
 // Anywhere in a text, "\x01" and a letter stand for a button. The game's text drawing (0x6f5f10) and measuring (0x6e8da0) leave room for it.
-//   PlayStation: a cross, b circle, c square, d triangle; Xbox: A B C(X) D(Y)
-//   e L1, f R1, g L2, h R2, i LB, j RB, k LT, l RT, m L3, n R3, u/v/w/x D-pad up/down/left/right, y Create, z Back, s Start, o Options
 #pragma once
 #include "pads.h"
 #include <cmath>
 #include <cstring>
-struct ButtonRun { uint16_t x, y, w, h; float rgba[4]; };
-struct ButtonPic { char id = 0; bool ps = false; int size = 0, n = 0; ButtonRun* runs = nullptr; };
-// The button pictures travel inside the mod (src/glyphs_data.h, made by tools/make-glyphs.sh from assets/glyphs; our own drawings).
-// A picture of the player's own in <game>\glyphs\xbox\A.png or <game>\glyphs\ps3\cross.png is used instead when it is there.
-// Read once with the decoder of Windows (WIC, also in Wine/Proton); without a picture the button is drawn.
-#include <wincodec.h>
-#include <objbase.h>
-#include "glyphs_data.h"
-extern char g_dir[MAX_PATH];
 bool pad_for_hints(bool* playstation);
-struct Glyph { int w = 0, h = 0; float* px = nullptr; };  // premultiplied RGBA
-bool glyph_style(char id) {  // true: PlayStation picture. Letters that both pads share follow the pad of the half being drawn
-  if (strchr("abcdefghyo", id)) return true;
-  if (strchr("ABCDijklzs", id)) return false;
+void ui_rect(float x, float y, float w, float h, const float* rgba);
+#define GLYPH_TABLE 0x64
+#define GLYPH_MATERIAL 0x70
+#define GLYPH_IMAGE 0x30
+#define GLYPH_TEXTURE 4
+#define GLYPH_ENTRY_IMAGE 12
+#ifdef WAWSS_TEST
+#define GLYPH_TEST
+#endif
+const void* glyph_like() { return reinterpret_cast<void* (*)(const char*, int)>(0x6e9c00)("white", 3); }
+void glyph_quad(float x, float y, float w, float h, const float* c, void* material) {
+  reinterpret_cast<void (*)(float, float, float, float, float, float, float, float, const float*, void*)>(0x6f58e0)(x, y, w, h, 0, 0, 1, 1, c, material);
+}
+bool glyph_pad_ps() {
   bool ps = false;
   return pad_for_hints(&ps) && ps;
 }
-const char* glyph_file(char id, bool ps) {
-  static const struct { char id; const char *xbox, *ps3; } names[] = {
-      {'A', "A", nullptr}, {'B', "B", nullptr}, {'C', "X", nullptr}, {'D', "Y", nullptr}, {'a', nullptr, "cross"}, {'b', nullptr, "circle"},
-      {'c', nullptr, "square"}, {'d', nullptr, "triangle"}, {'e', nullptr, "L1"}, {'f', nullptr, "R1"}, {'g', nullptr, "L2"}, {'h', nullptr, "R2"},
-      {'i', "LB", nullptr}, {'j', "RB", nullptr}, {'k', "LT", nullptr}, {'l', "RT", nullptr}, {'m', "LS", "L3"}, {'n', "RS", "R3"},
-      {'u', "dpad_up", "dpad_up"}, {'v', "dpad_down", "dpad_down"}, {'w', "dpad_left", "dpad_left"}, {'x', "dpad_right", "dpad_right"},
-      {'y', nullptr, "select"}, {'o', nullptr, "start"}, {'z', "back", nullptr}, {'s', "start", nullptr}, {'q', "LS", "L3"}};
-  for (const auto& n : names)
-    if (n.id == id) return ps ? n.ps3 : n.xbox;
-  return nullptr;
-}
-const GlyphFile* glyph_embedded(const char* key) {  // the mod's own picture for "xbox/A" or "ps3/cross"
-  for (const GlyphFile& f : kGlyphFiles)
-    if (!strcmp(f.name, key)) return &f;
-  return nullptr;
-}
-Glyph glyph_decode(IWICImagingFactory* f, IWICBitmapDecoder* d) {
-  Glyph g;
-  IWICBitmapFrameDecode* fr = nullptr;
-  IWICFormatConverter* cv = nullptr;
-  UINT w = 0, h = 0;
-  if (SUCCEEDED(d->GetFrame(0, &fr)) && SUCCEEDED(f->CreateFormatConverter(&cv)) &&
-      SUCCEEDED(cv->Initialize(fr, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
-      SUCCEEDED(cv->GetSize(&w, &h)) && w && h && w <= 1024 && h <= 1024) {
-    auto* raw = static_cast<uint8_t*>(malloc(size_t(w) * h * 4));
-    g.px = static_cast<float*>(malloc(sizeof(float) * w * h * 4));
-    if (raw && g.px && SUCCEEDED(cv->CopyPixels(nullptr, w * 4, w * h * 4, raw))) {
-      for (UINT i = 0; i < w * h; i++) {
-        const float a = raw[i * 4 + 3] / 255.f;
-        for (int k = 0; k < 3; k++) g.px[i * 4 + k] = raw[i * 4 + k] / 255.f * a;
-        g.px[i * 4 + 3] = a;
-      }
-      g.w = int(w), g.h = int(h);
-    } else {
-      free(g.px);
-      g.px = nullptr;
-    }
-    free(raw);
-  }
-  if (cv) cv->Release();
-  if (fr) fr->Release();
-  return g;
-}
-Glyph glyph_load(const char* path, const char* key) {  // the player's own file first, else the picture inside the mod
-  Glyph g;
-  const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  IWICImagingFactory* f = nullptr;
-  IWICBitmapDecoder* d = nullptr;
-  if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_IWICImagingFactory, reinterpret_cast<void**>(&f)))) {
-    wchar_t wpath[MAX_PATH + 40];
-    bool opened = false;
-    if (MultiByteToWideChar(CP_ACP, 0, path, -1, wpath, MAX_PATH + 40) && GetFileAttributesW(wpath) != INVALID_FILE_ATTRIBUTES) {
-      opened = SUCCEEDED(f->CreateDecoderFromFilename(wpath, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d));
-    } else if (const GlyphFile* e = glyph_embedded(key)) {
-      IStream* s = nullptr;
-      if (HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, e->size)) {
-        if (void* p = GlobalLock(h)) {
-          memcpy(p, e->data, e->size);
-          GlobalUnlock(h);
-        }
-        if (SUCCEEDED(CreateStreamOnHGlobal(h, TRUE, &s)) && SUCCEEDED(f->CreateDecoderFromStream(s, nullptr, WICDecodeMetadataCacheOnDemand, &d))) opened = true;
-        if (s) s->Release();
-      }
-    }
-    if (opened) g = glyph_decode(f, d);
-    if (d) d->Release();
-    f->Release();
-  }
-  if (SUCCEEDED(com)) CoUninitialize();
-  return g;
-}
-const Glyph* glyph_for(char id, bool ps) {
-  static Glyph cache[2][128];
-  static bool tried[2][128];
-  const int i = uint8_t(id) & 127;
-  if (!tried[ps][i]) {
-    tried[ps][i] = true;
-    if (const char* name = glyph_file(id, ps)) {
-      char path[MAX_PATH + 40], key[64];
-      snprintf(path, sizeof path, "%sglyphs\\%s\\%s.png", g_dir, ps ? "ps3" : "xbox", name);
-      snprintf(key, sizeof key, "%s/%s", ps ? "ps3" : "xbox", name);
-      cache[ps][i] = glyph_load(path, key);
-    }
-  }
-  return cache[ps][i].px ? &cache[ps][i] : nullptr;
-}
-float drawn_aspect(char id) { return strchr("efghijkl", id) ? 1.55f : strchr("yzs", id) ? 2.6f : id == 'o' ? 3.f : 1.f; }
-float button_aspect(char id) {
-  if (const Glyph* g = glyph_for(id, glyph_style(id))) return float(g->w) / g->h;
-  return drawn_aspect(id);
-}
-const char* button_label(char id) {
-  static const struct { char id; const char* text; } labels[] = {
-      {'A', "A"}, {'B', "B"}, {'C', "X"}, {'D', "Y"}, {'e', "L1"}, {'f', "R1"}, {'g', "L2"}, {'h', "R2"}, {'i', "LB"}, {'j', "RB"},
-      {'k', "LT"}, {'l', "RT"}, {'m', "L3"}, {'n', "R3"}, {'y', "CREATE"}, {'z', "BACK"},
-      {'s', "START"}, {'o', "OPTIONS"}, {'q', "L"}};
-  for (const auto& l : labels)
-    if (l.id == id) return l.text;
-  return nullptr;
-}
-bool button_sample(char id, float u, float v, float* c) {  // u, v: -1..1 over the height; color at that point
-  auto set = [&](float r, float g, float b, float a) { c[0] = r; c[1] = g; c[2] = b; c[3] = a; return true; };
-  const float au = fabsf(u), av = fabsf(v), r = sqrtf(u * u + v * v);
-  if (strchr("uvwx", id)) {  // D-pad with one arm lit
-    if (!((au < 0.32f && av < 0.95f) || (av < 0.32f && au < 0.95f))) return false;
-    const bool lit = id == 'u' ? v < -0.32f : id == 'v' ? v > 0.32f : id == 'w' ? u < -0.32f : u > 0.32f;
-    return lit ? set(1, 1, 1, 1) : set(0.35f, 0.36f, 0.4f, 0.9f);
-  }
-  const float asp = drawn_aspect(id);
-  if (asp > 1.f) {  // shoulder buttons and others: a rounded plate
-    const float qx = au - (asp - 0.4f), qy = av - 0.45f;
-    const float d = sqrtf((qx > 0 ? qx * qx : 0) + (qy > 0 ? qy * qy : 0));
-    if (d > 0.4f) return false;
-    return d > 0.27f ? set(0.82f, 0.84f, 0.88f, 0.95f) : set(0.09f, 0.1f, 0.13f, 0.9f);
-  }
-  if (r > 0.98f) return false;
-  switch (id) {
-    case 'a': if (au < 0.46f && av < 0.46f && (fabsf(u - v) < 0.19f || fabsf(u + v) < 0.19f)) return set(0.49f, 0.72f, 1.f, 1); break;
-    case 'b': if (fabsf(r - 0.43f) < 0.095f) return set(1.f, 0.38f, 0.38f, 1); break;
-    case 'c': { const float m = au > av ? au : av; if (m > 0.27f && m < 0.45f) return set(0.95f, 0.55f, 0.8f, 1); break; }
-    case 'd': { const float w = v - 0.08f, e = 0.866f * au - 0.5f * w, m = w > e ? w : e; if (m > 0.13f && m < 0.31f) return set(0.3f, 0.9f, 0.65f, 1); break; }
-  }
-  return r > 0.86f ? set(0.62f, 0.64f, 0.7f, 0.95f) : set(0.09f, 0.1f, 0.13f, 0.9f);
-}
-const ButtonPic& button_pic(char id, int size) {
-  static ButtonPic cache[48];
-  static int next = 0;
-  const bool ps = glyph_style(id);
-  for (const auto& p : cache)
-    if (p.id == id && p.ps == ps && p.size == size) return p;
-  ButtonPic& p = cache[next++ % 48];
-  free(p.runs);
-  p = ButtonPic{};
-  p.id = id;
-  p.ps = ps;
-  p.size = size;
-  const Glyph* g = glyph_for(id, ps);
-  const float asp = g ? float(g->w) / g->h : drawn_aspect(id);
-  const int h = size, w = int(size * asp + 0.5f);
-  p.runs = static_cast<ButtonRun*>(malloc(sizeof(ButtonRun) * size_t(w * h)));
-  if (!p.runs) return p;
-  for (int y = 0; y < h; y++) {
-    const int row = p.n;
-    for (int x = 0; x < w; x++) {
-      float sum[4] = {};
-      if (g) {  // the picture's pixels that fall into this one, averaged by area; scaled to 16 like the drawn samples
-        const float x0 = float(x) * g->w / w, x1 = float(x + 1) * g->w / w, y0 = float(y) * g->h / h, y1 = float(y + 1) * g->h / h;
-        float area = 0;
-        for (int sy = int(y0); sy < g->h && sy < y1; sy++)
-          for (int sx = int(x0); sx < g->w && sx < x1; sx++) {
-            const float cover = (fminf(sx + 1.f, x1) - fmaxf(float(sx), x0)) * (fminf(sy + 1.f, y1) - fmaxf(float(sy), y0));
-            const float* q = g->px + (sy * g->w + sx) * 4;
-            for (int k = 0; k < 4; k++) sum[k] += q[k] * cover;
-            area += cover;
-          }
-        if (area > 0)
-          for (int k = 0; k < 4; k++) sum[k] *= 16 / area;
-      } else
-        for (int s = 0; s < 16; s++) {
-          float c[4];
-          const float u = ((x + (s % 4 + 0.5f) / 4) / w * 2 - 1) * asp, v = (y + (s / 4 + 0.5f) / 4) / h * 2 - 1;
-          if (!button_sample(id, u, v, c)) continue;
-          for (int k = 0; k < 3; k++) sum[k] += c[k] * c[3];
-          sum[3] += c[3];
-        }
-      if (sum[3] < 0.8f) continue;
-      float c[4];
-      for (int k = 0; k < 3; k++) c[k] = floorf(sum[k] / sum[3] * 24 + 0.5f) / 24;
-      c[3] = floorf(sum[3] / 16 * 16 + 0.5f) / 16;
-      ButtonRun* last = p.n > row ? &p.runs[p.n - 1] : nullptr;
-      if (last && last->x + last->w == x && !memcmp(last->rgba, c, sizeof c)) {
-        last->w++;
-        continue;
-      }
-      ButtonRun& r = p.runs[p.n++];
-      r = {uint16_t(x), uint16_t(y), 1, 1, {c[0], c[1], c[2], c[3]}};
-    }
-    // equal pieces under each other become one
-    int keep = row;
-    for (int i = row; i < p.n; i++) {
-      bool joined = false;
-      for (int j = 0; j < row && !joined; j++) {
-        ButtonRun& a = p.runs[j];
-        if (a.x == p.runs[i].x && a.w == p.runs[i].w && a.y + a.h == y && !memcmp(a.rgba, p.runs[i].rgba, 16)) {
-          a.h++;
-          joined = true;
-        }
-      }
-      if (!joined) p.runs[keep++] = p.runs[i];
-    }
-    p.n = keep;
-  }
-  return p;
-}
+#include "glyphs.h"
 
 // x86 with arguments in registers: small bridges in both directions.
 extern "C" void* g_bridge[3];
@@ -261,6 +67,7 @@ extern "C" int on_width(const char* s, int max, void* font) {
   char own[128];
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_width(s, max, font);
+  const GlyphHint hint(s);
   char part[512];
   float w = 0;
   while (*s) {
@@ -286,6 +93,7 @@ extern "C" void on_text(const float* rgba, const char* s, int max, void* font, f
   char own[128];
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_text(rgba, s, max, font, x, y, sx, sy, rot, style);
+  const GlyphHint hint(s);
   dpad_text(s, &x, &y);
 #ifdef WAWSS_TEST
   static int said = 0;
@@ -310,19 +118,8 @@ extern "C" void on_text(const float* rgba, const char* s, int max, void* font, f
     const int size = h < 8 ? 8 : h > 120 ? 120 : int(h + 0.5f);
     const float left = floorf(x + button_height(font) * sx * 0.06f + 0.5f), top = floorf(y + middle * sy - size / 2.f + 0.5f);
     const float alpha = rgba ? rgba[3] : 1.f;
-    const ButtonPic& p = button_pic(id, size);
-    for (int i = 0; i < p.n; i++) {
-      const ButtonRun& r = p.runs[i];
-      const float c[4] = {r.rgba[0], r.rgba[1], r.rgba[2], r.rgba[3] * alpha};
-      ui_rect(left + r.x, top + r.y, r.w, r.h, c);
-    }
-    if (const char* label = glyph_for(id, glyph_style(id)) ? nullptr : button_label(id)) {
-      static const float green[3] = {0.45f, 0.9f, 0.35f}, red[3] = {1, 0.38f, 0.33f}, blue[3] = {0.4f, 0.65f, 1}, yellow[3] = {1, 0.85f, 0.25f}, white[3] = {0.95f, 0.96f, 1};
-      const float* t = id == 'A' ? green : id == 'B' ? red : id == 'C' ? blue : id == 'D' ? yellow : white;
-      const float c[4] = {t[0], t[1], t[2], alpha}, k = label[1] ? 0.7f : 1.f;
-      const float w = raw_width(label, 0, font) * sx * k;
-      raw_text(c, label, 0x7fffffff, font, left + (size * button_aspect(id) - w) / 2, top + size / 2.f - middle * sy * k, sx * k, sy * k, 0, 0);
-    }
+    if (const char* const name = glyph_file(id, glyph_style(id)); !glyph_draw(id, left, top, float(size) * button_aspect(id), float(size), alpha) && name)
+      raw_text(rgba, name, 0x7fffffff, font, left, y, sx, sy, 0, style);  // no picture: its name
     x += button_room(id, font) * sx;
     s = m + 2;
   }

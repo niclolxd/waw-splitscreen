@@ -201,6 +201,15 @@ struct Pad {
   bool on = false;
   XPad now{};
 } g_pads[2];
+#ifdef WAWSS_TEST
+int g_kind[2] = {-1, -1};  // "!kind 0 1": as if player 1 had an Xbox pad (0) and player 2 a PlayStation pad (1); -1: what is there
+#endif
+bool is_ps(const Pad& p) {
+#ifdef WAWSS_TEST
+  if (g_kind[&p - g_pads] >= 0) return g_kind[&p - g_pads] == 1;
+#endif
+  return slot_ps(p.slot);
+}
 bool pad_read(int slot, XPad& out) {
   if (slot >= 4) return hid_get(g_hid[slot - 4], out);
   return slot >= 0 && g_xget && g_xget(DWORD(slot), &out) == ERROR_SUCCESS;

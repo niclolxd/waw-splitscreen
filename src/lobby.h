@@ -103,6 +103,7 @@ void picture_forget(MapPicture& m) {
 void pictures_forget() {
   for (MapPicture& m : g_mapPictures) picture_forget(m);
   picture_forget(g_sidePicture);
+  glyphs_forget(true);
 }
 void* picture(MapPicture& m, const char* name, const void* material) {  // material: what the copy is made of
   if (!material) return nullptr;
@@ -174,9 +175,23 @@ void draw_picker(int w, int h, bool ps) {  // the console's MISSION SELECT
   else snprintf(foot, sizeof foot, "%s Back", ps ? "\x01""b" : "\x01""B");
   page_foot(foot, k);
 }
+#ifdef WAWSS_TEST
+void glyph_sheet(float w, float h) {
+  if (!getenv("GLYPHSHEET")) return;
+  const float back[4] = {0.1f, 0.1f, 0.12f, 1};
+  ui_rect(0, 0, w, h, back);
+  static const char* const rows[] = {"Xbox  \x01""A \x01""B \x01""C \x01""D \x01""i \x01""j \x01""k \x01""l \x01""z \x01""s end", "PS  \x01""a \x01""b \x01""c \x01""d \x01""e \x01""f \x01""g \x01""h \x01""y \x01""o end", "Pad  \x01""m \x01""n \x01""u \x01""v \x01""w \x01""x \x01""q end"};
+  float y = h * 0.08f;
+  for (const float s : {0.5f, 0.8f, 1.2f, 1.9f})
+    for (const char* r : rows) shadowed(kWhite, r, g_look.font, w * 0.03f, y, g_look.sx * s, g_look.sy * s), y += h * (0.022f + 0.036f * s);
+}
+#endif
 void draw_lobby(int w, int h) {
+#ifdef WAWSS_TEST
+  struct Sheet { float w, h; ~Sheet() { glyph_sheet(w, h); } } sheet{float(w), float(h)};
+#endif
   if (!g_lobby.open || g_page || !g_look.font || !g_look.titleFont) return;
-  const bool ps = slot_ps(g_pads[0].slot), ps2 = slot_ps(g_pads[1].slot);
+  const bool ps = is_ps(g_pads[0]), ps2 = is_ps(g_pads[1]);
   if (g_lobby.picking) return draw_picker(w, h, ps);
   const float k = float(h) / 720, dark[4] = {0, 0, 0, 0.3f}, line[4] = {0.45f, 0.47f, 0.47f, 1}, panel[4] = {0.02f, 0.03f, 0.03f, 0.35f};
   const float blue[4] = {0.55f, 0.8f, 0.95f, 1};

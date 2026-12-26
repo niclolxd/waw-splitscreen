@@ -139,7 +139,6 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 XPad g_fake{};
 DWORD g_fakeUntil = 0;
 bool g_fakeOn = false;
-int g_psGlyphs = -1;  // !psglyph 0|1: which set of button pictures the hints name, whatever pad is in hand
 #endif
 bool g_menuOf2 = false;
 WORD g_heldFromMenu[2] = {};
@@ -261,7 +260,7 @@ void mailbox() {
       g_fakeUntil = GetTickCount() + DWORD(ms), g_fakeOn = true;
     }
     if (!strcmp(lines[i], "!join")) join();
-    if (sscanf(lines[i], "!psglyph %d", &b) == 1) g_psGlyphs = b;  // which set of button pictures the hints name
+    if (extern int g_kind[2]; sscanf(lines[i], "!kind %d %d", &g_kind[0], &g_kind[1]) == 2) {}
     if (!strcmp(lines[i], "!glyphs"))  // which button pictures read, and how big they come out (file or carried inside the mod)
       for (const char* p = "ABCDabcdefghijklmnouvwxyzsq"; *p; p++)
         for (int ps = 0; ps < 2; ps++)
@@ -607,12 +606,9 @@ bool g_inP2c = false;
 #define g_inP2 g_inP2c
 bool pad_for_hints(bool* playstation) {
   const Pad& p = g_pads[g_inP2 ? 1 : 0];
-  *playstation = slot_ps(p.slot);
+  *playstation = is_ps(p);
 #ifdef WAWSS_TEST
-  if (g_psGlyphs >= 0) {
-    *playstation = g_psGlyphs == 1;
-    return true;
-  }
+  if (extern int g_kind[2]; g_kind[g_inP2] >= 0) return true;
   if (g_inP2 || g_fakeOn) return true;
 #endif
   return p.on;
@@ -2499,7 +2495,7 @@ void chosen_button(float px, float py) {
     }
   }
   if (!text) return;
-  const bool ps = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
+  const bool ps = is_ps(g_pads[g_menuOf2 ? 1 : 0]);
   constexpr float size = 0.85f;
   shadowed(kWhite, ps ? "\x01""a" : "\x01""A", text->font, right ? text->end + 5 * u : text->x - 22.7f * u, text->y - 0.7f * u, text->sx * size, text->sy * size);
 }
@@ -2545,10 +2541,10 @@ extern "C" void on_overlay() {  // after the menus are drawn
   chosen_button(x, y);
   draw_lobby(at<int>(0x3bed830), at<int>(0x3bed834));
   bool ps = false;
-  const bool pad = slot_ps(g_pads[g_menuOf2 ? 1 : 0].slot);
+  const bool pad = is_ps(g_pads[g_menuOf2 ? 1 : 0]);
   ps = pad;
   draw_page(at<int>(0x3bed830), at<int>(0x3bed834), ps);
-  draw_ask(at<int>(0x3bed830), at<int>(0x3bed834), slot_ps(g_pads[0].slot), slot_ps(g_pads[1].slot));
+  draw_ask(at<int>(0x3bed830), at<int>(0x3bed834), is_ps(g_pads[0]), is_ps(g_pads[1]));
 }
 // Around the two pictures of the classic layout lies the console's own background. The PC version still has it among its files, unused.
 void draw_sides() {

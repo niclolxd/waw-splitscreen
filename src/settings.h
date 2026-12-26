@@ -185,7 +185,7 @@ void draw_page(int w, int h, bool ps) {
     for (int i = 0; i < page_lines(p); i++) {
       const float y = page_base(i);
       const bool on = there && i == g_lines[p];
-      line_back(y, on, slot_ps(g_pads[p].slot), k, kColumn[p]);
+      line_back(y, on, is_ps(g_pads[p]), k, kColumn[p]);
       char v[40];
       line_value(i, p, v);
       put(on ? kGold : there ? kGrey : kDark, line_name(i), kColumn[p], y, k);
