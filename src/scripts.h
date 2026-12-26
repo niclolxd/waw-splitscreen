@@ -97,10 +97,11 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_t(a,x,y){h=newclienthudelem(self);h.x=x;h.y=y;h.alignX=a;h.alignY=\"bottom\";h.fontScale=1.5;h.sort=20;return h;}\n"
         // the start tells where, when and who: player 1 is Locke, player 2 the other gunner Booth calls, Laughlin
         // Whoever changes guns is not hurt on the way, nor in the first six seconds at the new one: with the glass gone the boats took all the health in less than two.
-        // Later on a hit takes 20 at most, the next one counts after 1.2 seconds, and none does while no enemy is near and in sight: boats hit through wrecks.
+        // Later on a hit takes 20 at most, whatever it is (one alone could take more than all), the next one counts after 1.5 seconds, and none does while no enemy is near and in sight: boats hit through wrecks.
         "two_seen(){a=getentarray(\"script_vehicle\",\"classname\");for(i=0;i<a.size;i++){g=a[i];if(isdefined(g.vehicletype)&&(g.vehicletype==\"jap_ptboat\"||g.vehicletype==\"zero\")&&g.health>0&&distance(g.origin,level.plane_a.origin)<4500&&sighttracepassed(self geteye(),g.origin+(0,0,60),false,level.plane_a))return true;}return false;}\n"
+        "two_dmg(i,a,d,f,m,w,p,v,h,x,o){if(d!=1000){t=gettime();if((isdefined(self.two_n)&&self.two_n)||(isdefined(self.two_h)&&t<self.two_h))return;if(d>20)d=20;self.two_h=t+1500;}self maps\\_callbackglobal::Callback_PlayerDamage(i,a,d,f,m,w,p,v,h,x,o);}\n"
         "two_new(){self endon(\"death\");s=\"\";e=0;x=false;h=self.health;l=0;c=0;r=true;while(1){wait .05;if(!isdefined(self.current_seat))continue;t=gettime();if(self.current_seat!=s||(isdefined(self.in_transition)&&self.in_transition)){s=self.current_seat;e=t+6000;}if(t>c){c=t+500;r=self two_seen();}"
-        "if(self.health>0&&self.health<h){if(t<l||!r)self.health=h;else{if(h-self.health>20)self.health=h-20;l=t+1200;}}if(t<e&&self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;h=self.health;"
+        "if(self.health>0&&self.health<h){if(t<l||!r)self.health=h;else{if(h-self.health>20)self.health=h-20;l=t+1500;}}self.two_n=(t<e||!r);if(t<e&&self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;h=self.health;"
         "if(t<e||t<l||!r){x=true;self enableinvulnerability();}else if(x){x=false;if(flag(\"ok_to_shoot_at_player\"))self disableinvulnerability();}}}\n"
 #ifdef WAWSS_TEST
         // notes for the log only: what is told to player 2 alone is not on the screen
@@ -122,7 +123,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_xs(a){if(!isdefined(level.two_pa)||level.two_pa!=a){level.two_pa=a;c=two_a(get_players()[1]);r=\"pby_backgun\";if(a!=c){if(a==\"pby_rightgun\"||a==\"pby_backgun\")r=\"pby_leftgun\";if(a==\"pby_leftgun\")r=\"pby_rightgun\";}level.two_pr=r;}return level.two_pr;}\n"
         "two_out(){for(i=0;i<60&&(self.in_transition||self.current_seat!=\"pby_backgun\");i++)wait .05;self.two_f=true;self.wanted_seat=\"pby_rightgun\";self.in_transition=true;}\n"
         "two_in(h){h hide();self two_hands(\"bank_to_right\",0,99);self two_hands(\"pby_right_to_left\",0,99);level.plane_a usevehicle(self,2);self setclientdvar(\"player_view_pitch_down\",level.default_pitch_down);self DisableTurretDismount();self.current_seat=\"pby_leftgun\";level.two_pa=two_a(level.player);level.two_pr=\"pby_leftgun\";self.in_transition=false;self.two_f=undefined;}\n"
-        "two_go(){level thread two_st();p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
+        "two_go(){level.callbackPlayerDamage=::two_dmg;level thread two_st();p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
         // Player 2 is asked for the front gun at once: the way there takes longer than player 1 may stay. For the others once player 1 leaves.
         // the seat is still taken: tied to the boat until it is free, or it flies away from under player 2
         "two_hold(p,q,s,v){f=s==\"pby_frontgun\";if(q.current_seat!=s||(f&&q.in_transition))return;b=spawn(\"script_model\",p.origin);b setmodel(\"tag_origin\");b.angles=p.angles;b linkto(v);p playerlinktoabsolute(b,\"tag_origin\");while(q.current_seat==s&&!(f&&q.in_transition))wait .05;p unlink();b delete();}\n"

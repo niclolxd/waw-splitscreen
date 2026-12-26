@@ -723,6 +723,8 @@ void take_snapshot() {  // the newest picture of the server for player 2
     own_forget();
     g_p2New = true;
   }
+  // The next one may be there a moment before the time of the last has come. Taken at once, there was nothing to go between: the view of player 2 jumped ahead for one picture and back.
+  if (const int early = g_snapCount >= 2 ? in<int>(g_snaps[g_snapNow], 8) - at<int>(0x351df34) : 0; early > 0 && early <= 50) return;
   uintptr_t f = 0;
   for (int i = 0; i < 16; i++) {
     const uintptr_t k = cl + 0x11624 + i * 0x20dc;
@@ -3252,6 +3254,11 @@ bool in_the_boat() { return on_down(); }
 // so they are moved here, straight on. The script tells the time, then for each: number, where it began (x, y), where it heads, when.
 void sail() {
   if (g_second < 0 || !at<uintptr_t>(0x23d4ad8) || !in_the_boat()) return;
+  // The guns at the windows go 24 degrees down. Half a screen shows less of what is below, and boats close by were out of reach: 45 for two. The game reads its weapons anew with every map.
+  static int calls = 0;
+  if (calls++ % 128 == 0)
+    for (int w = 1; w <= at<int>(0x46de3bc) && w < 128; w++)
+      if (const uintptr_t d = at<uintptr_t>(0x8f6770 + w * 4); d && at<const char*>(d) && !strncmp(at<const char*>(d), "pby_50cal_", 10) && at<float>(d + 0x8b8) == 24) at<float>(d + 0x8b8) = 45;
   const uintptr_t v = setting("two_sail");
   const char* t = v ? at<const char*>(v + 0x10) : nullptr;
   int now = 0, used = 0;
