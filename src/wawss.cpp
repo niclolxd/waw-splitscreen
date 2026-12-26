@@ -165,7 +165,7 @@ void use_filter(XPad& p) {  // player 1: their buttons go to the game, only the 
   if ((u == 2) != reload) reload = u == 2, console(reload ? "+reload\n" : "-reload\n");
 }
 DWORD WINAPI hook_xget(DWORD i, XPad* out) {  // the game asks for controller 0 only
-  if (!i && g_menuOf2) {  // player 2 opened the menu: it listens to them
+  if (!i && g_menuOf2 && menu_up()) {  // player 2 opened the menu: it listens to them, but only while it is there (their START closed it, was seen again, and opened it anew)
     static DWORD n = 0;
     *out = second_pad();
     out->packet = ++n;
@@ -435,6 +435,14 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
   if (g_camLog > 0 && (!g_both || !g_inP2c == !g_pass)) {
     if (g_pass) g_camLog--;
     const uintptr_t sp = at<uintptr_t>(0x23d4ae8) ? player_state(g_pass && g_second >= 0 ? g_second : 0) : 0;
+    if (const int v = at<int>(0x351df50 + 0x83c); at<int>(0x351df50 + 0xcc) & 0x4000 && v > 0 && v < 0x3ff) {  // the gun in the hands of whose half it is
+      const uintptr_t e = 0x35d39f0 + uintptr_t(v) * 0x2d4;
+      const int seat = at<int>(0x351df50 + 0x840) - 1;
+      if (seat >= 0 && seat < 4)
+        logf("ZOOM half %d aim %.3f wide %.3f eye %.1f %.1f %.1f buttons %x lt %d", g_inP2c + 1, at<float>(0x351df50 + 0x110), at<float>(0x3520338 + 0x10), at<float>(0x3520338 + 0x1c) - at<float>(e + 0x24), at<float>(0x3520338 + 0x20) - at<float>(e + 0x28), at<float>(0x3520338 + 0x24) - at<float>(e + 0x2c), g_pads[g_inP2c].now.buttons, g_pads[g_inP2c].now.lt), logf("GUNPOSE half %d seat %d view %.1f %.1f camera %.1f | gun %.1f %.1f old %.1f %.1f, turned to %d %d (plane %.1f), other guns %.1f %.1f %.1f %.1f", g_inP2c + 1, seat + 1, at<float>(0x351df50 + 0x124), at<float>(0x351df50 + 0x128), atan2f(at<float>(0x3520338 + 0x30), at<float>(0x3520338 + 0x2c)) * 57.29578f,
+             at<float>(e + 0x250 + seat * 8), at<float>(e + 0x254 + seat * 8), at<float>(e + 0x140 + seat * 8), at<float>(e + 0x144 + seat * 8), at<int16_t>(e + 0x54 + seat * 2) * 360 / 65536, at<int16_t>(e + 0x5c + seat * 2) * 360 / 65536, at<float>(e + 0x34),
+             at<float>(e + 0x254), at<float>(e + 0x25c), at<float>(e + 0x264), at<float>(e + 0x26c));
+    }
     logf("cam %d eye %.2f %.2f %.2f fwd %.4f %.4f %.4f now %d was %d next %d f %.3f | TILT cg %.3f delta %.3f sv %.3f delta %.3f cmd %d cl %.3f %.3f | roll %.4f up %.4f tan %.4f %.4f at %d %d %d %d | cg %.2f %.2f delta %.2f %.2f | sv %.2f %.2f delta %.2f %.2f cmd %d", g_pass + 1, double(r.eye[0]), double(r.eye[1]), double(r.eye[2]), double(r.axis[0]), double(r.axis[1]), double(r.axis[2]),
          at<int>(0x351df34), at<int>(at<uintptr_t>(0x34732dc) + 8), at<int>(at<uintptr_t>(0x34732e0) + 8), double(at<float>(0x351df2c)), double(at<float>(0x351df50 + 0x12c)), double(at<float>(0x351df50 + 0x84)), sp ? double(at<float>(sp + 0x12c)) : 0, sp ? double(at<float>(sp + 0x84)) : 0, at<int>(0x351df50 + 0xc), double(at<float>(0x351df50 + 0x54)), double(at<float>(0x351df50 + 0x58)), double(r.axis[5]), double(r.axis[8]), double(r.tanX), double(r.tanY), r.x, r.y, r.w, r.h, double(at<float>(0x351df50 + 0x124)), double(at<float>(0x351df50 + 0x128)), double(at<float>(0x351df50 + 0x7c)), double(at<float>(0x351df50 + 0x80)),
          sp ? double(at<float>(sp + 0x124)) : 0, sp ? double(at<float>(sp + 0x128)) : 0, sp ? double(at<float>(sp + 0x7c)) : 0, sp ? double(at<float>(sp + 0x80)) : 0, at<int>(0x30ff300));
@@ -594,6 +602,7 @@ constexpr Region kOwn[] = {
     {0x90829c, 0x44},  // burning, blur, electrified
     {0x35ce804, 0x18},  // how the thing a player is tied to (a scene) was turned in their last picture
     {0x4decbb4, 4},  // when the black that fades (start of a match, the end) was last drawn: with one note for both, player 2's hardly moved
+    {0x4e05840, 0x24},  // how far the eye behind the gun of a vehicle lags, and the view of the last picture: with one note for both, the sight wandered off by the turn between the two players
 };
 constexpr uint32_t own_size() {
   uint32_t n = 0;
@@ -798,7 +807,7 @@ extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the
 #ifdef WAWSS_TEST
   run_log();
 #endif
-  static int things[2] = {-1, -1}, trees[2] = {};
+  static int things[2] = {-1, -1}, trees[2] = {}, objects[2] = {};
   if (g_second < 0 || !at<uintptr_t>(0x46de3b0)) return;
   hidden_hide(g_inP2 ? g_second : 0);
   uint8_t* const both[2] = {s, at<uint8_t*>(0x34732e0)};
@@ -806,11 +815,19 @@ extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the
     const uintptr_t body = 0x35d39f0 + uintptr_t(k ? g_second : 0) * 0x2d4;
     const int thing = at<int>(body + 0xd4) == 1 ? at<int>(at<uintptr_t>(0x46de3b0) + 0x87a28 + at<int>(body + 0x17c) * 0x594 + 0x520) : 0x3ff;
     const int object = thing >= 4 && thing < 0x3ff ? at<int16_t>(0x1fe58c8 + thing * 2) : 0, tree = object ? at<int>(0x1f978c8 + object * 0x68) : 0;
-    if (tree && things[k] == thing && trees[k] != tree)
+    // also when a player has only just been tied to it: the number of the thing may have belonged to another a moment ago, and the order went to that one's body (Black Cats, climbing to
+    // another gun: player 1's view stood still at one place of the plane)
+    const bool vehicle = tree && at<uint32_t>(0x35d39f0 + uintptr_t(thing) * 0x2d4 + 0xd8) & 0x4000;  // one that somebody sits in goes on as it is
+    if (tree && ((things[k] != thing && !vehicle) || (things[k] == thing && trees[k] != tree) || (things[k] == thing && !vehicle && objects[k] != object)))
       for (uint8_t* one : both)
         for (int i = 0; one && i < in<int>(one, 0x20c4) && i < 0x400; i++)
-          if (const int* o = in<int*>(one, 0xd0c8 + i * 4); one[0xe0c8] && o && o[4] == thing) at<int>(0x35c1fa0 + o[0] * 0x2c) = -1, one[0xe0c9 + i] = 0;
-    if (tree || things[k] != thing) things[k] = thing, trees[k] = tree;
+          if (const int* o = in<int*>(one, 0xd0c8 + i * 4); one[0xe0c8] && o && o[4] == thing) {
+            at<int>(0x35c1fa0 + o[0] * 0x2c) = -1, one[0xe0c9 + i] = 0;
+#ifdef WAWSS_TEST
+            logf("order again for player %d: thing %d (was %d) object %d (was %d) kind %d", k + 1, thing, things[k], object, objects[k], o[1]);
+#endif
+          }
+    if (tree || things[k] != thing) things[k] = thing, trees[k] = tree, objects[k] = object;
   }
 }
 __attribute__((naked)) void hook_orders() {
@@ -1209,6 +1226,13 @@ extern "C" void tie_after() {
     logf("thing %d moved by the game: %.3f %.3f %.3f, %.3f %.3f %.3f -> %.3f %.3f %.3f, %.3f %.3f %.3f", parent, double(reinterpret_cast<const float&>(was[0])), double(reinterpret_cast<const float&>(was[1])), double(reinterpret_cast<const float&>(was[2])), double(reinterpret_cast<const float&>(was[3])), double(reinterpret_cast<const float&>(was[4])), double(reinterpret_cast<const float&>(was[5])), double(at<float>(uintptr_t(c) + 0x24)), double(at<float>(uintptr_t(c) + 0x28)), double(at<float>(uintptr_t(c) + 0x2c)), double(at<float>(uintptr_t(c) + 0x30)), double(at<float>(uintptr_t(c) + 0x34)), double(at<float>(uintptr_t(c) + 0x38)));
     logf("thing %d: object %d, server %x", parent, reinterpret_cast<const int16_t*>(0x1fe58c8)[parent], at<int>(at<uintptr_t>(0x23d4ad8) + uintptr_t(parent) * at<int>(0x23d4adc)));
   }
+  if (g_camLog % 40 == 0 && parent > 0) {  // what plays on it
+    const int object = reinterpret_cast<const int16_t*>(0x1fe58c8)[parent];
+    const uintptr_t tree = object ? at<uintptr_t>(0x1f978c8 + object * 0x68) : 0;
+    char t[600] = "";
+    if (tree) run_leaves(at<uint16_t>(tree + 4), t, sizeof t, 0);
+    logf("PLAYS %d: thing %d object %d tree %x:%s", g_inP2c + 1, parent, object, unsigned(tree), t);
+  }
   logf("tie %d: number %d, parent %d, client %d, cent type %d, tag %x | before %.3f %.3f %.3f after %.3f %.3f %.3f | on %d, flags %x %x, offs %x", g_inP2c + 1, me, parent, at<int>(cent + 0x17c), at<int>(cent + 0xd4), at<int>(ci + 0x524), double(g_tieWas[0]), double(g_tieWas[1]), double(g_tieWas[2]), double(at<float>(0x351e074)), double(at<float>(0x351e078)), double(at<float>(0x351e07c)), at<uint8_t>(0x35ce818), at<int>(0x351df5c), at<int>(0x351e01c), at<int>(0x351e79c));
 }
 __attribute__((naked)) void hook_tie() { __asm__("pushal; call _tie_before; popal; pushl $1f; pushl $0x460420; ret; 1: pushal; call _tie_after; popal; ret"); }
@@ -1253,12 +1277,18 @@ const char* hook_reload(const char* name, const char* what, int how) {  // 0x42d
   snprintf(g_reload, sizeof g_reload, "%s %s", ps ? "\x01""c" : "\x01""C", text);
   return g_reload;
 }
+float g_fovNow = 0;  // what holds for this picture. A mission that sets something of its own every moment (Black Cats, from the first boats on) sends all it has set along, the angle, too:
+// for one picture in five player 1 had 65 again, and the gun jumped
+void fov_again() {
+  if (g_fovNow > 0) at<float>(at<uintptr_t>(0x368eb70) + 0x10) = g_fovNow;
+}
 struct OwnFov {  // the angle of view of a player, for the time of their picture; 65 is the game's own
   float *v, was;
   explicit OwnFov(int p) : v(at<uintptr_t>(0x368eb70) ? &at<float>(at<uintptr_t>(0x368eb70) + 0x10) : nullptr), was(v ? *v : 0) {
-    if (v && g_second >= 0 && (g_set.fov[p] != 65 || g_set.fov[1 - p] != 65)) *v = float(g_set.fov[p]);
+    if (v && g_second >= 0 && (g_set.fov[p] != 65 || g_set.fov[1 - p] != 65)) *v = g_fovNow = float(g_set.fov[p]);
   }
   ~OwnFov() {
+    g_fovNow = 0;
     if (v) *v = was;
   }
 };
@@ -1280,6 +1310,7 @@ __attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in e
 }
 int hook_check_paused();
 extern "C" void on_predicted() {  // player 2 looks where the stick says, also in the picture after a step of the server
+  fov_again();
   const uintptr_t ps = 0x351df50;
   if (!g_inP2c || (at<int>(ps + 4) != 0 && at<int>(ps + 4) != 6)) return;
   const float pitch = remainderf(g_p2Look[0] + at<float>(ps + 0x7c), 360), yaw = remainderf(g_p2Look[1] + at<float>(ps + 0x80), 360);
@@ -1342,6 +1373,20 @@ extern "C" int on_ui_sound(const uintptr_t* sound) {
 __attribute__((naked)) void hook_ui_sound() {  // 0x6b24e0: sound in eax
   __asm__("pushal; pushl %eax; call _on_ui_sound; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_uiSoundOn; 1: orl $-1, %eax; ret");
 }
+// The shots of a vehicle's guns are heard and seen once, in player 1's half, and the game asks only whether the one looking sits at that gun: player 2's own gun made the thin noise of
+// somebody else's. For a gun the other player sits at, it is asked with the state of that player.
+extern "C" { void* g_shotOn = nullptr; }
+extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the event (0xa3..0xaa: gunner 1 to 4, twice), a[5] the state of the one looking
+  if (g_second < 0 || !g_ownReady || g_inP2 || a[2] - 0xa3 > 7 || at<int>(a[1] + 0xd4) != 0xd) return;
+  const uintptr_t other = reinterpret_cast<uintptr_t>(g_own) + kOwn[0].size + (0x351df50 - 0x351df24);
+  if (at<int>(other + 0xcc) & 0x4000 && at<int>(other + 0x83c) == at<int>(a[1] + 0xd0) && at<uint32_t>(other + 0x840) == (a[2] - 0xa3) % 4 + 1) a[5] = other;
+}
+__attribute__((naked)) void hook_shot() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_shot; addl $4, %esp; popal; jmp *_g_shotOn"); }  // 0x46a7a0
+// Whoever has no health left while somebody else is up goes down with a pistol and can be helped up: the game decides that by itself. In the flying boat of Black Cats they fell out
+// of it into the sea. There they die, as in the mission for one, which has a scene for it at every gun.
+extern "C" { void* g_downOn = nullptr; }
+extern "C" int on_down();
+__attribute__((naked)) void hook_down() { __asm__("pushal; call _on_down; testl %eax, %eax; popal; jnz 1f; jmp *_g_downOn; 1: xorl %eax, %eax; ret"); }  // 0x4f2950
 extern "C" { void* g_soundOn = nullptr; }
 extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
   const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
@@ -1479,6 +1524,10 @@ bool install_effects() {
 #endif
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
+  static const uint8_t shot[] = {0x83, 0xec, 0x4c, 0x53, 0x8b, 0x5c, 0x24, 0x64};
+  if (!detour(0x46a7a0, shot, sizeof shot, reinterpret_cast<void*>(hook_shot), &g_shotOn)) return false;
+  static const uint8_t down[] = {0x33, 0xd2, 0x83, 0xf8, 0x01};
+  if (!detour(0x4f2950, down, sizeof down, reinterpret_cast<void*>(hook_down), &g_downOn)) return false;
   static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   static const uint8_t ui[] = {0x83, 0xec, 0x14, 0x56, 0xd9, 0xe8};
   if (!detour(0x6b24e0, ui, sizeof ui, reinterpret_cast<void*>(hook_ui_sound), &g_uiSoundOn)) return false;
@@ -3157,6 +3206,10 @@ void hud_of_missions(bool on) {
   FlushInstructionCache(GetCurrentProcess(), p, 5);
 }
 bool match_for_two();
+extern "C" int on_down() {
+  const uintptr_t v = match_for_two() ? setting("mapname") : 0;
+  return v && at<const char*>(v + 0x10) && !strcmp(at<const char*>(v + 0x10), "pby_fly");
+}
 void start_match(const char* map) {
   char t[500];
   const bool mission = is_mission(map) && mod_now().empty();
