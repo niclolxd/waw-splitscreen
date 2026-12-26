@@ -11,6 +11,8 @@ void ui_rect(float x, float y, float w, float h, const float* rgba);
 #define GLYPH_IMAGE 0x30
 #define GLYPH_TEXTURE 4
 #define GLYPH_ENTRY_IMAGE 12
+#define GLYPH_FONTS {{"fonts/bigFont", 25, true}, {"fonts/extraBigFont", 25, true}, {"fonts/smallFont", 17, false}, {"fonts/boldFont", 19, false}, {"fonts/normalFont", 19, false}, {"fonts/objectiveFont", 21, false}}
+#define GLYPH_L1 GlyphBox{64, 36, 64}
 #ifdef WAWSS_TEST
 #define GLYPH_TEST
 #endif
@@ -21,6 +23,12 @@ void glyph_quad(float x, float y, float w, float h, const float* c, void* materi
 bool glyph_pad_ps() {
   bool ps = false;
   return pad_for_hints(&ps) && ps;
+}
+// Where the font draws its capitals, from the line and at text scale 1.
+void capital_place(void* font, float* middle, float* height) {
+  const uintptr_t b = *reinterpret_cast<uintptr_t*>(uintptr_t(font) + 0x14) + ('B' - 0x20) * 0x18;
+  *height = *reinterpret_cast<uint8_t*>(b + 6);
+  *middle = *reinterpret_cast<int8_t*>(b + 3) + *height / 2;
 }
 #include "glyphs.h"
 
@@ -46,13 +54,7 @@ __attribute__((naked)) void menu_sound(const char*, int) {
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl %esp, %ebp; movl 20(%ebp), %eax; pushl 24(%ebp); call *_g_soundCall; movl %ebp, %esp; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
 // The font: +4 height, +0x14 its letters of 0x18 bytes from the space on (+3 top from the line, +6 height).
-float button_height(void* font) { return static_cast<float>(*reinterpret_cast<int*>(uintptr_t(font) + 4)) * 1.12f; }
-float button_room(char id, void* font) { return button_height(font) * (button_aspect(id) + 0.12f); }
-void capital_place(void* font, float* middle, float* height) {
-  const uintptr_t b = *reinterpret_cast<uintptr_t*>(uintptr_t(font) + 0x14) + ('B' - 0x20) * 0x18;
-  *height = *reinterpret_cast<uint8_t*>(b + 6);
-  *middle = *reinterpret_cast<int8_t*>(b + 3) + *height / 2;
-}
+float button_room(char id, void* font) { return glyph_box(id, font).room; }
 // Texts of the PC version that ask for a click: with a controller they name the button.
 bool pad_for_hints(bool* playstation);
 const char* for_pad(const char* s, char (&own)[128]) {
@@ -86,6 +88,7 @@ void note_menu_text(const char* s, void* font, float x, float y, float sx, float
 void ammo_text(const float* rgba, const char* s, void* font, float x, float y, float sx, float sy);  // wawss.cpp
 bool score_text(const char* s, void* font, float* y, float* sx, float* sy);  // wawss.cpp
 bool dpad_text(const char* s, float x, float alpha);
+void reload_place(const char* s, float* x, float* y);
 extern "C" void on_text(const float* rgba, const char* s, int max, void* font, float x, float y, float sx, float sy, float rot, int style) {
   if (s) note_menu_text(s, font, x, y, sx, sy), ammo_text(rgba, s, font, x, y, sx, sy);
   if (g_hideTexts && !g_ours) return;
@@ -94,6 +97,7 @@ extern "C" void on_text(const float* rgba, const char* s, int max, void* font, f
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return raw_text(rgba, s, max, font, x, y, sx, sy, rot, style);
   const GlyphHint hint(s);
+  reload_place(s, &x, &y);
   if (dpad_text(s, x, rgba ? rgba[3] : 1.f)) return;
 #ifdef WAWSS_TEST
   static int said = 0;
@@ -112,13 +116,12 @@ extern "C" void on_text(const float* rgba, const char* s, int max, void* font, f
     }
     if (!m || !m[1]) break;
     const char id = m[1];
-    const float h = button_height(font) * sy;
     float middle, tall;
     capital_place(font, &middle, &tall);
-    const int size = h < 8 ? 8 : h > 120 ? 120 : int(h + 0.5f);
-    const float left = floorf(x + button_height(font) * sx * 0.06f + 0.5f), top = floorf(y + middle * sy - size / 2.f + 0.5f);
+    const GlyphBox box = glyph_box(id, font);
+    const float wide = box.w * sy, high = box.h * sy, left = floorf(x + (box.room * sx - wide) / 2 + 0.5f), top = floorf(y + middle * sy - high / 2 + 0.5f);
     const float alpha = rgba ? rgba[3] : 1.f;
-    if (const char* const name = glyph_file(id, glyph_style(id)); !glyph_draw(id, left, top, float(size) * button_aspect(id), float(size), alpha) && name)
+    if (const char* const name = glyph_file(id, glyph_style(id)); !glyph_draw(id, left, top, wide, high, alpha) && name)
       raw_text(rgba, name, 0x7fffffff, font, left, y, sx, sy, 0, style);  // no picture: its name
     x += button_room(id, font) * sx;
     s = m + 2;

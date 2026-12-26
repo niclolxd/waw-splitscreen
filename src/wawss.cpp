@@ -1170,14 +1170,19 @@ void notes_back() {
   g_p2Gun[0] = at<float>(0x307d67c), g_p2Gun[1] = at<float>(0x307d680), g_p2GunKnown = true;
   memcpy(reinterpret_cast<void*>(0x307d668), g_notes, sizeof g_notes);
 }
-// "Reload" has no key on PC; on the console its button stood in front.
+// "Reload" has no key on PC; on the console its button stood in front, and it was higher up in the two pictures (measured in pictures of the PS3 version).
+char g_reload[80] = "";
+void reload_place(const char* s, float* x, float* y) {
+  if (!g_reload[0] || strcmp(s, g_reload) || !g_set.classic || g_viewsShown < 2 || g_splitMission || menu_up()) return;
+  const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1), *const p = &at<float>(0x957318);
+  *x -= 39 * p[0] * k, *y -= 60 * p[1] * k;
+}
 const char* hook_reload(const char* name, const char* what, int how) {  // 0x42d1a5, instead of 0x5acf20
   const char* text = reinterpret_cast<const char* (*)(const char*, const char*, int)>(0x5acf20)(name, what, how);
   bool ps = false;
   if (!text || strcmp(name, "PLATFORM_RELOAD") || strchr(text, '\x01') || !pad_for_hints(&ps)) return text;
-  static char own[80];
-  snprintf(own, sizeof own, "%s %s", ps ? "\x01""c" : "\x01""C", text);
-  return own;
+  snprintf(g_reload, sizeof g_reload, "%s %s", ps ? "\x01""c" : "\x01""C", text);
+  return g_reload;
 }
 struct OwnFov {  // the angle of view of a player, for the time of their picture; 65 is the game's own
   float *v, was;
@@ -2195,7 +2200,7 @@ __attribute__((naked)) void hook_score_box() {  // 0x668c64, instead of 0x5b0660
   __asm__("pushal; leal 52(%esp), %eax; leal 44(%esp), %edx; pushl %eax; pushl %edx; call _on_score_box; addl $8, %esp; popal; pushl $0x5b0660; ret");
 }
 constexpr struct { int part; float x, y, w; } kParts[] = {{81, 17.8f, 24.1f, 290}, {103, 60.8f, 28.3f, 24}, {104, 60.8f, 28.3f, 24}, {105, 60.8f, 28.3f, 25}, {106, 60.8f, 28.3f, 25}, {119, 37.2f, 38.8f, 25},
-    {168, 74, 63, 28}, {169, 6, 63, 28}};  // the last row: what lies on the D-pad (left with the mines, right). The console has it closer together, the mines in the middle, at the lower edge ("dpad_ss")
+    {168, 70, 59, 28}, {169, 2, 59, 28}};  // the last row: what lies on the D-pad (left with the mines, right). The console has it closer together, the mines in the middle, at the lower edge ("dpad_ss")
      // w: a map with a HUD of its own (Leviathan) has other sizes, and its places fit together
 // The console has the parts of the HUD further apart than the PC version. Classic layout: each where the console has it. y, w, h, two kinds of alignment and
 // x, y of the text are the 2nd to 8th on the stack, the number of the part is the 9th; x is in xmm0. In units of 480 for the height of a view.
@@ -2209,8 +2214,16 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
 #endif
   if (!g_set.classic || g_viewsShown < 2 || g_splitMission) return;  // in a mission the HUD is the console's own
   const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1);  // 0 on the full screen
+  if (part == 72 || part == 113) {  // "Press & hold .. to ..": larger there, and higher (measured in pictures of the PS3 version)
+    reinterpret_cast<float&>(a[11]) *= 1 + 0.25f * k;
+    if (part == 72) y -= 23 * k;
+  }
   for (const auto& p : kParts)
-    if (p.part == part && p.w == reinterpret_cast<float&>(a[3])) g_partX += p.x * k, y += p.y * k;
+    if (p.part == part && p.w == reinterpret_cast<float&>(a[3])) {
+      g_partX += p.x * k, y += p.y * k;
+      if (part >= 168) reinterpret_cast<float&>(a[3]) += 8 * k, reinterpret_cast<float&>(a[4]) += 8 * k;  // 36 there
+      break;
+    }
 }
 bool dpad_text(const char* s, float x, float alpha) {  // the cross that belongs to such a thing is a text, "[+]": a real D-pad of the player's own pad instead, with that direction lit
   if (g_viewsShown < 2 || g_splitMission || menu_up()) return false;
@@ -2223,7 +2236,7 @@ bool dpad_text(const char* s, float x, float alpha) {  // the cross that belongs
   const float from = (x - p[10] / 2) / p[0], place = id == 'w' ? -74 : 74;
   if (fabsf(from + 8 - place) > 30) return false;
   const bool beside = g_set.classic && share_of(g_pass) < 0.51f;  // the console has it beside, between left and right; else under the picture, as the PC game
-  const float size = beside ? 28 : 20, cx = p[10] / 2 + (beside ? 40 : place) * p[0], cy = p[15] + (beside ? 34 : -4.5f) * p[1];
+  const float size = beside ? 36 : 28, cx = p[10] / 2 + (beside ? 40 : place) * p[0], cy = p[15] + (beside ? 34 : -1) * p[1];
   return glyph_draw(id, cx - size / 2 * p[0], cy - size / 2 * p[1], size * p[0], size * p[1], alpha);
 }
 __attribute__((naked)) void hook_part() {  // 0x5d42a0, instead of 0x4529e0

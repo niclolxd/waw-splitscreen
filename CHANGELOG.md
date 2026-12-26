@@ -2,6 +2,9 @@
 
 ## Not released yet
 
+- Buttons have the size they have on the consoles, measured in the fonts of the console versions; the D-pad beside the mines, too
+- Zombies, classic view: "Press & hold .. to .." and "Reload" are as large and in the same place as in pictures of the PS3 version
+- Lobby and settings: the text stands in the middle of the highlighted line
 - Button pictures: after about three of them on the screen everything drawn later was missing, texts too (each was made of hundreds of small rectangles, and the game's list of things
   to draw was full). Each is one picture now
 - Zombies: the D-pad beside the mines is the one of the player's own pad with the direction lit, instead of a tiny one in brackets

@@ -63,7 +63,7 @@ void line_art(float x, float y, float u, bool on, bool right) {
 }
 // Our pages stand where the console has its own: measured there, in lines of a picture 720 high. "base" is the line a text stands on.
 constexpr float kLeft = 129, kFirst = 146, kUnder = 177, kStep = 36, kStripTop = 60, kStripEnd = 98, kPictureEnd = 629, kSmall = 0.78f;
-void put(const float* c, const char* s, float x, float base, float k, float size = 1) { shadowed(c, s, g_look.font, x * k, (base + 6 * size) * k, g_look.sx * size, g_look.sy * size); }
+void put(const float* c, const char* s, float x, float base, float k, float size = 1) { shadowed(c, s, g_look.font, x * k, (base + 6.6f * size) * k, g_look.sx * size, g_look.sy * size); }
 float put_w(const char* s, float size) { return float(on_width(s, 0, g_look.font)) * g_look.sx * size; }  // in the picture
 void fade(float x, float y, float w, float h, float r, float g, float b, float a1, float a2) {  // from one opacity to another, to the right
   constexpr int n = 24;
@@ -90,8 +90,8 @@ void page_foot(const char* text, float k) {  // a small arrow, then what the but
   put(kWhite, text, 134, 656, k, kSmall);
 }
 void line_back(float base, bool on, bool ps, float k, float left = kLeft) {
-  line_art((left - 33) * k, (base - 22.5f) * k, 1.5f * k, on, false);
-  if (on) put(kWhite, ps ? "\x01""a" : "\x01""A", left - 34, base - 1, k, 0.85f);
+  line_art((left - 33) * k, (base - 24.7f) * k, 1.5f * k, on, false);
+  if (on) put(kWhite, ps ? "\x01""a" : "\x01""A", left - 33, base - 1, k, 0.96f);
 }
 struct EntryBox { float l, t, r, b, right, u; };
 EntryBox entry_box() {  // just as the game's own lines
