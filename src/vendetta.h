@@ -45,7 +45,7 @@ constexpr char kVendettaMore[] =
 #ifdef WAWSS_TEST
     "level thread two_test();"
 #endif
-    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"||level.start_point==\"event1b\"||level.start_point==\"event1c\"){if(level.start_point==\"default\")p freezecontrols(true);p setorigin((88,325,10));p setplayerangles((0,179,0));}}\r\n"
+    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"||level.start_point==\"event1b\"||level.start_point==\"event1c\"){if(level.start_point==\"default\")p freezecontrols(true);p setorigin((140,369,10));p setplayerangles((0,179,0));}}\r\n"
     // the starting places the makers used have room for one: the second beside it
     "two_at(a){if(isdefined(a[0])&&!isdefined(a[1])){b=spawnstruct();b.origin=a[0].origin+anglestoright(a[0].angles)*45;b.angles=a[0].angles;a[1]=b;}return a;}\r\n"
     "two_arm(){a=get_players();for(i=0;i<a.size;i++){a[i] giveweapon(\"mosin_rifle_scoped\");a[i] switchtoweapon(\"mosin_rifle_scoped\");}}\r\n"
@@ -60,11 +60,10 @@ constexpr char kVendettaMore[] =
     "two_nades(){while(get_players().size<2)wait .1;a=get_players();for(i=0;i<a.size;i++){a[i] thread grenadetoss_is_attacking();a[i] thread two_trail();}}\r\n"
     // Where each of them came from, for the other one to be brought along when the way closes behind them.
     "two_trail(){self endon(\"death\");self endon(\"disconnect\");b=self.origin;self.two_o=b;while(1){if(distance(b,self.origin)>55){self.two_o=b;b=self.origin;}wait .1;}}\r\n"
-    "two_bring(){two_far(400,level.hero two_near());}\r\n"
-    "two_far(d,p){a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&isdefined(p.two_o)&&(distance2d(a[i].origin,p.origin)>d||abs(a[i].origin[2]-p.origin[2])>80))a[i] setorigin(p.two_o);}\r\n"
+    "two_bring(){p=level.hero two_near();a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&isdefined(p.two_o)&&(distance2d(a[i].origin,p.origin)>400||abs(a[i].origin[2]-p.origin[2])>80))a[i] setorigin(p.two_o);}\r\n"
     // Whoever touches it is remembered with it: he gets what the mission has for player 1.
-    // A way back that closes waits for the slower one for 8 seconds, and brings them in.
-    "two_wall(n,p){if(!isdefined(p)||!isplayer(p))p=level.hero two_near();for(i=0;i<80;i++){a=get_players();if(distance(a[0].origin,a[1].origin)<100)break;wait .1;}getent(n,\"targetname\") trigger_on();if(p.health<=0||p two_dn())return;two_far(100,p);}\r\n"
+    // A way back that closes waits for the slower one for 8 seconds, then brings them to where the first one was when it closed.
+    "two_wall(n,p){if(!isdefined(p)||!isplayer(p))p=level.hero two_near();t=p.origin;for(i=0;i<80;i++){a=get_players();if(distance(a[0].origin,a[1].origin)<100)break;wait .1;}getent(n,\"targetname\") trigger_on();while(distance(p.origin,t)<40)wait .1;a=get_players();for(i=0;i<a.size;i++)if(a[i]!=p&&a[i].health>0&&distance(a[i].origin,p.origin)>100&&distance(a[i].origin,t)>100)a[i] setorigin(t);}\r\n"
     "two_touch(t){a=get_players();t.two_tch=a[0];for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] istouching(t)){t.two_tch=a[i];return true;}return false;}\r\n"
     // Who goes back over the road gets shot: only when both have come over it.
     "two_past(y){a=get_players();for(i=0;i<a.size;i++)if(a[i].origin[1]>y)return false;return true;}\r\n"
@@ -95,7 +94,7 @@ constexpr char kVendettaMore[] =
     "two_lerp(n,o,t){two_raise();p=two_2();if(!isdefined(p))return;s=getent(n,\"targetname\");if(!isdefined(s))s=getstruct(n,\"targetname\");e=spawn(\"script_model\",s.origin+o);e.angles=s.angles;e setmodel(\"tag_origin\");if(t>1)p thread two_bub();p lerp_player_view_to_tag(e,\"tag_origin\",t,1,0,0,0,0);if(t<1)p unlink();}\r\n"
 #ifdef WAWSS_TEST
     "two_say(){level waittill(\"player_broke_stealth\",p);while(1){iprintln(\"stealth broken\");wait 4;}}\r\n"
-    "two_flags(){level thread two_say();while(1){if(getdvar(\"two_log\")!=\"\"){iprintln(\"open \"+flag(\"player_by_opening\")+\" crawl \"+flag(\"crawl_done\")+\" w2 \"+flag(\"planes_wave2_come\")+\" near \"+flag(\"wave2_plane1_approaches\")+\" boom \"+flag(\"bombers_passing\")+\" b \"+flag(\"give_player_bullets\")+\" t \"+gettime());}wait 2;}}\r\n"
+    "two_flags(){level thread two_say();while(1){if(getdvar(\"two_log\")!=\"\"){iprintln(\"open \"+flag(\"player_by_opening\")+\" crawl \"+flag(\"crawl_done\")+\" w2 \"+flag(\"planes_wave2_come\")+\" near \"+flag(\"wave2_plane1_approaches\")+\" boom \"+flag(\"bombers_passing\")+\" b \"+flag(\"give_player_bullets\")+\" t \"+gettime());a=get_players();for(i=0;i<a.size;i++)iprintln(\"gun \"+(i+1)+\" \"+a[i] getcurrentweapon()+\" has \"+a[i] hasweapon(\"mosin_rifle_scoped\"));}wait 2;}}\r\n"
     // two_kill 1 or 2: that player hits an enemy every 2 seconds, once the planes are there; 3: player 2 hits Amsel
     "two_kills(){n=0;while(1){wait 2;k=getdvarint(\"two_kill\");if(k==0||get_players().size<2)continue;if(!flag(\"bombers_passing\")&&level.start_point==\"event1b\")continue;p=get_players()[1];if(k==1)p=get_players()[0];a=getaispeciesarray(\"axis\",\"all\");if(a.size==0)continue;e=a[0];for(i=1;i<a.size;i++)if(distance(a[i].origin,p.origin)<distance(e.origin,p.origin))e=a[i];if(k==3){e=level.officer;if(!isdefined(e)||!isalive(e))continue;}n++;iprintln(\"hit \"+n+\" of \"+a.size);e dodamage(e.health+500,p.origin,p);}}\r\n"
     "two_test(){level thread two_flags();level thread two_kills();while(1){s=getdvar(\"two_go\");if(s!=\"\"){setdvar(\"two_go\",\"\");a=strtok(s,\",\");p=get_players();for(i=0;i<p.size;i++)p[i] setorigin((int(a[0]),int(a[1])+i*40,int(a[2])));}h=getdvar(\"two_hurt\");if(h!=\"\"){setdvar(\"two_hurt\",\"\");p=get_players();v=p[int(h)-1];for(i=0;i<200&&v.health>0&&!v two_dn();i++){e=v geteye();magicbullet(\"mp40\",e+(0,0,45),e);wait .05;}}if(getdvar(\"two_safe\")==\"1\"){p=get_players();for(i=0;i<p.size;i++)p[i] enableinvulnerability();}wait .1;}}\r\n"
@@ -106,8 +105,10 @@ constexpr char kVendettaMore[] =
     "two_near(){a=get_players();p=a[0];for(i=1;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&(p two_dn()||distance2d(a[i].origin,self.origin)<distance2d(p.origin,self.origin)))p=a[i];return p;}\r\n"
     // Waking up: the dark over the picture and the tilt are for both already, this is what is left for player 2.
     "two_groggy(){self setstance(\"prone\");self shellshock(\"sniper_intro\",55);level waittill(\"gunner_fired\");self freezecontrols(true);wait 8;self freezecontrols(false);}\r\n"
-    // Whoever takes the rifle from the edge of the fountain: the other one has theirs, too.
-    "two_gun(){g=\"mosin_rifle_scoped\";a=get_players();n=0;for(i=0;i<a.size;i++)if(a[i] getcurrentweapon()==g)n++;if(n==0)return \"none\";for(i=0;i<a.size;i++){p=a[i];if(p getcurrentweapon()!=g){p giveweapon(g);p switchtoweapon(g);}"
+    // Whoever takes the rifle from the edge of the fountain: the other one has theirs, too. Asked is who has one: player 2 has none
+    // after waking up, but the game still names it as the one in their hands.
+    "two_take(g){self endon(\"death\");self switchtoweapon(g);for(i=0;i<50&&self getcurrentweapon()!=g;i++){wait .2;self switchtoweapon(g);}}\r\n"
+    "two_gun(){g=\"mosin_rifle_scoped\";a=get_players();n=0;for(i=0;i<a.size;i++)if(a[i] hasweapon(g))n++;if(n==0)return \"none\";for(i=0;i<a.size;i++){p=a[i];if(!p hasweapon(g))p giveweapon(g);p thread two_take(g);"
     "if(p!=level.player){p setweaponammoclip(g,0);p setweaponammostock(g,0);if(flag(\"give_player_bullets\")){p setweaponammostock(g,99);p thread maps\\sniper_event1::is_player_firing_during_boom();}}}return g;}\r\n";
 constexpr Change kVendetta1[] = {
     {"wakeup_in_fountain", "level.ground_ref_ent = spawn( \"script_model\", (0,0,0) );", ";", "if(!isdefined(level.ground_ref_ent))level.ground_ref_ent=spawn(\"script_model\",(0,0,0));"},
