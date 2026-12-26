@@ -133,6 +133,7 @@ void console(const char* text, int client = 0) {  // 0x594200: text in eax, clie
 #include "lobby.h"
 #include "dogs.h"
 #include "scripts.h"
+#include "vendetta.h"
 #include "limits.h"
 #include "textures.h"
 #ifdef WAWSS_TEST
@@ -1442,7 +1443,7 @@ extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sou
 }
 __attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
 extern "C" { uintptr_t g_scriptBack = 0, g_scriptOn = 0x68b040; }
-extern "C" char* on_script(char* text) { return dogs_script(text), scripts_repair(text); }
+extern "C" char* on_script(char* text) { return dogs_script(text), vendetta(scripts_repair(text)); }
 __attribute__((naked)) void hook_script() {  // 0x689b53, instead of 0x68b040: gives the text of a script
   __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; movl %eax, 28(%esp); popal; ret");
 }

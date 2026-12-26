@@ -7,13 +7,13 @@ struct MapEntry { std::string file, name, mod; const char* picture; };  // mod: 
 constexpr int kOwnMaps = 4;
 std::vector<MapEntry> g_maps = {{"nazi_zombie_prototype", "Nacht der Untoten", "", "loadscreen_zombie1"}, {"nazi_zombie_asylum", "Zombie Verr\xfc""ckt", "", "loadscreen_zombie_asylum"},
                                 {"nazi_zombie_sumpf", "Shi No Numa", "", "loadscreen_zombie_sumpf"}, {"nazi_zombie_factory", "Der Riese", "", "loadscreen_zombie_factory"}};
-// The missions of the campaign the game itself offers for more than one player (coopmaps.arena), in the order of the campaign. Black Cats is not among them: src/scripts.h makes it one for two. Vendetta is left out.
-const std::vector<MapEntry> g_missions = {{"mak", "Semper Fi", "", "loadscreen_sp_makin"}, {"pel1", "Little Resistance", "", "loadscreen_sp_pel1"}, {"pel2", "Hard Landing", "", "loadscreen_sp_pel2"},
+// The missions of the campaign the game itself offers for more than one player (coopmaps.arena), in the order of the campaign. Black Cats and Vendetta are not among them: src/scripts.h and src/vendetta.h make them missions for two.
+const std::vector<MapEntry> g_missions = {{"mak", "Semper Fi", "", "loadscreen_sp_makin"}, {"pel1", "Little Resistance", "", "loadscreen_sp_pel1"}, {"pel2", "Hard Landing", "", "loadscreen_sp_pel2"}, {"sniper", "Vendetta", "", "loadscreen_sp_sniper"},
                                           {"see1", "Their Land, Their Blood", "", "loadscreen_sp_see1"}, {"pel1a", "Burn 'em Out", "", "loadscreen_sp_pel1a"}, {"pel1b", "Relentless", "", "loadscreen_sp_pel1b"},
                                           {"see2", "Blood and Iron", "", "loadscreen_sp_see2"}, {"ber1", "Ring of Steel", "", "loadscreen_sp_ber1"}, {"ber2", "Eviction", "", "loadscreen_sp_ber2"}, {"pby_fly", "Black Cats", "", "loadscreen_sp_pby"},
                                           {"oki2", "Blowtorch & Corkscrew", "", "loadscreen_sp_oki2"}, {"oki3", "Breaking Point", "", "loadscreen_sp_oki3"}, {"ber3", "Heart of the Reich", "", "loadscreen_sp_ber3"},
                                           {"ber3b", "Downfall", "", "loadscreen_sp_ber3b"}};
-constexpr int kMissions = 14;
+constexpr int kMissions = 15;
 bool is_mission(const char* map) {
   for (const MapEntry& m : g_missions)
     if (!_stricmp(m.file.c_str(), map)) return true;
