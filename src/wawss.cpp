@@ -1405,9 +1405,9 @@ extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sou
 }
 __attribute__((naked)) void hook_sound() { __asm__("pushal; leal 32(%esp), %eax; pushl %eax; call _on_sound; addl $4, %esp; popal; jmp *_g_soundOn"); }
 extern "C" { uintptr_t g_scriptBack = 0, g_scriptOn = 0x68b040; }
-extern "C" void on_script(char* text) { dogs_script(text), scripts_repair(text); }
+extern "C" char* on_script(char* text) { return dogs_script(text), scripts_repair(text); }
 __attribute__((naked)) void hook_script() {  // 0x689b53, instead of 0x68b040: gives the text of a script
-  __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; popal; ret");
+  __asm__("popl _g_scriptBack; call *_g_scriptOn; pushl _g_scriptBack; pushal; pushl %eax; call _on_script; addl $4, %esp; movl %eax, 28(%esp); popal; ret");
 }
 extern "C" void __cdecl on_around(const float* eye, int who, struct Around* list);
 #ifdef WAWSS_TEST
@@ -2753,8 +2753,8 @@ void chosen_button(float px, float py) {
   }
   if (!text) return;
   const bool ps = is_ps(g_pads[g_menuOf2 ? 1 : 0]);
-  constexpr float size = 0.85f;
-  shadowed(kWhite, ps ? "\x01""a" : "\x01""A", text->font, right ? text->end + 5 * u : text->x - 22.7f * u, text->y - 0.7f * u, text->sx * size, text->sy * size);
+  constexpr float size = 0.96f;  // as on our own pages (settings.h)
+  shadowed(kWhite, ps ? "\x01""a" : "\x01""A", text->font, right ? text->end + 5 * u : text->x - 22.0f * u, text->y - 0.7f * u, text->sx * size, text->sy * size);
 }
 // From START MATCH to the map, and from the end of a match on a community map back to our lobby, the main menu of the map's mod would be seen. It is covered: black, with the name of the map.
 bool covered() {
