@@ -2,7 +2,12 @@
 
 ## Not released yet
 
-- Taking aim no longer pulls the sight to an enemy (it came with v0.2.2 and felt spongy); aim assist is again as it was before. In zombies and in the campaign
+- Aim assist as on the PS3, compared with that version setting by setting. The pull of v0.2.2 (slow, against the stick, "spongy") is gone. Instead, in zombies and in the campaign:
+  - at the moment you take aim the sight goes to an enemy near the middle, four times as fast as before, within the range of the weapon, and your stick counts beside it
+  - the areas around an enemy in which the aim slows down and follows have the right size in both halves (in the classic view player 1's were half as wide as they should be, player 2's had another size)
+  - the sticks have the console's dead zone (PlayStation pads 15 %, Xbox pads 20 %), round for player 2 as well (it was about 25 %, each direction by itself)
+  - the sight goes to an enemy only for a controller, not when player 1 takes aim with the mouse
+  - all of it is off with "Aim assist: off", except the dead zone
 - The round Xbox buttons are as large as the PlayStation ones (in the console's fonts they are a tenth smaller)
 - Maps that paint the frame of their whole HUD as one picture (Abandoned School): it was stretched, and round and ammo stood beside their boxes. Both players see it as on the full screen now
 - Menus of maps: with a controller the selection went to entries that were hidden at the moment (Comosea)
@@ -25,6 +30,7 @@
 - Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg
 
 Not tried:
+- The new aim assist with real controllers in real hands (tried with a test program for both players: beside zombies and in the mission in the Reichstag the sight went to the enemy)
 - Those quests played by hand from start to end; the hidden songs; the Mule Kick lift of Der Berg
 - Known: in the classic view long objective lines of Comosea are cut off at the right edge; at the end of a match the table of points stands in the left half only
 

@@ -1791,12 +1791,6 @@ XPad second_pad() {
 #endif
   return p = g_pads[1].now;
 }
-float stick(int v, int dead) {  // -1..1 outside the dead zone
-  const float a = v < 0 ? -float(v) : float(v);
-  if (a <= dead) return 0;
-  const float r = (a - dead) / (32767.f - dead);
-  return (v < 0 ? -1.f : 1.f) * (r > 1 ? 1 : r);
-}
 int to_short(float a) { return int(a * (65536.f / 360.f)) & 0xffff; }
 void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in hand; the others are for the HUD
   const int newest = at<int>(cl + 0x443c * 4);
@@ -1882,9 +1876,102 @@ static_assert(sizeof(AimIn) == 0x30);
 __attribute__((naked)) void aim_(const AimIn*, AimOut*) {  // 0x4036c0: input in esi, output in edi
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 20(%esp), %esi; movl 24(%esp), %edi; movl $0x4036c0, %eax; call *%eax; popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
 }
+// Aim assist as on the PS3. The PC version has the same settings with the same values, but its code for "auto aim" (the sight goes to an enemy near it at the moment one takes aim) only clears
+// its notes (0x402e60). The rules, read from the program of the PS3 version and written anew: tried once each time one takes aim, not while reloading; the nearest enemy within the area
+// of the auto aim and within the range the weapon has for it; from then on the way to them shrinks at the rate aim_autoaim_lerp (40 per second) beside what the stick does; the place of
+// the enemy is followed until the gun is up. Notes of the game from 0x8e8690 on: +0xe00 whom, +0xe04 tried, +0xe05 at work, +0xe08/+0xe10 the way so far, +0xe0c/+0xe14 where to,
+// +0xe18 goes on without the enemy, +0xe19 found one. Enemies at +0xfc, 0x34 bytes each: number, box on the screen, place (+0x14), square of the distance (+0x2c); +0xdfc how many.
+constexpr uintptr_t kAimNotes = 0x8e8690;
+float setting_of(uintptr_t place) { const uintptr_t v = at<uintptr_t>(place); return v ? at<float>(v + 0x10) : 0; }
+float nearer(float to, float from, float share) {  // angles; as 0x3d4b68 of the PS3
+  const float way = remainderf(to - from, 360);
+  return share >= 1 ? from + way : from + way * share;
+}
+bool pad_pressed(int player) {  // player 1 may take aim with the mouse while a controller lies beside it: then nothing pulls
+  if (player) return true;
+  XPad p = g_pads[0].now;
+#ifdef WAWSS_TEST
+  if (GetTickCount() < g_fakeUntil) p = g_fake;
+#endif
+  return p.buttons || p.lt > 30 || p.rt > 30;
+}
+extern "C" void auto_aim(const AimIn* in, AimOut* out) {
+  uint8_t* const n = &at<uint8_t>(kAimNotes);
+  const auto f = [n](int o) -> float& { return *reinterpret_cast<float*>(n + o); };
+  const auto i = [n](int o) -> int& { return *reinterpret_cast<int*>(n + o); };
+  const auto stop = [&] { i(0xe00) = 0x3ff, n[0xe05] = n[0xe18] = n[0xe19] = 0, f(0xe08) = f(0xe0c) = f(0xe10) = f(0xe14) = 0; };
+  const int player = g_inP2;
+  const uintptr_t on = at<uintptr_t>(0x8e9a40);
+  const int weapon = reinterpret_cast<int (*)(uintptr_t, int)>(0x46bf90)(in->ps, in->client);
+  if (!on || !at<uint8_t>(on + 0x10) || g_views < 2 || !g_pads[player].on || !(in->buttons & kAim) || weapon <= 0) return stop(), void(n[0xe04] = 0);
+  const auto enemy = [n](int k) { return reinterpret_cast<float*>(n + 0xfc + k * 0x34); };
+  const int many = i(0xdfc) > 64 ? 64 : i(0xdfc);
+  const auto look_at = [&](const float* e) {
+    const float x = e[5] - f(0x24), y = e[6] - f(0x28), z = e[7] - f(0x2c);
+    f(0xe0c) = -atan2f(z, sqrtf(x * x + y * y)) * 57.29578f, f(0xe14) = atan2f(y, x) * 57.29578f;
+  };
+  const int state = at<int>(in->ps + 0x108);
+#ifdef WAWSS_TEST
+  static DWORD waits[2];
+  if (n[0xe04]) waits[player] = 0;
+  else if (state >= 7 && state <= 11 && !waits[player]) waits[player] = GetTickCount();
+  if (!n[0xe04] && waits[player] && (state < 7 || state > 11)) logf("player %d: waited %d ms for the reload", player + 1, int(GetTickCount() - waits[player]));
+#endif
+  if (!n[0xe04] && (state < 7 || state > 11)) {  // while reloading it waits
+    n[0xe04] = 1;
+    const float w = f(0xc), h = f(0x10), range = at<float>(at<uintptr_t>(0x8f6770 + uintptr_t(weapon) * 4) + 0x4e8);
+    for (int k = 0; pad_pressed(player) && k < many && !n[0xe05]; k++) {
+      const float* const e = enemy(k);
+      if (e[11] > range * range || w < e[1] || e[3] < -w || h < e[2] || e[4] < -h) continue;
+      stop();
+      i(0xe00) = *reinterpret_cast<const int*>(e), f(0xe08) = f(0x30), f(0xe10) = f(0x34), n[0xe05] = n[0xe18] = n[0xe19] = 1;
+      look_at(e);
+    }
+#ifdef WAWSS_TEST
+    logf("player %d takes aim: %d enemies on the screen, area %.3f %.3f, range %.0f, to %d, way %.2f %.2f", player + 1, many, double(w), double(h), double(range), i(0xe00), n[0xe05] ? double(remainderf(f(0xe0c) - f(0xe08), 360)) : 0., n[0xe05] ? double(remainderf(f(0xe14) - f(0xe10), 360)) : 0.);
+    if (many > 0 && !n[0xe05]) logf("missed: nearest %.0f away, box %.3f %.3f to %.3f %.3f, pad %d", double(sqrtf(enemy(0)[11])), double(enemy(0)[1]), double(enemy(0)[2]), double(enemy(0)[3]), double(enemy(0)[4]), pad_pressed(player));
+#endif
+  }
+  if (!n[0xe05]) return;
+  if (!(at<int>(in->ps + 0xcc) & 0x300) && f(0x68) < 1)
+    for (int k = 0; k < many; k++)
+      if (*reinterpret_cast<const int*>(enemy(k)) == i(0xe00)) { look_at(enemy(k)); break; }
+  const float share = setting_of(0x8e94d0) * in->dt, pitch = nearer(f(0xe0c), f(0xe08), share), yaw = nearer(f(0xe14), f(0xe10), share);
+  const float dp = pitch - f(0xe08), dy = yaw - f(0xe10);
+  f(0xe08) = pitch, f(0xe10) = yaw, out->pitch += dp, out->yaw += dy;
+#ifdef WAWSS_TEST
+  static int told[2];
+  static DWORD since[2];
+  if (fabsf(dp) + fabsf(dy) > 0.02f && told[player] != 1) told[player] = 1, since[player] = GetTickCount();
+  if (fabsf(dp) + fabsf(dy) <= 0.02f && told[player] == 1) told[player] = 0, logf("player %d: sight there after %d ms", player + 1, int(GetTickCount() - since[player]));
+#endif
+  if (fabsf(dp) < 0.001f && fabsf(dy) <= 0.001f && at<float>(in->ps + 0x110) == 0) stop();
+}
+__attribute__((naked)) void hook_auto_aim() {  // 0x40372e, instead of 0x402e60: input in eax, output in edi
+  __asm__("pushal; pushl %edi; pushl %eax; call _auto_aim; addl $8, %esp; popal; ret");
+}
+// The areas around the middle in which an enemy counts are measured against the size of the picture, which the game notes once at the start (+0x74, +0x78). On the PS3 it is noted anew
+// for each picture: that of the player's own half. Here player 1's areas were half as wide as they should be in the classic view, player 2's of yet another size, and both changed with
+// the size of the HUD. Units of 480 for the height, as there.
+extern "C" void aim_sizes() {
+  if (g_views < 2) return;
+  const Box b = box_of(g_inP2, at<int>(0x3bed830), at<int>(0x3bed834));
+  if (b.w <= 0 || b.h <= 0) return;
+  at<float>(kAimNotes + 0x74) = at<float>(0x957318) * 480 * float(b.w) / float(b.h), at<float>(kAimNotes + 0x78) = at<float>(0x95731c) * 480;
+}
+__attribute__((naked)) void hook_aim_sizes() { __asm__("pushal; call _aim_sizes; popal; pushl $0x401100; ret"); }  // 0x4036e0: input in eax
+// The dead zone of the sticks: the PC version has 0.2 (the Xbox's), the PS3 version 0.15; round, not each direction by itself.
+float dead_zone(int player) { return is_ps(g_pads[player]) ? 0.15f : 0.2f; }
+void round_stick(int x, int y, float dead, float* ox, float* oy) {  // as 0x5f90a0, for player 2
+  const float fx = float(x) / 32767, fy = float(y) / 32767, l = sqrtf(fx * fx + fy * fy);
+  if (l <= dead) return void(*ox = *oy = 0);
+  const float k = (l > 0.99f ? 1 : (l - dead) / (0.99f - dead)) / l;
+  *ox = fx * k, *oy = fy * k;
+}
 void aim_apply(int player) {  // aim assist as this player wants it. Following a target is off in the PC version, on the console it is on.
   for (const uintptr_t a : {0x8e9a48u, 0x8e9a20u, 0x8e9a40u})  // aim_lockon_enabled, aim_slowdown_enabled, aim_autoaim_enabled
     if (const uintptr_t v = at<uintptr_t>(a)) at<uint8_t>(v + 0x10) = g_set.aim[player];
+  if (const uintptr_t v = at<uintptr_t>(0x229918c); v && !player && g_pads[0].on) at<float>(v + 0x10) = dead_zone(0);
 }
 UserCmd p2_command(uintptr_t ps, int time) {
   UserCmd c{};
@@ -1894,7 +1981,8 @@ UserCmd p2_command(uintptr_t ps, int time) {
   const DWORD now = GetTickCount();
   const int ms = at<int>(0x48ae4e0);  // of this picture, as for player 1
   const float dt = ms > 0 && ms < 200 ? float(ms) / 1000 : 0.f;
-  const float lx = stick(p.lx, 7849), ly = stick(p.ly, 7849), rx = stick(p.rx, 8689), ry = stick(p.ry, 8689);
+  float lx, ly, rx, ry;
+  round_stick(p.lx, p.ly, dead_zone(1), &lx, &ly), round_stick(p.rx, p.ry, dead_zone(1), &rx, &ry);
   const float base = at<float>(ps + 0x7c);
   const WORD pressed = p.buttons & ~g_p2.before;
   g_p2.before = p.buttons;
@@ -2051,6 +2139,35 @@ void go_to(int player, float x, float y, float z, float yaw) {  // "!go 2 x y z 
 }
 void quest_line(const char* line) {  // for trying the quests of maps
   int b = 0, n = 0;
+  if (const bool look = sscanf(line, "!look %d", &b) == 1; (look || sscanf(line, "!foe %d", &b) == 1) && at<uintptr_t>(0x34732e0)) {  // both players before figure b of the map (enemies and own people), a little beside it
+    const uintptr_t s = at<uintptr_t>(0x34732e0);
+    int who[64], all = 0, kinds[32] = {};
+    for (int k = 0; k < at<int>(s + 0x20b8) && k < 1024; k++) {
+      const uintptr_t t = s + 0xe4cc + uintptr_t(k) * 0x118;
+      if (at<int>(t + 4) >= 0 && at<int>(t + 4) < 32) kinds[at<int>(t + 4)]++;
+      if (at<int>(t + 4) == 0x10 && all < 64) who[all++] = at<int>(t);
+    }
+    if (!all) {
+      char h[400] = "";
+      for (int k = 0; k < 32; k++) if (kinds[k]) snprintf(h + strlen(h), sizeof h - strlen(h), " %x:%d", k, kinds[k]);
+      return logf("no figures; kinds%s", h);
+    }
+    const int e = who[b % all];
+    if (e <= 0 || e >= 0x3ff) return logf("figure %d of %d: number %d", b, all, e);
+    const float* const q = &at<float>(0x35d39f0 + uintptr_t(e) * 0x2d4 + 0x24);
+    logf("figure %d of %d: thing %d at %.0f %.0f %.0f", b % all, all, e, double(q[0]), double(q[1]), double(q[2]));
+    if (look) {  // only turn to it, 4 degrees beside
+      for (const int p : {0, g_second}) {
+        const uintptr_t s2 = player_state(p);
+        const float x = q[0] - at<float>(s2 + 0x20), y = q[1] - at<float>(s2 + 0x24), z = q[2] + 40 - at<float>(s2 + 0x28) - 60;
+        const float yaw = atan2f(y, x) * 57.29578f + 4 - at<float>(s2 + 0x80), pitch = -atan2f(z, hypotf(x, y)) * 57.29578f - at<float>(s2 + 0x7c);
+        if (p) g_p2.yaw = yaw, g_p2.pitch = pitch;
+        else at<float>(0x307d6d0) = pitch, at<float>(0x307d6d4) = yaw;
+      }
+      return;
+    }
+    go_to(1, q[0] - 160, q[1], q[2] + 4, 5), go_to(2, q[0], q[1] - 160, q[2] + 4, 95);
+  }
   if (float a[6]; sscanf(line, "!aim %d %f %f %f %f %f %f", &b, a, a + 1, a + 2, a + 3, a + 4, a + 5) == 7) {  // feet there, eyes on that
     const float dx = a[3] - a[0], dy = a[4] - a[1], dz = a[5] - a[2] - 60;
     go_to(b, a[0], a[1], a[2], atan2f(dy, dx) * 57.29578f);
@@ -2341,6 +2458,7 @@ bool install_hud() {
   patch_call(0x460be3, 0x460420, reinterpret_cast<void*>(hook_tie));
   for (const uintptr_t q : std::initializer_list<uintptr_t>{0x42b814,0x42b954,0x42baca,0x42bc10,0x42be13,0x42cd1c,0x43d10d,0x43d162,0x43d1bd,0x43d21a,0x44cbf1,0x44d20a,0x44d273,0x457337,0x471dde,0x471e67,0x471ec2,0x471f0c,0x471f68,0x5b08d3,0x63b5f4,0x63b69d,0x64513d,0x645183,0x65e82e,0x6ec028,0x6ec077,0x6ec0f5}) patch_call(q, 0x6f58e0, reinterpret_cast<void*>(hook_quad));
 #endif
+  if (!patch_call(0x40372e, 0x402e60, reinterpret_cast<void*>(hook_auto_aim)) || !patch_call(0x4036e0, 0x401100, reinterpret_cast<void*>(hook_aim_sizes))) logf("aim assist as on the console: FAILED");
   if (!patch_call(0x471656, 0x471260, reinterpret_cast<void*>(hook_print_line))) logf("length of printed lines: FAILED");
   if (!patch_call(0x63b4d0, 0x471260, reinterpret_cast<void*>(hook_said))) logf("wide subtitles: FAILED");
   if (!patch_call(0x5c9265, 0x473c70, reinterpret_cast<void*>(hook_window))) logf("subtitles once: FAILED");
