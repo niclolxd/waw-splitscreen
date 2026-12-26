@@ -422,6 +422,39 @@ void share_frame() {
 // The game makes contrast * colour + (1 - contrast) / 2 + brightness of a colour. 1.17 times all of it, 0.051 less, is 1.17 times the contrast and 1.17 times the
 // brightness + 0.034. Without the second 1.17 maps with a brightness of their own (Der Riese: 0.34) came out too dark.
 float g_film[4] = {1.17f, 0.034f, 1, 1};  // times the contrast and the brightness, plus to the brightness, times the colours lost, times the tint of the dark
+// Black Cats: both change guns at once and meet in the narrow way through the boat. Each leans to the left, turns the shoulder and is jostled, the more the closer they are.
+bool in_the_boat();
+void squeeze(Refdef& r, int half) {
+  static float eye[2][3], lean[2];
+  static int when[2], last[2];
+  static bool walks[2];
+  const int now = at<int>(0x351df34);
+  memcpy(eye[half], r.eye, 12), when[half] = now;
+  walks[half] = !(at<int>(0x351df50 + 0xcc) & 0x4000);  // at no gun
+  const int o = !half;
+  float want = 0;
+  if (walks[0] && walks[1] && abs(now - when[o]) < 100) {
+    const float x = eye[0][0] - eye[1][0], y = eye[0][1] - eye[1][1], z = eye[0][2] - eye[1][2], d = sqrtf(x * x + y * y + z * z) / 110;
+    if (d < 1) want = (1 - d * d) * (1 - d * d);
+  }
+  const float t = float(now - last[half]) / 1000;
+  last[half] = now;
+  if (t < 0 || t > 0.5f) lean[half] = 0;
+  else lean[half] += (want - lean[half]) * (1 - expf(-t * 12));
+  const float k = lean[half];
+  if (k < 0.01f) return;
+#ifdef WAWSS_TEST
+  static int said = 0;
+  if (said++ % 10 == 0) logf("SQUEEZE %d: %.2f", half + 1, double(k));
+#endif
+  const float s = float(now % 100000) / 1000, side = 12 * k + 1.2f * k * sinf(s * 31 + float(half)), up = 1.4f * k * sinf(s * 23 + 2 * float(half));
+  for (int i = 0; i < 3; i++) r.eye[i] += r.axis[3 + i] * side + r.axis[6 + i] * up;
+  const float a = 0.10f * k + 0.025f * k * sinf(s * 27 + float(half)), c = cosf(a), n = sinf(a);
+  for (int i = 0; i < 3; i++) {
+    const float left = r.axis[3 + i], top = r.axis[6 + i];
+    r.axis[3 + i] = left * c - top * n, r.axis[6 + i] = top * c + left * n;
+  }
+}
 extern int g_camLog;
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
@@ -448,6 +481,7 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
          sp ? double(at<float>(sp + 0x124)) : 0, sp ? double(at<float>(sp + 0x128)) : 0, sp ? double(at<float>(sp + 0x7c)) : 0, sp ? double(at<float>(sp + 0x80)) : 0, at<int>(0x30ff300));
   }
 #endif
+  if (g_both && g_second >= 0 && g_inP2c == bool(g_pass) && in_the_boat()) squeeze(r, g_pass ? 1 : 0);
   g_whole = r;
   if (!g_both) return;
   if (g_pass && g_second >= 0 && !g_inP2c) {  // through the eyes of player 2
@@ -3212,6 +3246,7 @@ extern "C" int on_down() {
   const uintptr_t v = match_for_two() ? setting("mapname") : 0;
   return v && at<const char*>(v + 0x10) && !strcmp(at<const char*>(v + 0x10), "pby_fly");
 }
+bool in_the_boat() { return on_down(); }
 void start_match(const char* map) {
   char t[500];
   const bool mission = is_mission(map) && mod_now().empty();

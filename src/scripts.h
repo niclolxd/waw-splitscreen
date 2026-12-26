@@ -70,11 +70,11 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two(){q=spawnstruct();q.current_seat=\"\";level.two_q=q;while(get_players().size<2)wait .05;p=get_players()[1];p endon(\"death\");p thread two_l();level thread two_go();q=level.player;while(p.sessionstate!=\"playing\"||q.in_transition)wait .05;wait 1;"
         "p two_g();p Unlink();p.in_transition=false;v=level.plane_a;s=two_o(q.current_seat);"
         
-        "while(1){if(isdefined(p.current_seat)){while(s==p.current_seat){wait .05;level.two_q=p;if(q.current_seat==\"pby_frontgun\")level.two_q=q;s=two_o(two_a(q));}p two_w(s);e=two_o(two_a(q));if(e!=s){s=e;continue;}while(p.save_anim)wait .05;p.wanted_seat=s;p.in_transition=true;"
+        "while(1){if(isdefined(p.current_seat)){while(s==p.current_seat||isdefined(p.two_f)){wait .05;level.two_q=p;if(q.current_seat==\"pby_frontgun\")level.two_q=q;s=two_o(two_a(q));}p two_w(s);e=two_o(two_a(q));if(e!=s){s=e;continue;}while(p.save_anim)wait .05;p.wanted_seat=s;p.in_transition=true;"
 #ifdef WAWSS_TEST
         "two_say(\"MOVE \"+s);"
 #endif
-        "if(s==\"pby_frontgun\")p play_transition_to_front(v);else if(s==\"pby_leftgun\")p play_transition_to_left(v);else if(s==\"pby_rightgun\")p play_transition_to_right(v);else p play_transition_to_rear(v);}"
+        "p two_mv(s,v);}"
         "n=1;d=level.default_pitch_down;if(s==\"pby_leftgun\")n=2;if(s==\"pby_rightgun\")n=3;if(s==\"pby_backgun\"){n=4;d=level.ventral_turret_pitch;}"
         "two_hold(p,q,s,v);v usevehicle(p,n);p setclientdvar(\"player_view_pitch_down\",d);p DisableTurretDismount();p.current_seat=s;p.in_transition=false;"
 #ifdef WAWSS_TEST
@@ -88,7 +88,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // The gun for player 2, given that of player 1. In the air one that covers much of the same side, so that both have the same to shoot at: the front gun turns 90 degrees to both sides, those
         // at the sides reach from 50 degrees off the nose to the tail. From the distress call until the boat has left the water (63): the other window, there are people to pull in on both sides.
         "two_o(a){z=level.plane_a.origin[2];if(isdefined(level.player.pacing_moment))level.two_s=1;if(z<250)level.two_s=2;f=isdefined(level.two_s);if(f&&level.two_s==2&&z>400&&!flag(\"pby_out_of_ammo\")){level.two_s=undefined;f=false;}"
-        "if(!f&&level.start_point!=\"rescue\"){if(a!=\"pby_frontgun\"&&a!=\"pby_backgun\")level.two_d=a;if(a==\"pby_backgun\"){level.two_b=true;return \"pby_frontgun\";}if(isdefined(level.two_b))return \"pby_backgun\";return \"pby_leftgun\";}if(a==\"pby_frontgun\"||a==\"pby_backgun\"){if(f&&level.two_s==2)return get_players()[1].current_seat;return level.two_d;}"
+        "if(!f&&level.start_point!=\"rescue\"){if(a!=\"pby_frontgun\"&&a!=\"pby_backgun\")level.two_d=a;if(isdefined(level.two_b))return \"pby_backgun\";return \"pby_leftgun\";}if(a==\"pby_frontgun\"||a==\"pby_backgun\"){if(f&&level.two_s==2)return get_players()[1].current_seat;return level.two_d;}"
         "level.two_d=a;if(!f)return \"pby_frontgun\";if(a==\"pby_leftgun\")return \"pby_rightgun\";return \"pby_leftgun\";}\n"
         // what fires the cannon, told only to the one at the front gun
         "two_m(t){a=get_players();for(i=0;i<2;i++)a[i] thread two_n(t);}\n"
@@ -106,9 +106,24 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // notes for the log only: what is told to player 2 alone is not on the screen
         "two_say(t){p=get_players();if(p.size>1)p[1] iprintln(t);}\n"
 #endif
-        "two_go(){p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
+        // While player 1 goes from the right window to the front, player 2 goes from the left one to the rear, opens the hatch there and stays: the two never meet on the way.
+        // The scenes that come with the rear gun are player 2's then: the hatch (from where the way passes the side windows) and hanging out of it when the flak hits, up to being back in.
+        "two_st(){level waittill(\"move to front for intro\");level.two_b=true;level thread anim_single_solo(level.plane_a.pilot,\"booth_coming_over_them_get_rear\");}\n"
+        "two_mv(s,v){if(s==\"pby_frontgun\")self play_transition_to_front(v);else if(s==\"pby_leftgun\"){if(self.current_seat==\"pby_backgun\"&&isdefined(level.two_s)&&!isdefined(level.two_cl)){level.two_cl=true;v thread pby_veh_idle(\"fly_up_open\",.05,\"up\",\"open\");self two_hands(\"close_hatch\",0,99);}else self play_transition_to_left(v);}else if(s==\"pby_rightgun\")self play_transition_to_right(v);else if(level.start_point==\"default\"&&!isdefined(level.two_ho)){level.two_ho=true;v thread pby_veh_idle(\"fly\",.05,\"up\");self two_hands(\"open_hatch\",4.6,99);}else self play_transition_to_rear(v);}\n"
+        "two_hands(a,t,e){v=level.plane_a;x=level.scr_anim[\"player_hands\"][a];o=v gettagorigin(\"origin_animate_jnt\");g=v gettagangles(\"origin_animate_jnt\");h=spawn_anim_model(\"player_hands\");h.plane=v;h.direction=\"rear\";h.origin=getstartorigin(o,g,x);h.angles=getstartangles(o,g,x);h linkto(v,\"origin_animate_jnt\");"
+        "v thread maps\\_anim::anim_single_solo(h,a);l=getanimlength(x);if(t>0){h setflaggedanimknobrestart(\"single anim\",x,1,0,1);h setanimtime(x,t/l);wait .1;}"
+#ifdef WAWSS_TEST
+        "s=\"HANDS \"+a+\" \"+l;n=getnotetracktimes(x,\"hatch\");for(i=0;i<n.size;i++)s+=\" hatch \"+n[i]*l;two_say(s);"
+#endif
+        "if(!isdefined(self.two_f))v useby(self);self.origin=h gettagorigin(\"tag_player\");self startcameratween(.4);self playerlinktoabsolute(h,\"tag_player\");if(e>l)e=l;wait e-t;self startcameratween(.4);h hide();h thread two_gone(l-e+1);}\n"
+        "two_gone(t){wait t;self delete();}\n"
+        "\n"
+        "two_out(){for(i=0;i<60&&(self.in_transition||self.current_seat!=\"pby_backgun\");i++)wait .05;self.two_f=true;self.wanted_seat=\"pby_rightgun\";self.in_transition=true;}\n"
+        "two_in(h){h hide();self two_hands(\"bank_to_right\",0,2.3);self two_hands(\"pby_right_to_rear\",0,99);level.plane_a usevehicle(self,4);self setclientdvar(\"player_view_pitch_down\",level.ventral_turret_pitch);self DisableTurretDismount();self.current_seat=\"pby_backgun\";self.in_transition=false;self.two_f=undefined;}\n"
+        "two_go(){level thread two_st();p=get_players();p[0] thread two_new();p[1] thread two_new();two_b2();}\n"
+        // Player 2 is asked for the front gun at once: the way there takes longer than player 1 may stay. For the others once player 1 leaves.
         // the seat is still taken: tied to the boat until it is free, or it flies away from under player 2
-        "two_hold(p,q,s,v){if(q.current_seat!=s)return;b=spawn(\"script_model\",p.origin);b setmodel(\"tag_origin\");b.angles=p.angles;b linkto(v);p playerlinktoabsolute(b,\"tag_origin\");while(q.current_seat==s)wait .05;p unlink();b delete();}\n"
+        "two_hold(p,q,s,v){f=s==\"pby_frontgun\";if(q.current_seat!=s||(f&&q.in_transition))return;b=spawn(\"script_model\",p.origin);b setmodel(\"tag_origin\");b.angles=p.angles;b linkto(v);p playerlinktoabsolute(b,\"tag_origin\");while(q.current_seat==s&&!(f&&q.in_transition))wait .05;p unlink();b delete();}\n"
         "two_best(n){v=level.plane_a;o=two_a(get_players()[1]);s=[];s[0]=\"pby_frontgun\";s[1]=\"pby_leftgun\";s[2]=\"pby_backgun\";s[3]=\"pby_rightgun\";a=getentarray(\"script_vehicle\",\"classname\");w=0;b=self.current_seat;for(k=0;k<4;k++){if(s[k]==o||(k==2&&(!isdefined(level.two_b)||isdefined(level.two_s))))continue;t=0;if(s[k]==self.current_seat)t=.5;"
         "for(i=0;i<a.size;i++){g=a[i];if(!isdefined(g.vehicletype)||(g.vehicletype!=\"jap_ptboat\"&&g.vehicletype!=\"zero\")||g.health<=0)continue;d=g.origin-v.origin;e=length(d);y=angleclamp180(vectortoangles(d)[1]-v.angles[1]-k*90);if(e<8000&&y<60&&y>-60)t+=2-e/8000;}if(t>w){w=t;b=s[k];}}"
 #ifdef WAWSS_TEST
@@ -116,6 +131,18 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 #endif
         "return b;}\n"
         "two_l(){while(!isdefined(level.introstring)||level.introstring.size<4)wait .05;e=level.introstring[3];self thread two_i(e,\"Petty Officer Laughlin\");get_players()[0] thread two_i(e,&\"PBY_FLY_INTROSCREEN_NAME\");e.x=-3000;}\n");
+    // Player 1 has no hatch to open and is not told to go there; the story waits for it, so it goes on after the time that takes.
+    char* const told = strstr(text, "level waittill(\"told to go ventral\");");
+    char* const stations = strstr(text, "\nevent1_to_battle_stations()\r\n{");
+    if (!told || !stations || !script_swap(told, "level anim_single_solo(level.plane_a.pilot, \"booth_coming_over_them_get_rear\");", "waittill(\"hatch_opening\");", 1500, "wait 9;") ||
+        !script_swap(stations, "level.player.open_hatch = true;", ";", 40, "")) logf("Black Cats: the hatch stays with player 1");
+    // Before the way home the hatch is closed by whoever sits at it, too; player 1 goes straight to the front.
+    if (!script_swap(text, "level.player.pacing_moment = true;", ";", 60, "level.two_s=1;")) logf("Black Cats: player 1 closes the hatch");
+    char* const falls = strstr(text, "\nevent2_falling_animation()");
+    char* const seats = strstr(text, "\nevent2_seat_control()");
+    if (!falls || !seats || !script_swap(falls, "plane UseBy(self);", ";", 40, "self two_out();plane UseBy(self);") || !script_swap(falls, "self waittill(\"switching_turret\");", ";", 60, "self two_in(player_hands);") ||
+        !script_swap(seats, "level.player.fell = true;", ";", 40, "") || !script_swap(text, "level.player thread event2_falling_animation();", ";", 80, "get_players()[1] thread event2_falling_animation();")) logf("Black Cats: the fall stays with player 1");
+
     const bool w10 = script_swap(text, "time_until_forced_switch = 3;", "}", 60, "time_until_forced_switch = 6; }");
     // Nobody is sent to a gun the other one sits at: in the air player 1 goes to the free gun with the most enemies before it, near ones count more, or stays.
     // With both side guns manned nobody has to climb to the other side: both stay, and the story is told that the change is done.
@@ -265,7 +292,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "two_late(){level.plane_a waittill(\"speeding_up\");level.two_late=true;}\n"
         "two_ring(o,r,n){d=1-2*randomint(2);a=randomint(360);p=(o[0]+cos(a)*r,o[1]+sin(a)*r,0);m=spawn(\"script_model\",(p[0],p[1],-60));m setmodel(\"greatwhite_shark2\");m.angles=(0,a+90*d,0);m two_fin();for(i=0;i<n&&isdefined(m)&&!isdefined(m.dead);i++){b=a+30*d;q=(o[0]+cos(b)*r*1.155,o[1]+sin(b)*r*1.155,0);a+=60*d;e=(o[0]+cos(a)*r,o[1]+sin(a)*r,0);m two_way(p,q,e,r*1.05/140);p=e;}if(isdefined(m)&&!isdefined(m.dead)){f=anglestoforward(m.angles);m moveto(m.origin+(f[0]*300,f[1]*300,-120),2.5,0,0);wait 2.5;if(isdefined(m)&&!isdefined(m.dead))m delete();}}\n"
         // Boats at player 2's window on the first way over the ships, where the mission has them all in front of player 1.
-        "two_b2(){v=level.plane_a;if(level.start_point!=\"default\")return;while(v.origin[2]>4500)wait .2;a=[];a[0]=\"5\";a[1]=\"7\";a[2]=\"2\";a[3]=\"4\";for(i=0;i<4;i++){two_7(\"second_pass_pt_boat_\"+a[i]);wait 2.5;}}\n"
+        "two_b2(){v=level.plane_a;if(level.start_point!=\"default\")return;while(v.origin[2]>4800)wait .2;a=strtok(\"0 1 5 7 0 1 2 4\",\" \");for(i=0;i<a.size;i++){two_7(\"second_pass_pt_boat_\"+a[i]);wait 1.2;}}\n"
         "two_lost4(o){self endon(\"death\");w=level.plane_a;v=w.origin;while(1){wait .25;if(!isdefined(w))return;l=distance2d(w.origin,v)*4;v=w.origin;if(distance2d(v,o)<l*2.7+400)break;}wait(randomfloat(1.4));self thread two_lost3(o);}\n"
         "two_lost3(o){f=anglestoforward((0,randomint(360),0));p=(o[0]-f[0]*760,o[1]-f[1]*760,30);e=(o[0]-f[0]*260,o[1]-f[1]*260,30);r=anglestoright(vectortoangles(f));q=(p[0]+e[0])*.5;s=spawn(\"script_model\",p);s setmodel(\"greatwhite_shark2\");s.angles=vectortoangles(e-p);s two_fin();"
         "s two_way(p,(q+r[0]*200,(p[1]+e[1])*.5+r[1]*200,0),e,1.7);if(!isdefined(s)||isdefined(s.dead))return;self.look=true;s rotatepitch(26,.7);s moveto((o[0],o[1],-170),1.2,.2,0);wait 1.8;if(!isdefined(s)||isdefined(s.dead))return;self.go=true;s delete();}\n"
@@ -412,10 +439,10 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     // Player 2 is told where to go, too, and presses for themselves; after ten seconds (the mission gives three) they go anyway, as player 1 does, and before player 1 gets to their gun.
     const bool w = script_swap(text, "/*\r\n\tlevel.scr_anim[\"fletcher\"]", "*/\r\n}", 1500,
         "}\ntwo_w(s){f=\"pby_frontgun\";t=&\"PBY_FLY_SWITCH_REAR\";if(s==f)t=&\"PBY_FLY_SWITCH_FRONT\";if(s==\"pby_leftgun\")t=&\"PBY_FLY_SWITCH_LEFT\";if(s==\"pby_rightgun\")t=&\"PBY_FLY_SWITCH_RIGHT\";"
-        "q=level.player;c=self.current_seat;while(q.current_seat==s&&!q.in_transition&&two_a(q)!=c)wait .05;h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
+        "q=level.player;c=self.current_seat;while(s!=f&&q.current_seat==s&&!q.in_transition&&two_a(q)!=c)wait .05;h=two_t(\"right\",450,220);h SetText(t);k=two_t(\"left\",450,220);"
         "j=0;for(i=0;i<120&&j<30&&!self UseButtonPressed();i++){if(q.in_transition&&q.wanted_seat==c)j++;if(i%20==0)k SetText(\" (\"+(6-i/20)+\") \");wait .05;}h destroy();k destroy();}\n"
         // where player 1 is, goes, or is told to go
-        "two_a(q){if(q.in_transition)return q.wanted_seat;if(isdefined(q.need_to_switch)&&q.need_to_switch)return q.required_seat;return q.current_seat;}\n"
+        "two_a(q){if(isdefined(q.two_f))return q.current_seat;if(q.in_transition)return q.wanted_seat;if(isdefined(q.need_to_switch)&&q.need_to_switch)return q.required_seat;return q.current_seat;}\n"
         "two_i(e,t){h=two_t(e.alignX,e.x,e.y);h.alignY=e.alignY;h.horzAlign=e.horzAlign;h.vertAlign=e.vertAlign;h.foreground=true;h.fontScale=e.fontScale;h SetText(t);h.alpha=0;h FadeOverTime(1.2);h.alpha=1;"
         "while(isdefined(e))wait .05;h destroy();}");
     const bool h1 = script_swap(text, "if(!IsDefined(level.switch_text))", "level.switch_text.x = 450;", 200, "if(!isdefined(level.switch_text)){level.switch_text=newclienthudelem(self);}level.switch_text.x=450;");
@@ -432,7 +459,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     // Player 2 can be hurt as player 1 is: by what hits the boat at their gun, as often, and by everything while player 1 can (the glass is gone then, which the mission has a flag for). If they fall, the mission is lost, with the same scene (on_down() in wawss.cpp: nobody waits for help here).
     const bool x = script_swap(text, "event4_rescue_zeros()", "\r\n}\r\n", 2000,
         // seen by one player only, and not from the inside: there is one way through the boat, and both take it at the same time
-        "two_k3(q){while(1){wait .05;if(distance(q geteye(),self gettagorigin(\"j_head\"))<50)self setinvisibletoplayer(q);else self setvisibletoplayer(q);}}\r\n"
+        "two_k3(q){while(1){wait .05;if(distance(q geteye(),self gettagorigin(\"j_head\"))<24)self setinvisibletoplayer(q);else self setvisibletoplayer(q);}}\r\n"
         "two_b(p){v=level.plane_a;while(!isdefined(v.engineer2))wait .05;q=level.player;q hide();p hide();v.engineer thread two_k3(q);v.engineer2 thread two_k3(p);v.engineer thread two_p(p);v.engineer2 thread two_p(q);}\r\n"
         "two_x(e,s){n=0;while(1){level.plane_a waittill(e,a);if(self.current_seat!=s||self.in_transition||!isdefined(a))continue;n++;if(n<level.bullet_hits_before_swap)continue;n=0;self two_y(a.origin);}}\r\n"
         "two_y(o){if(self.health<=0)return;self DisableInvulnerability();self DoDamage(level.damage_transfered_to_player,o);wait .05;if(self.health>0)self EnableInvulnerability();}\r\n"
