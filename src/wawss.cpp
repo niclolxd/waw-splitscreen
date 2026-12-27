@@ -1348,6 +1348,23 @@ ONCE(once_debug, 0x461520)     // 0x4627af
 __attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in edi
   __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; movl $40000, 0x4dc2ed8; 1: pushl $0x6af610; ret");
 }
+// Beside the place of the ears the sound part takes their number for that of a client game, too: to see whether whoever makes the sound is a friend, and for the reverb. There is one client
+// game, and with 2 it read what lies behind: wrong volumes, and in the end a crash.
+bool one_client_of_sounds() {
+  struct Place { uintptr_t at; uint8_t was[6]; int size; };
+  static const Place places[] = {{0x6af280, {0xc1, 0xe0, 0x0a}, 3}, {0x6b5ca8, {0x8b, 0x81, 0x30, 0x01, 0, 0}, 6}, {0x6b6c0d, {0x8b, 0x86, 0x30, 0x01, 0, 0}, 6}};
+  for (const Place& p : places)
+    if (memcmp(reinterpret_cast<void*>(p.at), p.was, size_t(p.size))) return false;
+  for (const Place& p : places) {
+    uint8_t* const to = reinterpret_cast<uint8_t*>(p.at);
+    DWORD old;
+    if (!VirtualProtect(to, size_t(p.size), PAGE_EXECUTE_READWRITE, &old)) return false;
+    memset(to, 0x90, size_t(p.size)), to[0] = 0x33, to[1] = 0xc0;  // xor eax, eax
+    VirtualProtect(to, size_t(p.size), old, &old);
+    FlushInstructionCache(GetCurrentProcess(), to, size_t(p.size));
+  }
+  return true;
+}
 int hook_check_paused();
 extern "C" void on_predicted() {  // player 2 looks where the stick says, also in the picture after a step of the server
   fov_again();
@@ -3843,6 +3860,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
+  logf("sounds know one client: %s", one_client_of_sounds() ? "ok" : "FAILED");
   logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
