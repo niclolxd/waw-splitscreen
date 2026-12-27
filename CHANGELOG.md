@@ -4,7 +4,8 @@
 
 - **Black Cats and Vendetta for two.** Both are missions for one player in the game; the mod makes them missions for two and puts them where they belong in the campaign.
   - Black Cats: you sit across from each other in the flying boat, one at each window, or at the front and the rear gun, and change over with six seconds' notice. Player 2 opens the hatch,
-    falls out of the plane and climbs back in; both pull sailors aboard and both have enemies on their side
+    falls out of the plane and climbs back in; both pull sailors aboard and both have enemies on their side. Not flown through
+    from beginning to end by two players since the last changes
   - Vendetta: two snipers. Both wake up in the fountain and both get a rifle; the German sniper hunts whoever shot last; both lie under the beam, jump out of the window, are thrown down by the tank and
     end up in the river. Whoever is left behind a closed way is brought along
 - The film before the next mission of the campaign ran on over both halves while the mission had begun already. Now it is shown once over the whole screen, the mission waits, and either player skips it with a button
@@ -20,11 +21,11 @@
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
 - Player 2's compass shows the objectives, on every map; it had none
 - The scope of player 2 was black while aiming
-- Every shot of player 2 was heard twice (not tried yet)
-- Player 2, lying down: circle or B goes up to a crouch, cross or A stands up; it was the other way round (not tried yet)
+- Every shot of player 2 was heard twice
+- Player 2, lying down: circle or B goes up to a crouch, cross or A stands up; it was the other way round (cross or A not tried yet)
 - The button of a hint that goes away by itself stayed on the screen ("Press L1 to throw molotovs"; not tried yet)
 - Player 2 took fog and colours of the last mission along into the next one (not tried yet)
-- Player 2 can hold their breath to steady the scope (not tried yet)
+- Player 2 can hold their breath to steady the scope
 - Vendetta: under the beam neither player sees the arms and the body of the other in themselves (not tried yet)
 - Vendetta: player 2 rolls as player 1 does after the jump out of the window; their camera jerked (not tried yet)
 - Vendetta: the hint to crouch or lie down goes for each player when they have done it
