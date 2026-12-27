@@ -1783,6 +1783,7 @@ void untokenize() {
   n--;
 }
 bool g_p2New = false;  // player 2 begins anew
+int g_hadGun = 0;      // the gun they had before that
 int g_second = -1;  // the client number of player 2
 #include "ask.h"
 bool g_joinSoon = false;
@@ -2122,6 +2123,12 @@ UserCmd p2_command(uintptr_t ps, int time) {
   ints[1] = b | g_p2.stance;
   memcpy(&ints[10], &out.chargeYaw, 4), bytes[0x2c] = out.chargeDistance;  // the jump of a knife thrust
   ints[2] = to_short(g_p2.pitch), ints[3] = to_short(g_p2.yaw);
+  // Back at a checkpoint that was saved while a scene had the guns put away: nothing is in the hand, and it stayed empty for player 2.
+  if (!g_p2.weapon && !at<int>(ps + 0x104) && g_hadGun) {
+    if (owns(ps, g_hadGun)) g_p2.weapon = g_hadGun;
+    else next_weapon(ps);
+    if (g_p2.weapon) logf("player 2 takes gun %d again", g_p2.weapon);
+  }
   bytes[0x14] = uint8_t(g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104));
   bytes[0x15] = uint8_t(at<int>(ps + 0xfc));
   bytes[0x16] = uint8_t(int8_t(ly * 127)), bytes[0x17] = uint8_t(int8_t(lx * 127));
@@ -2311,7 +2318,7 @@ void second_player() {  // every frame
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
   at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
-  if (g_p2New) g_p2New = false, g_p2 = {}, g_ask.asked2 = -1;
+  if (g_p2New) g_p2New = false, g_hadGun = g_p2.weapon ? g_p2.weapon : g_hadGun, g_p2 = {}, g_ask.asked2 = -1;
   server_messages(cl);
   ask_frame();
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server

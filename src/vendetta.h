@@ -55,7 +55,7 @@ constexpr char kVendettaMore[] =
     "two_dn(){return isdefined(self.revivetrigger);}\r\n"
     "two_raise(){a=get_players();for(i=0;i<a.size;i++)if(a[i] two_dn())a[i] maps\\_laststand::revive_force_revive(a[a.size-1-i]);}\r\n"
     // The sniper's last hit is a real bullet: one goes down, the other can help. What the mission takes away by itself would end it for both.
-    "two_hit(p,d){e=level.e2sniper;if(p two_dn())return;if(d<p.health){p dodamage(d,e.origin,e,e);return;}for(i=0;i<8&&isalive(p)&&!p two_dn();i++){v=p geteye();n=vectornormalize(e.origin-v);magicbullet(\"mosin_rifle_scoped\",v+(n[0]*40,n[1]*40,n[2]*40),v);wait .05;}}\r\n"
+    "two_hit(p,d){e=level.e2sniper;if(!isdefined(e)||!isalive(e))e=level.officer;if(!isdefined(e)||p two_dn())return;if(d<p.health){p dodamage(d,e.origin,e,e);return;}for(i=0;i<8&&isalive(p)&&!p two_dn();i++){v=p geteye();n=vectornormalize(e.origin-v);magicbullet(\"mosin_rifle_scoped\",v+(n[0]*40,n[1]*40,n[2]*40),v);wait .05;}}\r\n"
     "two_2(){a=get_players();if(a.size>1&&a[1].health>0)return a[1];}\r\n"
     "two_nades(){while(get_players().size<2)wait .1;a=get_players();for(i=0;i<a.size;i++){a[i] thread grenadetoss_is_attacking();a[i] thread two_trail();}}\r\n"
     // Where each of them came from, for the other one to be brought along when the way closes behind them.
@@ -194,9 +194,23 @@ constexpr Change kVendetta4[] = {
     {"", "level.player setcandamage(false);", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] setcandamage(false);"},
     {"", "level.player lerp_player_view_to_tag( spot1, \"tag_origin\", 1.5,", "1.5,", "level thread two_lerp(\"riverfall_spot6\",two_off(\"two_or\",(0,45,0)),1.5);level.player lerp_player_view_to_tag(spot1,\"tag_origin\",1.5,"},
     {"limp_when_hit_hard", "level.player shellshock (\"tankblast\", 1);", ";", "two_shock(\"tankblast\",1);"},
+    // the shots of Amsel's sniper hurt both alike
+    {"officer_run", "level thread event4_damage_control();", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] thread event4_damage_control();"},
+    {"event4_damage_control", "player = get_players()[0];", ";", "player=self;self endon(\"death\");"},
+    {"event4_damage_control", "player waittill (\"damage\", amount, attacker);", ";", "player waittill(\"damage\",amount,attacker);if(player two_dn())continue;"},
+    {"event4_damage_control", "player dodamage(damage_amount * damage_modifier,", ";", "two_hit(player,damage_amount*damage_modifier);"},
+};
+constexpr Change kVendettaFoes[] = {  // those on the stairs hit both alike
+    {"stairfloods_setup", "self own_player_hard();", ";", "a=get_players();for(i=0;i<a.size;i++){self.two_o=a[i];self thread own_player_hard();}"},
+    {"own_player_hard", "while(1)", ")", "p=self.two_o;while(1)"},
+    {"own_player_hard", "level.player waittill(\"damage\", amount, attacker);", ";", "p waittill(\"damage\",amount,attacker);if(p two_dn()||p.health<=40)continue;"},
+    {"own_player_hard", "level.player dodamage(40,", ",", "p dodamage(40,"},
 };
 constexpr Change kVendettaAnim[] = {
     {"player_beam_anims", "level.player SetViewModel( \"viewmodel_rus_guardsinged_arms\" );", ";", "maps\\sniper::two_arms();level thread maps\\sniper::two_beam();"},
+    // Amsel's sniper: at either player
+    {"officers_sniper_shoot_atyou", "shotspot = get_players()[0] geteye();", ";", "a=get_players();p=a[randomint(a.size)];if(p maps\\sniper::two_dn())p=level.hero maps\\sniper::two_near();shotspot=p geteye();"},
+    {"officers_sniper_shoot_atyou", "(get_players()[0] geteye())", "())", "(p geteye())"},
 };
 void script_one(char* text, const char* in, const char* from, const char* now) {  // everywhere in one function
   char place[80];
@@ -215,7 +229,7 @@ char* vendetta(char* text) {
     script_all(t, "get_players()[0] setblur( 2, 0.5 );", "two_blur(2,.5);"), script_all(t, "get_players()[0] setblur( 0, 0.5 );", "two_blur(0,.5);");
     for (const char* f : {"killtrig_loop", "stay_away_fromwall", "bad_player_bad", "fire_hurts_trigs"}) script_one(t, f, "level.player", "self.two_tch");
     script_one(t, "action_attack_checker", "level.player", "self");
-    script_one(t, "sniper_on_u_damage_control", "level.player_hits_sustained", "self.two_h");
+    for (const char* f : {"sniper_on_u_damage_control", "event4_damage_control"}) script_one(t, f, "level.player_hits_sustained", "self.two_h");
     script_all(t, "axis[i] setgoalentity(get_players()[0]);", "axis[i] setgoalentity(axis[i] two_near());");
     const int n = script_all(t, "self setgoalentity(get_players()[0]);", "self setgoalentity(self two_near());") + script_all(t, "self setgoalentity(level.player);", "self setgoalentity(self two_near());") +
         script_all(t, "self set_goal_entity(get_players()[0]);", "self set_goal_entity(self two_near());") + script_all(t, "guys[i] setgoalentity(get_players()[0]);", "guys[i] setgoalentity(guys[i] two_near());");
@@ -237,7 +251,7 @@ char* vendetta(char* text) {
   } else if (strstr(text, "\nplayer_beam_anims(guy)")) {
     if (char* const t = script_room(text, 5)) script_changes(t, "scenes", kVendettaAnim), text = t;
   } else if (strstr(text, "\nmy_name_is_daletski()")) {
-    if (char* const t = script_room(text, 6)) also(t), script_all(t, "level.player allowstand(true);", "two_st(true,true,true,true,\"stand\");"), text = t;
+    if (char* const t = script_room(text, 6)) script_changes(t, "enemies", kVendettaFoes), also(t), script_all(t, "level.player allowstand(true);", "two_st(true,true,true,true,\"stand\");"), text = t;
   } else if (strstr(text, "get_players()[0] dodamage(50, self.origin);") && strstr(text, "e1_where_u_goin")) {
     if (char* const t = script_room(text, 7)) script_all(t, "get_players()[0] dodamage(50, self.origin);", "p=self two_near();p dodamage(50,self.origin);"), script_all(t, "magicbullet (\"kar98k\", shotspot, get_players()[0].origin);", "p=self two_near();magicbullet(\"kar98k\",shotspot,p.origin);"), also(t), text = t;
   }
