@@ -17,8 +17,10 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 
 ## Known open in World at War
 
-- [ ] **Check first, found in MW2 and MW3:** do enemies shout near player 2 alone (`animscripts/battlechatter`), and does every spoken line report its end?
-- [ ] Search all scripts of the campaign and the shared ones for player-1-only places, as was done in MW2
+- [x] The two faults of MW2 and MW3 are not in this game (read in the code 2026-12-27, not measured): the shouts already go by the nearest player (`nearestPlayer`), and no spoken line is held back for "the other computer"
+- [ ] Shared scripts that look only at player 1, found by searching, not looked at closely: `combat_utility` lines 158, 557, 1497, 1507 (whether to throw or fire near a player), `battlechatter` 1774, `_spawner` 2975 and 4405 (whom new soldiers follow),
+      `_flak88` 426, `_utility` 6050, 6097, 6821
+- [ ] The scripts of the campaign missions have not been searched for `players[0]`, `get_players()[0]` and `level.player` yet: do that next, mission by mission
 - [ ] see1: both players stand inside each other in the opening (`play_player_anim_intro`: player 2 needs a place of their own)
 - [ ] see1 after Vendetta: brown fog for player 1 (started directly it is right)
 - [ ] Mounted guns: feel off for player 2, no bullet holes
