@@ -3,7 +3,7 @@
 #pragma once
 struct Change { const char *in, *from, *to, *now; };  // in the function "in" (or anywhere): from "from" up to and including "to"
 char* script_room(char* text, int slot) {  // a copy with room, one for each script of the mission
-  static char* rooms[8];
+  static char* rooms[9];
   if (!rooms[slot]) rooms[slot] = static_cast<char*>(VirtualAlloc(nullptr, kRoomy, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   if (!rooms[slot] || strlen(text) > kRoomy / 4 * 3) return nullptr;
   g_roomy = rooms[slot];
@@ -25,6 +25,15 @@ int script_all(char* text, const char* from, const char* now) {  // every one
     if (!script_swap(a, from, from, 200, now)) break;
   return n;
 }
+// A dog has thrown one down and the other shoots it (any mission with dogs): the wait for the gun hung on a thing that is gone by then, so the gun stayed away (the next dog
+// begins that wait anew). And the hint for the button of the one ended with that of the other, before it had taken itself off the screen.
+constexpr Change kDogs[] = {
+    {"set_melee_timer", "self thread dog_hint(player);", ";", "player thread dog_hint(player);"},
+    {"dog_hint", "level endon ( \"clearing_dog_hint\" );", ";", "player endon(\"clearing_dog_hint\");"},
+    {"dog_hint_fade", "level notify ( \"clearing_dog_hint\" );", ";", "player notify(\"clearing_dog_hint\");"},
+    {"PlayerView_EndSequence", "delaythread( 3.0, ::player_gets_weapons_back, player );", ";", "player thread player_gets_weapons_back(player);"},
+    {"player_gets_weapons_back", "player endon( \"death\" );", ";", "player endon(\"death\");player endon(\"dog_attacks_player\");wait 3;"},
+};
 constexpr Change kVendetta[] = {
 #ifdef WAWSS_TEST
     {"main", "default_start(", "(", "if(getdvar(\"two_start\")!=\"\")setdvar(\"start\",getdvar(\"two_start\"));default_start("},
@@ -255,5 +264,7 @@ char* vendetta(char* text) {
   } else if (strstr(text, "get_players()[0] dodamage(50, self.origin);") && strstr(text, "e1_where_u_goin")) {
     if (char* const t = script_room(text, 7)) script_all(t, "get_players()[0] dodamage(50, self.origin);", "p=self two_near();p dodamage(50,self.origin);"), script_all(t, "magicbullet (\"kar98k\", shotspot, get_players()[0].origin);", "p=self two_near();magicbullet(\"kar98k\",shotspot,p.origin);"), also(t), text = t;
   }
+  if (strstr(text, "\nplayer_gets_weapons_back(player)") && strstr(text, "\nset_melee_timer(player)"))
+    if (char* const t = script_room(text, 8)) script_changes(t, "dogs", kDogs), text = t;
   return text;
 }

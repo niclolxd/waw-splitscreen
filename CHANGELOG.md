@@ -8,6 +8,7 @@
   - Vendetta: two snipers. Both wake up in the fountain and both get a rifle; the German sniper hunts whoever shot last; both lie under the beam, jump out of the window, are thrown down by the tank and
     end up in the river. Whoever is left behind a closed way is brought along
 - The film before the next mission of the campaign ran on over both halves while the mission had begun already. Now it is shown once over the whole screen, the mission waits, and either player skips it with a button
+- Campaign: when a dog has thrown one player down and the other shoots it, the gun comes back (the game knew no second player there)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more
 - Player 2's view no longer jumps ahead for single pictures (seen on every map, most of all while moving fast)
 - Aim assist as on the PS3, compared with that version setting by setting. The pull of v0.2.2 (slow, against the stick, "spongy") is gone. Instead, in zombies and in the campaign:
