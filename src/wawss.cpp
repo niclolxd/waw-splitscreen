@@ -1490,9 +1490,11 @@ __attribute__((naked)) void hook_ui_sound() {  // 0x6b24e0: sound in eax
 }
 // The shots of a vehicle's guns are heard and seen once, in player 1's half, and the game asks only whether the one looking sits at that gun: player 2's own gun made the thin noise of
 // somebody else's. For a gun the other player sits at, it is asked with the state of that player.
-extern "C" { void* g_shotOn = nullptr; }
+extern "C" { void* g_shotOn = nullptr; bool g_shotTwice = false; }
 extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the event (0x1c: the main gun, seat 0; 0xa3..0xaa: gunner 1 to 4, twice), a[5] the state of the one looking
+  g_shotTwice = false;
   if (g_second < 0 || !g_ownReady || g_inP2) return;
+  g_shotTwice = at<int>(a[1] + 0xd4) == 1 && at<int>(a[1] + 0xd0) == g_second;
   const int kind = at<int>(a[1] + 0xd4);  // 0xb: a machine gun on its stand, 0xd: a vehicle
   if (kind != 0xb && (kind != 0xd || (a[2] != 0x1c && a[2] - 0xa3 > 7))) return;
   const uintptr_t other = reinterpret_cast<uintptr_t>(g_own) + kOwn[0].size + (0x351df50 - 0x351df24);
@@ -1515,6 +1517,8 @@ extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the e
   }
 }
 __attribute__((naked)) void hook_shot() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_shot; addl $4, %esp; popal; jmp *_g_shotOn"); }  // 0x46a7a0
+// Player 2 hears their own gun in their own half. In that of player 1 the same shot was heard once more, as that of somebody else: there it is only seen.
+__attribute__((naked)) void hook_shot_sound() { __asm__("cmpb $0, _g_shotTwice; jne 1f; pushl $0x6b76d0; 1: ret"); }  // 0x46aabc, the caller clears the stack
 // Whoever has no health left while somebody else is up goes down with a pistol and can be helped up: the game decides that by itself. In the flying boat of Black Cats they fell out
 // of it into the sea. There they die, as in the mission for one, which has a scene for it at every gun.
 extern "C" { void* g_downOn = nullptr; }
@@ -1745,7 +1749,7 @@ bool install_effects() {
   static const uint8_t sound[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
   detour(0x6b1c70, sound, sizeof sound, reinterpret_cast<void*>(hook_sound), &g_soundOn);
   static const uint8_t shot[] = {0x83, 0xec, 0x4c, 0x53, 0x8b, 0x5c, 0x24, 0x64};
-  if (!detour(0x46a7a0, shot, sizeof shot, reinterpret_cast<void*>(hook_shot), &g_shotOn)) return false;
+  if (!detour(0x46a7a0, shot, sizeof shot, reinterpret_cast<void*>(hook_shot), &g_shotOn) || !patch_call(0x46aabc, 0x6b76d0, reinterpret_cast<void*>(hook_shot_sound))) return false;
   static const uint8_t down[] = {0x33, 0xd2, 0x83, 0xf8, 0x01};
   if (!detour(0x4f2950, down, sizeof down, reinterpret_cast<void*>(hook_down), &g_downOn)) return false;
   static const uint8_t noise[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8};
@@ -2381,7 +2385,7 @@ void strong_frame() {
       break;
     }
     if (at<int>(ps + 4) == 0) at<int>(e + offset) = at<int>(e + offset + 4) = 100000;
-    if (const int w = at<int>(ps + 0x104); weapon_def(w)) at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4) = 60;
+    if (const int w = at<int>(ps + 0x104); !g_strong1 && weapon_def(w)) at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4) = 60;
   }
 }
 void go_near(int player) {  // "!near 2": player 2 beside player 1, looking down at them

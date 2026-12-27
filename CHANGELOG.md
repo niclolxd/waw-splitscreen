@@ -18,8 +18,9 @@
 - Doors of wrecked trucks no longer float beside them, moving as the players move: the joints of figures belong to the eye of the last picture, not to a player
 - Bunkers, bushes, grass and sandbags no longer vanish in player 2's half where much is in sight: the engine can light 3072 pieces of scenery at once, both views share them, and now there is room for 7168
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
-- The scope of player 2 was black while aiming (not tried yet)
-- Vendetta: the hint to crouch or lie down goes for each player when they have done it (not tried yet)
+- The scope of player 2 was black while aiming
+- Every shot of player 2 was heard twice (not tried yet)
+- Vendetta: the hint to crouch or lie down goes for each player when they have done it
 - Player 2 hears the full sound of a machine gun on its stand and of an anti-aircraft gun they sit at (the anti-aircraft gun has not been tried yet)
 - Black Cats: swimmers move smoothly, boats far away stay in the picture longer, and nobody is hit by a boat they cannot see (these three have not been tried yet)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more
