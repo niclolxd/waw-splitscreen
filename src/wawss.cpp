@@ -2932,7 +2932,11 @@ void draw_said() {
   hud_place(-1);
   window_(a, g_said.client, g_said.window);
 }
-extern "C" void on_sides() { draw_sides(), draw_said(); }
+extern bool g_brief;
+extern "C" void on_sides() {
+  draw_sides(), draw_said();
+  if (g_brief) reinterpret_cast<void (*)()>(0x6ebf40)();  // the film before the mission, over the black with which the mission begins
+}
 
 __attribute__((naked)) void hook_sides() {  // 0x478ddb, instead of 0x6f6c90, which begins what covers the whole screen: the menus come next
   __asm__("movl $0x6f6c90, %eax; call *%eax; pushal; call _on_sides; popal; ret");
@@ -3128,6 +3132,26 @@ __attribute__((naked)) void hook_pad_key() {  // 0x5fa48e: the call of 0x475890,
 }
 char g_playMap[64] = "";
 bool g_play = false;  // "-split" behind wawss.exe: player 2 joins every match by themselves, the picture splits
+// The film before a mission. For one player the game holds the mission until the film is over or skipped; with player 2 the mission began under it and the film ran on over
+// both halves. So it is held here: one picture over the whole screen, and either player goes on with a button.
+// 0x3db3c40 name of the film that runs, 0x3db3d40 of the one asked for, 0x3db3f49: it is over, 0x6ebe20: end it
+bool g_brief = false;
+void film_frame() {
+  static bool ended = false, let = false;
+  static DWORD since = 0;
+  if (at<int>(0x305842c) != 10 || g_second < 0) return void(ended = g_brief = let = false);
+  const char* const name = at<char>(0x3db3c40) ? &at<char>(0x3db3c40) : &at<char>(0x3db3d40);
+  const bool runs = !ended && !at<uint8_t>(0x3db3f49) && strstr(name, "_load");
+  if (runs != g_brief) logf("film %.40s: %s", name, runs ? "the mission waits" : "over"), since = GetTickCount();
+  g_brief = runs;
+  if (!runs) return void(ended = true);  // a film a map shows later is none of this
+  bool down = (first_pad().buttons | second_pad().buttons) & 0xf010;  // A, B, X, Y, START
+  DWORD owner = 0;
+  if (GetWindowThreadProcessId(GetForegroundWindow(), &owner); owner == GetCurrentProcessId())
+    for (const int k : {VK_RETURN, VK_SPACE, VK_ESCAPE, VK_LBUTTON}) down |= GetAsyncKeyState(k) < 0;
+  if (!down) let = true;
+  if ((down && let) || GetTickCount() - since > 180000) reinterpret_cast<void (*)()>(0x6ebe20)(), ended = true, g_brief = false, logf("film: skipped");
+}
 void second_pause() {  // START of player 2: the pause menu, for them
   static WORD was = 0;
   static DWORD since = 0;
@@ -3136,7 +3160,7 @@ void second_pause() {  // START of player 2: the pause menu, for them
   was = now;
   if (g_second < 0) return void(g_menuOf2 = false);
   if (g_menuOf2 && !menu_up() && GetTickCount() - since > 500 && !now) g_menuOf2 = false;
-  if (start && !menu_up() && !g_menuOf2 && at<int>(0x305842c) == 10) g_menuOf2 = true, since = GetTickCount(), console("togglemenu\n");
+  if (start && !g_brief && !menu_up() && !g_menuOf2 && at<int>(0x305842c) == 10) g_menuOf2 = true, since = GetTickCount(), console("togglemenu\n");
 }
 // Nobody fetches what the server sends to player 2: their pictures are taken where it keeps them. A very large one (Nuketown Remastered: 512 things) is cut into
 // parts, and before those are sent, at the pace of a slow line, no new one is made: player 2 stood still, without a gun. So nothing is waited for.
@@ -3174,7 +3198,7 @@ void pause_frame() {
   if (!v || !s) return;
   if (g_second >= 0 && at<int>(0x305842c) == 10) {
     ours = true;
-    at<int>(v + 0x10) = menu_up() && !ask_open() && !script_menu();  // while a map asks something its script has to go on
+    at<int>(v + 0x10) = (menu_up() && !ask_open() && !script_menu()) || g_brief;  // while a map asks something its script has to go on
   } else if (ours) {  // after the match it stayed on: the main menu had no music, as sounds rest in a pause
     ours = false;
     at<int>(v + 0x10) = at<int>(s + 0x10) = 0;
@@ -3501,7 +3525,8 @@ void every_frame() {
   looks_frame();
   aim_apply(0);
   pads_poll();
-  if (menu_up())  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
+  film_frame();
+  if (menu_up() || g_brief)  // what is down when a menu closes counts in the game only after it was let go: A resumed and jumped
     for (int i = 0; i < 2; i++) g_heldFromMenu[i] = (i ? second_pad() : first_pad()).buttons;
   pause_frame();
   second_pause();
@@ -3582,7 +3607,7 @@ void every_frame() {
       else mod_load("", "");  // the lobby is made of the game's own menus
     }  // back where the match began
     was = match;
-    g_views = g_second >= 0 ? 2 : 1;
+    g_views = g_second >= 0 && !g_brief ? 2 : 1;
   }
   second_player();
   sail();

@@ -7,6 +7,7 @@
     falls out of the plane and climbs back in; both pull sailors aboard and both have enemies on their side
   - Vendetta: two snipers. Both wake up in the fountain and both get a rifle; the German sniper hunts whoever shot last; both lie under the beam, jump out of the window, are thrown down by the tank and
     end up in the river. Whoever is left behind a closed way is brought along
+- The film before the next mission of the campaign ran on over both halves while the mission had begun already. Now it is shown once over the whole screen, the mission waits, and either player skips it with a button
 - Player 2's view no longer jumps ahead for single pictures (seen on every map, most of all while moving fast)
 - Aim assist as on the PS3, compared with that version setting by setting. The pull of v0.2.2 (slow, against the stick, "spongy") is gone. Instead, in zombies and in the campaign:
   - at the moment you take aim the sight goes to an enemy near the middle, four times as fast as before, within the range of the weapon, and your stick counts beside it
