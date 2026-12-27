@@ -2056,6 +2056,7 @@ struct Player2 {
   int weapon, stance, received;
   WORD before;
   DWORD last, crouchDown;
+  bool crouched;  // before B went down
   bool sprint;
 } g_p2{};
 #ifdef WAWSS_TEST
@@ -2274,10 +2275,15 @@ UserCmd p2_command(uintptr_t ps, int time) {
   if (p.buttons & 0x0080) b |= kMelee;
   if (p.buttons & 0x0200) b |= kFrag;
   if (p.buttons & 0x0100) b |= kSpecial;
-  if (pressed & 0x2000) g_p2.crouchDown = now, g_p2.stance = g_p2.stance ? 0 : kCrouch;  // B: crouch, held: lie down
+  // B as the game does it for player 1 (0x63d2b0, 0x63d300): down it is a crouch, also from lying; held, lying; let go again after a crouch, standing.
+  if (pressed & 0x2000) g_p2.crouchDown = now, g_p2.crouched = g_p2.stance == kCrouch, g_p2.stance = kCrouch;
+  if (!(p.buttons & 0x2000) && g_p2.crouchDown) {
+    if (g_p2.crouched && g_p2.stance == kCrouch) g_p2.stance = 0;
+    g_p2.crouchDown = 0;
+  }
   if ((p.buttons & 0x2000) && g_p2.crouchDown && now - g_p2.crouchDown > 350) g_p2.stance = kProne, g_p2.crouchDown = 0;
-  if (pressed & 0x1000) {  // A: up first, then jump
-    if (g_p2.stance) g_p2.stance = g_p2.stance == kProne ? kCrouch : 0;
+  if (pressed & 0x1000) {  // A: stand up first, then jump
+    if (g_p2.stance) g_p2.stance = 0;
     else b |= kJump;
   }
   if (pressed & 0x8000) next_weapon(ps);

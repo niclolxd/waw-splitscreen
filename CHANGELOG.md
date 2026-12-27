@@ -20,6 +20,7 @@
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice (not tried yet)
+- Player 2, lying down: circle or B goes up to a crouch, cross or A stands up; it was the other way round (not tried yet)
 - The button of a hint that goes away by itself stayed on the screen ("Press L1 to throw molotovs"; not tried yet)
 - Player 2 took fog and colours of the last mission along into the next one (not tried yet)
 - Player 2 can hold their breath to steady the scope (not tried yet)
