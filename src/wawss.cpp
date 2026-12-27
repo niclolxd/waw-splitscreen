@@ -3141,15 +3141,17 @@ char g_playMap[64] = "";
 bool g_play = false;  // "-split" behind wawss.exe: player 2 joins every match by themselves, the picture splits
 // The film before a mission. For one player the game holds the mission until the film is over or skipped; with player 2 the mission began under it and the film ran on over
 // both halves. So it is held here: one picture over the whole screen, and either player goes on with a button.
+// The screen it belongs to brings the words spoken and "Press .. to start the mission"; the game closes it when the mission is there, so it is opened again.
 // 0x3db3c40 name of the film that runs, 0x3db3d40 of the one asked for, 0x3db3f49: it is over, 0x6ebe20: end it
 bool g_brief = false;
+void screen_open(int which) { int a = which, d = 0; __asm__ volatile("call *%2" : "+a"(a), "+D"(d) : "r"(0x5d6bd0) : "ecx", "edx", "memory", "cc"); }  // 0: none, 5: the one with the film
 void film_frame() {
   static bool ended = false, let = false;
   static DWORD since = 0;
   if (at<int>(0x305842c) != 10 || g_second < 0) return void(ended = g_brief = let = false);
   const char* const name = at<char>(0x3db3c40) ? &at<char>(0x3db3c40) : &at<char>(0x3db3d40);
   const bool runs = !ended && !at<uint8_t>(0x3db3f49) && strstr(name, "_load");
-  if (runs != g_brief) logf("film %.40s: %s", name, runs ? "the mission waits" : "over"), since = GetTickCount();
+  if (runs != g_brief) logf("film %.40s: %s", name, runs ? "the mission waits" : "over"), since = GetTickCount(), runs && !menu_up() ? screen_open(5) : void();
   g_brief = runs;
   if (!runs) return void(ended = true);  // a film a map shows later is none of this
   bool down = (first_pad().buttons | second_pad().buttons) & 0xf010;  // A, B, X, Y, START
@@ -3157,7 +3159,8 @@ void film_frame() {
   if (GetWindowThreadProcessId(GetForegroundWindow(), &owner); owner == GetCurrentProcessId())
     for (const int k : {VK_RETURN, VK_SPACE, VK_ESCAPE, VK_LBUTTON}) down |= GetAsyncKeyState(k) < 0;
   if (!down) let = true;
-  if ((down && let) || GetTickCount() - since > 180000) reinterpret_cast<void (*)()>(0x6ebe20)(), ended = true, g_brief = false, logf("film: skipped");
+  if ((down && let) || GetTickCount() - since > 180000) reinterpret_cast<void (*)()>(0x6ebe20)(), ended = true, g_brief = false, screen_open(0), logf("film: skipped");
+  else if (!menu_up()) ended = true, g_brief = false, logf("film: its screen was closed");
 }
 void second_pause() {  // START of player 2: the pause menu, for them
   static WORD was = 0;
