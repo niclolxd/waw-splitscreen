@@ -725,6 +725,13 @@ void swap_own() {
   uint8_t* const eye = reinterpret_cast<uint8_t*>(0x3520388);
   std::swap_ranges(eye, eye + 12, g_own + kOwn[0].size + (0x3520388 - 0x351df24));
 }
+// The marks of the objectives on the compass (16 of 0x490 bytes) lie among what each player has for themself, and the game fills them once: player 2's compass had none. Called before
+// player 2's things are put in place. With them goes the time of the last "new objective" sound (0x352b70c), or it would be heard twice.
+void same_objectives() {
+  uint8_t* const mine = g_own + kOwn[0].size - 0x351df24;
+  memcpy(mine + 0x352b728, reinterpret_cast<void*>(0x352b728), 16 * 0x490);
+  memcpy(mine + 0x352b70c, reinterpret_cast<void*>(0x352b70c), 4);
+}
 void ring(void* to, uintptr_t list, int size, int length, int first, int n) {
   for (int i = 0; i < n; i++) memcpy(static_cast<uint8_t*>(to) + i * size, reinterpret_cast<void*>(list + uintptr_t((first + i) % length) * size), size);
 }
@@ -981,6 +988,7 @@ void own_in() {
   static uint8_t points[0xd0];  // of all players, brought up to date in player 1's half only (0x673380)
   points_now();
   memcpy(points, reinterpret_cast<void*>(0x352b408), sizeof points);
+  same_objectives();
   swap_own();
   memcpy(reinterpret_cast<void*>(0x352b408), points, sizeof points);
   told_in();

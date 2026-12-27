@@ -18,6 +18,7 @@
 - Doors of wrecked trucks no longer float beside them, moving as the players move: the joints of figures belong to the eye of the last picture, not to a player
 - Bunkers, bushes, grass and sandbags no longer vanish in player 2's half where much is in sight: the engine can light 3072 pieces of scenery at once, both views share them, and now there is room for 7168
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
+- Player 2's compass shows the objectives, on every map; it had none
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice (not tried yet)
 - Player 2, lying down: circle or B goes up to a crouch, cross or A stands up; it was the other way round (not tried yet)
