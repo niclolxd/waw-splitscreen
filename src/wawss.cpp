@@ -282,6 +282,7 @@ void mailbox() {
     if (extern int g_onlyLog; sscanf(lines[i], "!only %d", &g_onlyLog) == 1) {}
     if (extern int g_camLog; sscanf(lines[i], "!cam %d", &g_camLog) == 1) {}
     if (extern bool g_toldOff; !strcmp(lines[i], "!told")) g_toldOff = !g_toldOff;
+    if (int n, gap; sscanf(lines[i], "!shots %39s %d %d", g_shots.name, &n, &gap) == 3) g_shots.n = 0, g_shots.gap = gap, g_shots.next = 0, g_shots.left = n;
     if (!strcmp(lines[i], "!smooth")) g_smooth = !g_smooth;
     if (!strcmp(lines[i], "!sounds")) g_soundLog = !g_soundLog;
     if (!strncmp(lines[i], "!sound ", 7)) dogs_sound(lines[i] + 7);

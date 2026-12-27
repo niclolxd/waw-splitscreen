@@ -152,10 +152,50 @@ HRESULT shown(HRESULT r) {  // 9Ex has news besides errors; the game takes every
   if (r == S_PRESENT_OCCLUDED) Sleep(15);  // nobody sees it
   return SUCCEEDED(r) ? D3D_OK : r;
 }
+#ifdef WAWSS_TEST
+// "!shots NAME COUNT GAP": pictures of the whole window, half as large, from the game itself: also with no screen on. Beside the mod, in shots/NAME-N.bmp.
+struct { char name[40]; int left, n; DWORD gap, next; } g_shots;
+void take_shot(IDirect3DDevice9* d) {
+  if (g_shots.left <= 0 || GetTickCount() < g_shots.next) return;
+  g_shots.next = GetTickCount() + g_shots.gap, g_shots.left--;
+  IDirect3DSurface9 *back = nullptr, *small = nullptr, *copy = nullptr;
+  D3DSURFACE_DESC s;
+  D3DLOCKED_RECT r;
+  if (SUCCEEDED(d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)) && SUCCEEDED(back->GetDesc(&s))) {
+    const int w = s.Width / 2, h = s.Height / 2;
+    if (SUCCEEDED(d->CreateRenderTarget(w, h, s.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &small, nullptr)) && SUCCEEDED(d->StretchRect(back, nullptr, small, nullptr, D3DTEXF_LINEAR)) &&
+        SUCCEEDED(d->CreateOffscreenPlainSurface(w, h, s.Format, D3DPOOL_SYSTEMMEM, &copy, nullptr)) && SUCCEEDED(d->GetRenderTargetData(small, copy)) && SUCCEEDED(copy->LockRect(&r, nullptr, D3DLOCK_READONLY))) {
+      char path[MAX_PATH];
+      HMODULE self = nullptr;
+      GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(&g_shots), &self);
+      GetModuleFileNameA(self, path, sizeof path);
+      if (char* const end = strrchr(path, '\\')) strcpy(end, "\\shots"), CreateDirectoryA(path, nullptr);
+      snprintf(path + strlen(path), sizeof path - strlen(path), "\\%s-%02d.bmp", g_shots.name, g_shots.n++);
+      if (FILE* f = fopen(path, "wb")) {
+        BITMAPFILEHEADER a{0x4d42, DWORD(54 + w * h * 4), 0, 0, 54};
+        BITMAPINFOHEADER b{40, w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+        fwrite(&a, sizeof a, 1, f), fwrite(&b, sizeof b, 1, f);
+        for (int y = 0; y < h; y++) fwrite(static_cast<char*>(r.pBits) + y * r.Pitch, 4, w, f);
+        fclose(f);
+      }
+      copy->UnlockRect();
+    } else logf("shots: no picture"), g_shots.left = 0;
+  }
+  if (copy) copy->Release();
+  if (small) small->Release();
+  if (back) back->Release();
+}
+#endif
 HRESULT WINAPI device_present(IDirect3DDevice9* d, const RECT* a, const RECT* b, HWND window, const RGNDATA* region) {
+#ifdef WAWSS_TEST
+  take_shot(d);
+#endif
   return shown(reinterpret_cast<HRESULT(WINAPI*)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*)>(g_d3d[T_PRESENT])(d, a, b, window, region));
 }
 HRESULT WINAPI chain_present(IDirect3DSwapChain9* c, const RECT* a, const RECT* b, HWND window, const RGNDATA* region, DWORD flags) {
+#ifdef WAWSS_TEST
+  if (IDirect3DDevice9* d; SUCCEEDED(c->GetDevice(&d))) take_shot(d), d->Release();
+#endif
   return shown(reinterpret_cast<HRESULT(WINAPI*)(IDirect3DSwapChain9*, const RECT*, const RECT*, HWND, const RGNDATA*, DWORD)>(g_d3d[T_CHAIN_PRESENT])(c, a, b, window, region, flags));
 }
 HRESULT WINAPI device_chain(IDirect3DDevice9* d, UINT n, IDirect3DSwapChain9** out) {
