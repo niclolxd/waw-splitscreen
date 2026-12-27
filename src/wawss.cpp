@@ -459,6 +459,14 @@ void squeeze(Refdef& r, int half) {
   }
 }
 extern int g_camLog;
+// Through a scope the game draws only the part of the picture that is seen in it (0x42c0 after the camera, whether at 0x42d0). It is noted before the camera gets its half:
+// in the lower one nothing was left of it, and the scope of player 2 was black.
+int g_scopeMoved[2] = {};
+void scope_part(int x, int y) {
+  if (!at<uint8_t>(0x3524608)) x = y = 0;
+  at<int>(0x35245f8) += x, at<int>(0x35245fc) += y;
+  g_scopeMoved[0] = x, g_scopeMoved[1] = y;
+}
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
   if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
@@ -519,6 +527,7 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
 #endif
   const Box b = box_of(g_pass, g_whole.w, g_whole.h);
   r.x = g_whole.x + b.x, r.y = g_whole.y + b.y, r.w = b.w, r.h = b.h;
+  scope_part(b.x, b.y);
   if (g_set.classic) {
     r.tanY = g_whole.tanY, r.tanX = r.tanY * float(r.w) / float(r.h);  // on the console the same height of view, less at the sides
   } else if (g_set.sideBySide) {
@@ -529,7 +538,11 @@ extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to
     r.tanY = g_whole.tanY * float(r.h) / float(g_whole.h);
   }
 }
-extern "C" void scene_end() { at<Refdef>(0x3520338) = g_whole; }
+extern "C" void scene_end() {
+  at<Refdef>(0x3520338) = g_whole;
+  at<int>(0x35245f8) -= g_scopeMoved[0], at<int>(0x35245fc) -= g_scopeMoved[1];
+  g_scopeMoved[0] = g_scopeMoved[1] = 0;
+}
 // The world's triangles of a frame are gathered in one buffer. Every view emptied it, and the first was drawn with those of the last.
 struct BatchBuffer { int used, capacity; void** ib; void* data; };
 extern "C" void on_lock_batches() {  // instead of 0x6dd4ce..0x6dd50f

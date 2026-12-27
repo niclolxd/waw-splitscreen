@@ -76,7 +76,9 @@ constexpr char kVendettaMore[] =
     "two_touch(t){a=get_players();t.two_tch=a[0];for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] istouching(t)){t.two_tch=a[i];return true;}return false;}\r\n"
     // Who goes back over the road gets shot: only when both have come over it.
     "two_past(y){a=get_players();for(i=0;i<a.size;i++)if(a[i].origin[1]>y)return false;return true;}\r\n"
-    "two_all(s){a=get_players();for(i=0;i<a.size;i++)if(a[i] getstance()!=s)return false;return true;}\r\n"
+    // The hint to crouch or lie down: each has their own, and it goes when they have done it. One for both stayed until they did it at the same moment.
+    "two_hint1(s,t){h=newclienthudelem(self);h maps\\sniper_event1::init_results_hudelem(320,160,\"center\",\"bottom\",1.5,1.0);h settext(t);while(isdefined(self)&&self getstance()!=s)wait .2;wait .5;h destroy();level.two_hints--;}\r\n"
+    "two_hint(s,t){level.hintelem.alpha=0;a=get_players();level.two_hints=a.size;for(i=0;i<a.size;i++)a[i] thread two_hint1(s,t);while(level.two_hints>0)wait .1;return true;}\r\n"
     "two_fire(){a=get_players();for(i=0;i<a.size;i++)if(a[i] isfiring())return true;return false;}\r\n"
     "two_shot(p){a=get_players();for(i=0;i<a.size;i++)if(a[i].health>0&&!a[i] two_dn()&&a[i] isfiring())return a[i];if(flag(\"player_shotat_sniper\"))p=a[randomint(a.size)];if(p two_dn())p=level.hero two_near();return p;}\r\n"
     "two_blur(b,t){a=get_players();for(i=0;i<a.size;i++)a[i] setblur(b,t);}\r\n"
@@ -130,7 +132,7 @@ constexpr Change kVendetta1[] = {
 };
 constexpr Change kVendetta1b[] = {
     {"event1_shooting_start", "get_players()[0] takeallweapons();", ";", "while(get_players().size<2)wait .05;wait .5;a=get_players();for(i=0;i<a.size;i++)a[i] takeallweapons();"},
-    {"crouch_hint", "while(get_players()[0] getstance() != \"crouch\" )", "\" )", "while(!two_all(\"crouch\"))"},
+    {"crouch_hint", "while(get_players()[0] getstance() != \"crouch\" )", "\" )", "if(two_hint(\"crouch\",&\"SCRIPT_PLATFORM_SNIPER_HINT_CROUCH\"))"},
     {"e1_backtrack_blocking", "getent(\"into_event2\", \"targetname\") waittill (\"trigger\");", "trigger_on();", "getent(\"into_event2\", \"targetname\") waittill(\"trigger\",w);level thread two_wall(\"e1_backtrack_blocker\",w);"},
 };
 constexpr Change kVendetta2[] = {
@@ -142,7 +144,7 @@ constexpr Change kVendetta2[] = {
     {"player_out_of_bb", "self shellshock( \"tankblast\", 5 );", ";", "level thread two_out();self shellshock(\"tankblast\",5);"},
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", spot1.origin, get_players()[0] geteye());", ";", "p=level.hero two_near();magicbullet(\"mosin_rifle_scoped_noflash\",spot1.origin,p geteye());"},
     {"", "level.player thread kill_on_hit(\"inside_sniper_building\", spot1.origin, spot1);", ";", "p thread kill_on_hit(\"inside_sniper_building\",spot1.origin,spot1);"},
-    {"", "while(get_players()[0] getstance() != \"prone\" )", "\" )", "while(!two_all(\"prone\"))"},
+    {"", "while(get_players()[0] getstance() != \"prone\" )", "\" )", "if(two_hint(\"prone\",&\"SNIPER_EASY_PRONE_DESC\"))"},
     {"building_burn", "level.player thread trig_burn_u(burntrigs[i]);", ";", "{a=get_players();for(j=0;j<a.size;j++)a[j] thread trig_burn_u(burntrigs[i]);}"},
     {"make_player_prone", "get_players()[0] setblur( 0.2,", ",", "self setblur(.2,"},
     {"make_player_prone", "get_players()[0] setblur( 0.2,", ",", "self setblur(.2,"},
