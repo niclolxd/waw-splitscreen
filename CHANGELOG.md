@@ -36,7 +36,7 @@
 - Walked through for two, with test commands that move the players and give points and weapons: the quest of Abandoned School, the objectives of Comosea, the escape from UGX Cabin, Electric Cherry in Der Berg and its Mule Kick lift (all three teleporters linked, bought by player 2), the hidden songs of Abandoned School and UGX Cabin, the radios of Empty Walls and Nacht der Untoten
 
 Not tried:
-- Black Cats and Vendetta by two people: Black Cats was flown from start to end by a test program, of Vendetta each scene by itself. How hard they are for two only a real round can tell
+- Black Cats and Vendetta by two people: an earlier state of Black Cats was played through by two people, the present one flown from start to end by a test program; of Vendetta each scene was tried by itself. How hard they are for two only a real round can tell
 - The recorded voices speak to one soldier, also where player 2 is meant ("Locke!")
 - The new aim assist with real controllers in real hands (tried with a test program for both players: beside zombies and in the mission in the Reichstag the sight went to the enemy)
 - Those quests played by hand from start to end; the tune Der Berg plays by chance in its first round
