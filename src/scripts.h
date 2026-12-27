@@ -29,6 +29,11 @@ extern "C" int g_splitMission;
 char* scripts_repair(char* text) {  // gives the text the game is to take
   if (!text) return text;
 #ifdef WAWSS_TEST
+  if (const char* where = getenv("WAWSS_START"); where && strstr(text, "start = Tolower( GetDvar( \"start\" ) );")) {  // the starting points the makers left in a mission: "flame" in pel2
+    char now[39];
+    snprintf(now, sizeof now, "start = \"%.20s\";", where);
+    logf("start at \"%s\": %s", where, script_swap(text, "start = Tolower( GetDvar(", "\"start\" ) );", 60, now) ? "ok" : "not as expected");
+  }
   if (getenv("WAWSS_POWERS") && strstr(text, "insta_kill_on_hud( drop_item )") && strstr(text, "watch_for_drop()"))  // Insta-Kill and Double Points by themselves, for a look at their lines
     logf("power-ups for the test: %s", script_swap(text, "score_to_drop = (", "wait( 0.5 );", 1200,
          "flag_wait(\"all_players_connected\"); wait 22; level thread insta_kill_powerup(level.zombie_powerups[\"insta_kill\"]); wait 2; "
@@ -641,6 +646,20 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
   // happens to both, each with their own view.
   if (g_splitMission && strstr(text, "may_knockdown( attacker, player )") && strstr(text, "get_players().size > 1"))
     logf("banzai attackers knock down in a mission for two: %s", script_swap(text, "get_players().size > 1", "get_players().size > 1", 60, "get_players().size > 9") ? "ok" : "not as expected");
+  // Nothing can hurt the attacker while the two wrestle (made for one player). The other player can get them out of it: whoever aims at him and fires does what the stab does.
+  if (g_splitMission && strstr(text, "banzai_last_stand( attacker, player )\r\n{"))
+    logf("the other player can shoot a banzai attacker off: %s",
+         script_swap(text, "if ( !allow_mashing() )\r\n\t{\r\n\t\tplayer.banzaiAttackedTooEarly = false;", "thread record_early_attacks( attacker, player );\r\n\t}", 260,
+                     "attacker.two_hit=undefined;level thread two_help(attacker,player);") &&
+         script_swap(text, "banzai_last_stand( attacker, player )\r\n{", "\r\n\t\twait( 0.05 );\r\n\t}\r\n}", 1500,
+                     "two_help(a,p){a endon(\"death\");a endon(\"endBanzaiLastStand\");for(t=0;t<200;t++){g=get_players();for(i=0;i<g.size;i++){q=g[i];"
+                     "if(q==p||!isalive(q)||q in_banzai_melee()||!q attackbuttonpressed())continue;w=q getcurrentweapon();if(w!=\"m2_flamethrower\"&&q getweaponammoclip(w)<1)continue;"
+                     "o=q geteye();c=a.origin+(0,0,40);v=anglestoforward(q getplayerangles());n=vectordot(c-o,v);if(n<0)continue;e=o+v*n;"
+                     "if(distance(e,c)<45&&bullettracepassed(o,e,false,q))a.two_hit=1;}wait .05;}}\r\n"
+                     "banzai_last_stand(attacker,player){attacker notify(\"startBanzaiLastStand\");attacker endon(\"endBanzaiLastStand\");level thread showBanzaiHint(player);"
+                     "while(player_attacking(player)&&!isdefined(attacker.two_hit))wait .05;player.attackedBanzai=false;"
+                     "while(isalive(attacker)&&isdefined(attacker.inBanzaiMelee)&&attacker.inBanzaiMelee){if(isdefined(attacker.two_hit)||player_attacking(player)){level thread hideBanzaiHint(player);"
+                     "player notify(\"timescale_off\");if(delayed_player_success())player.attackedBanzai=true;else last_stand_attacker_failed(attacker,player);return;}wait .05;}}") ? "ok" : "not as expected");
   // Whoever is down hears a heartbeat and little else, but with two at one screen the game leaves the sound as it is ("No busing modifications in split screen"). On the PC
   // getlocalplayers() counts one, and the other player heard nothing but that heart.
   if (match_for_two() && strstr(text, "last_stand_thread(clientNum)"))

@@ -16,6 +16,8 @@
 - Campaign: the D-pad beside the satchel charge is the one of the player's own pad, and the number beside it is no longer cut off in the classic view
 - The flame of a flamethrower came from two guns in turn (the one before the eye and the one the figure holds); now from the one a player sees. Its roar was missing for both players
 - Doors of wrecked trucks no longer float beside them, moving as the players move: the joints of figures belong to the eye of the last picture, not to a player
+- Bunkers, bushes, grass and sandbags no longer vanish in player 2's half where much is in sight: the engine can light 3072 pieces of scenery at once, both views share them, and now there is room for 7168
+- Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
 - Player 2 hears the full sound of a machine gun on its stand and of an anti-aircraft gun they sit at (the anti-aircraft gun has not been tried yet)
 - Black Cats: swimmers move smoothly, boats far away stay in the picture longer, and nobody is hit by a boat they cannot see (these three have not been tried yet)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more

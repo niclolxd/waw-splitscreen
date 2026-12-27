@@ -1642,6 +1642,47 @@ bool share_specials() {
   VirtualProtect(p, 5, old, &old);
   return FlushInstructionCache(GetCurrentProcess(), p, 5), true;
 }
+// Every piece of scenery in sight has a small patch of light in one picture for all of them: 64 in a row, 64 rows, 1024 for what moves and 3072 for what stands. Both views draw from it, player 1's
+// first; where more is in sight, bunkers and bushes were missing in player 2's half (Hard Landing). Twice the rows make it 7168, and the three lists of who has which patch move to a larger place.
+constexpr int kLit = 8192;
+uint16_t g_litFree[kLit], g_litWho[kLit];
+int g_litWhen[kLit];
+int lit_place(uintptr_t model, uint32_t number) {  // 0x72d140. A picture has room for 4096 new patches, and one more ends the game
+  static int when = 0, fresh = 0;
+  if (when != at<int>(0x466608c)) when = at<int>(0x466608c), fresh = 0;
+  if (!at<uint16_t>(model + 0x44) && ++fresh > 2600) return 0;
+  const int got = reinterpret_cast<int(__cdecl*)(uintptr_t, uint32_t)>(0x72d140)(model, number) & 0xff;
+#ifdef WAWSS_TEST
+  static int most = 0, none = 0;
+  static DWORD told = 0;
+  most = at<int>(0x4666084) > most ? at<int>(0x4666084) : most, none += !got;
+  if (GetTickCount() - told > 10000) logf("lit scenery: %d of %d places given, %d times none left", most, at<int>(0x4666080), none), told = GetTickCount(), most = none = 0;
+#endif
+  return got;
+}
+bool more_lit_scenery() {
+  struct Place { uintptr_t at; uint32_t was, now; int size; };
+  const uint32_t free_ = uint32_t(reinterpret_cast<uintptr_t>(g_litFree)), who = uint32_t(reinterpret_cast<uintptr_t>(g_litWho)), age = uint32_t(reinterpret_cast<uintptr_t>(g_litWhen));
+  const Place places[] = {
+      {0x72d1ac, 0x465c080, free_, 4}, {0x72d4ff, 0x465c080, free_, 4}, {0x72d1c3, 0x4660080, who, 4}, {0x72d1fb, 0x4660080, who, 4}, {0x72da04, 0x4660080, who, 4},
+      {0x72d164, 0x4662080, age, 4}, {0x72d1b9, 0x4662080, age, 4}, {0x72d21d, 0x4662080, age, 4}, {0x72d4e9, 0x4662080, age, 4},
+      {0x72d838, 0x800, 0x1000, 4}, {0x72d850, 0x800, 0x1000, 4},  // the least there must be for what stands: the size of the picture follows from it
+      {0x71167a, 0x04, 0x05, 1}, {0x71167d, 0xfc, 0xfe, 1}, {0x71168d, 0xc002, 0x01b0, 2}};  // the row in 256 steps: 2 a row now, and its middle
+  for (const Place& p : places)
+    if (memcmp(reinterpret_cast<void*>(p.at), &p.was, size_t(p.size))) return logf("lit scenery at %x: not as expected", unsigned(p.at)), false;
+  if (at<int>(0x4666080)) return logf("lit scenery: too late"), false;
+  if (!patch_call(0x732d1b, 0x72d140, reinterpret_cast<void*>(lit_place)) || !patch_call(0x7332bc, 0x72d140, reinterpret_cast<void*>(lit_place)) ||
+      !patch_call(0x733590, 0x72d140, reinterpret_cast<void*>(lit_place))) return false;
+  for (const Place& p : places) {
+    void* const to = reinterpret_cast<void*>(p.at);
+    DWORD old;
+    if (!VirtualProtect(to, size_t(p.size), PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy(to, &p.now, size_t(p.size));
+    VirtualProtect(to, size_t(p.size), old, &old);
+    FlushInstructionCache(GetCurrentProcess(), to, size_t(p.size));
+  }
+  return true;
+}
 __attribute__((naked)) void hook_no_hands() {  // 0x469b0c: weapon in edi, its model first
   __asm__("addl $0x14, %esp; cmpl $0, (%edi); jne 1f; pushl $0x469b4a; ret; 1: pushl %edi; pushl $0x351df50; pushl $0x469b15; ret");
 }
@@ -3904,6 +3945,7 @@ DWORD WINAPI init(void*) {
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("sounds know one client: %s", one_client_of_sounds() ? "ok" : "FAILED");
+  logf("more lit scenery: %s", more_lit_scenery() ? "ok" : "FAILED");
   logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
