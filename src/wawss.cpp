@@ -2015,6 +2015,9 @@ int kind_of(int player) {
   // who has bled out watches the other: their state is a copy of that player's, together with the number (+0xf8)
   return kind != 5 && at<int>(player_state(n) + 0xf8) != n ? 4 : kind;
 }
+// The place of a player keeps the last 128 messages of the mission before. Read again at the start of the next one, they brought its fog and colours along: Their Land, Their Blood lay in
+// the brown water of the river at the end of Vendetta.
+int g_saidBefore = 0;
 bool join() {
   const int most = at<int>(at<uintptr_t>(0x23d5c30) + 0x10);
   logf("join: %d clients possible, server state %d, client 0 state %d", most, at<int>(0x234fc08), at<int>(client(0)));
@@ -2023,11 +2026,14 @@ bool join() {
   tokenize(text);
   NetAdr a{};
   a.port = 4242;
+  int said[4] = {};
+  for (int i = 1; i < most && i < 4; i++) said[i] = at<int>(client(i) + 0x443c * 4);
   reinterpret_cast<void (*)(NetAdr)>(0x62e3a0)(a);
   untokenize();
   for (int i = 1; i < most && i < 4; i++)
     if (at<int>(client(i)) == 2) {
-      logf("player 2 is client %d", i);
+      logf("player 2 is client %d, messages so far %d, now %d", i, said[i], at<int>(client(i) + 0x443c * 4));
+      g_saidBefore = at<int>(client(i) + 0x443c * 4) >= said[i] ? said[i] : 0;
       at<int>(client(i) + 0x52bfc) = 1;  // a test client: without it the statistics of the profile would have to be there
       reinterpret_cast<void (*)(uintptr_t)>(0x62f500)(client(i));
       at<int>(client(i) + 0x52bfc) = 0;  // from here a normal one, so that the messages for the HUD come
@@ -2515,7 +2521,7 @@ void second_player() {  // every frame
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
   at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
-  if (g_p2New) g_p2New = false, g_hadGun = g_p2.weapon ? g_p2.weapon : g_hadGun, g_p2 = {}, g_ask.asked2 = -1;
+  if (g_p2New) g_p2New = false, g_hadGun = g_p2.weapon ? g_p2.weapon : g_hadGun, g_p2 = {}, g_p2.received = g_saidBefore, g_ask.asked2 = -1;
   server_messages(cl);
   ask_frame();
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server

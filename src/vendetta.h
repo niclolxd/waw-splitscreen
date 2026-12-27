@@ -89,15 +89,19 @@ constexpr char kVendettaMore[] =
     "two_w(b){a=get_players();for(i=0;i<a.size;i++)if(b)a[i] enableweapons();else a[i] disableweapons();}\r\n"
     "two_st(s,c,p,j,n){two_raise();a=get_players();for(i=0;i<a.size;i++)a[i] two_s1(s,c,p,j,n);}\r\n"
     "two_s1(s,c,p,j,n){self allowstand(s);self allowcrouch(c);self allowprone(p);self allowjump(j);self setstance(n);}\r\n"
+    "two_unseen(p){if(isdefined(p))self setinvisibletoplayer(p);}\r\n"
     "two_quiet(){a=get_players();for(i=0;i<a.size;i++)a[i] thread stealth_checker();}\r\n"
-    // The beam: player 2 falls next to player 1, with arms of their own, and Reznov frees both.
+    // The beam: player 2 falls next to player 1, with arms of their own, and Reznov frees both. They lie so close that both touch it, inside each other: neither sees the arms and the body
+    // of the other until they are up.
     "two_beam(){two_raise();p=two_2();if(!isdefined(p))return;n=getnode(\"bb_debris_align_node\",\"targetname\");o=spawn(\"script_origin\",n.origin+two_off(\"two_ob\",(0,22,0)));o.angles=n.angles;h=spawn_anim_model(\"player_hands\");h hide();h.animname=\"player_hands\";h.origin=o.origin;h.angles=o.angles;"
-    "o anim_first_frame_solo(h,\"fall\");p lerp_player_view_to_tag(h,\"tag_player\",.1,1,20,20,10,10);p disableweapons();h show();o anim_single_solo(h,\"fall\");o anim_single_solo(h,\"move\");h delete();p unlink();o delete();}\r\n"
-    // Out of the window: half a second after player 1, and beside them on the ground.
-    "two_jump(){two_raise();p=two_2();if(!isdefined(p))return;a=getstruct(\"jump_spot\",\"targetname\");b=getstruct(\"roll_spot\",\"targetname\");o=two_off(\"two_oj\",(50,0,0));wait .4;p lerp_player_view_to_position(a.origin,a.angles,.2,.7,2,2,2,2,undefined);"
+    "o anim_first_frame_solo(h,\"fall\");p lerp_player_view_to_tag(h,\"tag_player\",.1,1,20,20,10,10);p disableweapons();h show();h two_unseen(level.player);p two_unseen(level.player);level.player two_unseen(p);o anim_single_solo(h,\"fall\");o anim_single_solo(h,\"move\");h delete();p unlink();o delete();a=get_players();for(i=0;i<a.size;i++)a[i] setvisibletoall();}\r\n"
+    // Out of the window: half a second after player 1, and beside them on the ground, with the same turns of the head over heels (rollspot 1 to 11). To follow player 1's turns 20 times
+    // a second jerked and at times went the long way round.
+    "two_jump(){two_raise();p=two_2();if(!isdefined(p))return;a=getstruct(\"jump_spot\",\"targetname\");b=getstruct(\"roll_spot\",\"targetname\");o=two_off(\"two_oj\",(50,0,0));p.two_roll=1;wait .4;p lerp_player_view_to_position(a.origin,a.angles,.2,.7,2,2,2,2,undefined);"
     "p lerp_player_view_to_position(b.origin+o,b.angles,.2,.7,2,2,2,2,undefined);p disableweapons();s=spawn(\"script_origin\",b.origin+o);s.angles=b.angles;p playerlinktoabsolute(s);p allowstand(false);p setstance(\"crouch\");"
-    "while(isdefined(level.two_spot)){s moveto(level.two_spot.origin+o,.05);s rotateto(level.two_spot.angles,.05);wait .05;}p unlink();s delete();a=level.player getplayerangles();p setplayerangles(a);wait .1;p setplayerangles(a);}\r\n"
-    "two_out(){p=two_2();if(!isdefined(p))return;p shellshock(\"tankblast\",5);p two_s1(false,false,true,false,\"prone\");p setclientdvar(\"bg_prone_yawcap\",\"15\");p.nopronerotation=true;p shellshock(\"aftermath\",20);"
+    "s moveto(s.origin+(0,30,0),.5);t=strtok(\"15 15 20 13 76 63 13 12 11 11 11\",\" \");for(i=1;i<12;i++){if(i==7)s moveto(s.origin+(0,125,0),.5);r=getstruct(\"rollspot\"+i,\"targetname\");x=int(t[i-1])*.01;s rotateto(r.angles,x);wait x;}"
+    "p unlink();s delete();a=level.player getplayerangles();p setplayerangles(a);p.two_roll=undefined;wait .1;p setplayerangles(a);}\r\n"
+    "two_out(){p=two_2();if(!isdefined(p))return;while(isdefined(p.two_roll))wait .05;p shellshock(\"tankblast\",5);p two_s1(false,false,true,false,\"prone\");p setclientdvar(\"bg_prone_yawcap\",\"15\");p.nopronerotation=true;p shellshock(\"aftermath\",20);"
     "flag_wait(\"friendlies_vignette_go\");wait .1;p enableweapons();p setclientdvar(\"bg_prone_yawcap\",\"85\");p.nopronerotation=false;p allowstand(true);p allowcrouch(true);p allowjump(true);p allowsprint(true);}\r\n"
     // The tank's shot and the river: player 2 beside player 1.
     "two_bub(){for(i=0;i<8;i++){s=spawn(\"script_model\",(self geteye())+(randomint(40)-20,randomint(40)-20,0-randomint(5)));s setmodel(\"tag_origin\");s linkto(self);f=\"limb_bubbles\";if(i>3)f=\"torso_bubbles\";playfxontag(level._effect[f],s,\"tag_origin\");s thread two_gone(3+randomfloat(3));}}\r\n"
@@ -140,7 +144,6 @@ constexpr Change kVendetta2[] = {
     {"player_knocked_down2", "get_players()[0] allowstand(true);", "setstance(\"stand\");", "two_st(true,true,true,true,\"stand\");"},
     {"player_knocked_down2", "get_players()[0] stopshellshock( );", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] stopshellshock();"},
     {"player_bb_jumpout", "player lerp_player_view_to_position(", "(", "level thread two_jump();player lerp_player_view_to_position("},
-    {"player_bb_jumpout", "player playerlinktoabsolute(spot);", ";", "player playerlinktoabsolute(spot);level.two_spot=spot;"},
     {"player_out_of_bb", "self shellshock( \"tankblast\", 5 );", ";", "level thread two_out();self shellshock(\"tankblast\",5);"},
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", spot1.origin, get_players()[0] geteye());", ";", "p=level.hero two_near();magicbullet(\"mosin_rifle_scoped_noflash\",spot1.origin,p geteye());"},
     {"", "level.player thread kill_on_hit(\"inside_sniper_building\", spot1.origin, spot1);", ";", "p thread kill_on_hit(\"inside_sniper_building\",spot1.origin,spot1);"},
@@ -219,6 +222,7 @@ constexpr Change kVendettaFoes[] = {  // those on the stairs hit both alike
 };
 constexpr Change kVendettaAnim[] = {
     {"player_beam_anims", "level.player SetViewModel( \"viewmodel_rus_guardsinged_arms\" );", ";", "maps\\sniper::two_arms();level thread maps\\sniper::two_beam();"},
+    {"player_beam_anims", "player_hands show();", ";", "player_hands show();player_hands maps\\sniper::two_unseen(maps\\sniper::two_2());"},
     // Amsel's sniper: at either player
     {"officers_sniper_shoot_atyou", "shotspot = get_players()[0] geteye();", ";", "a=get_players();p=a[randomint(a.size)];if(p maps\\sniper::two_dn())p=level.hero maps\\sniper::two_near();shotspot=p geteye();"},
     {"officers_sniper_shoot_atyou", "(get_players()[0] geteye())", "())", "(p geteye())"},

@@ -20,7 +20,10 @@
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice (not tried yet)
+- Player 2 took fog and colours of the last mission along into the next one (not tried yet)
 - Player 2 can hold their breath to steady the scope (not tried yet)
+- Vendetta: under the beam neither player sees the arms and the body of the other in themselves (not tried yet)
+- Vendetta: player 2 rolls as player 1 does after the jump out of the window; their camera jerked (not tried yet)
 - Vendetta: the hint to crouch or lie down goes for each player when they have done it
 - Vendetta: the players' bodies are no longer bent out of shape. The mission has no body made for a player; the one they borrow now gets the six bones it lacked. Seen lying, crawling and prone with the rifle; crouching, running and aiming not looked at yet
 - Player 2 hears the full sound of a machine gun on its stand and of an anti-aircraft gun they sit at (the anti-aircraft gun has not been tried yet)
