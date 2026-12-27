@@ -2044,7 +2044,7 @@ bool join() {
   return logf("nobody was let in"), false;
 }
 // ---- what player 2 does: controller 2 becomes commands like those of player 1 ----
-enum : int { kFire = 1, kSprint = 2, kMelee = 4, kReload = 0x10, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000, kThrow = 0x400000 };
+enum : int { kFire = 1, kSprint = 2, kMelee = 4, kReload = 0x10, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kBreath = 0x2000, kFrag = 0x4000, kSpecial = 0x8000, kThrow = 0x400000 };
 struct Player2 {
   float pitch, yaw;  // sent angles; the view is these plus those of the server (+0x7c)
   int weapon, stance, received;
@@ -2283,7 +2283,13 @@ UserCmd p2_command(uintptr_t ps, int time) {
   // A sprint that has ended (tired, a jump, a shot) begins again only after the button was let go (+0x880 waits for that). Here it stays down for as long as the stick is
   // forward, so that a new press did nothing: it is let go when the sprint is over, and for a moment before a new one.
   static DWORD sprintAt = 0;
-  if (pressed & 0x0040) g_p2.sprint = true, sprintAt = now;
+  // Through a scope the same button holds the breath. The game wants both signals then (as "+breath_sprint" gives them): the sprint alone ends the aiming.
+  const int gun = at<int>(ps + 0x104);
+  const uintptr_t kind = gun > 0 ? at<uintptr_t>(0x8f6770 + uintptr_t(gun) * 4) : 0;
+  const bool scope = p.lt > 60 && at<float>(ps + 0x110) > 0 && kind && at<int>(kind + 0x524);
+  if (scope) g_p2.sprint = false;
+  else if (pressed & 0x0040) g_p2.sprint = true, sprintAt = now;
+  if (scope && (p.buttons & 0x0040)) b |= kBreath | kSprint;
   const bool over = at<int>(ps + 0x880) != 0;
   if (ly < 0.5f || (over && now - sprintAt > 300)) g_p2.sprint = false;
   if (g_p2.sprint && !over) b |= kSprint;
