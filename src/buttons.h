@@ -166,18 +166,30 @@ __attribute__((naked)) void hook_key() {  // room for the answer in eax, the com
           "testl %eax, %eax; popl %edx; popl %ecx; jnz 1f; popl %eax; popl %ebp; jmp *_g_bridge+8; 1: addl $4, %esp; popl %ebp; ret");
 }
 // Texts of the scripts are drawn in two more ways, both called from 0x5b60d0: plain (0x6f6160) and with a glow (0x6f6020).
-template <class Draw> void in_pieces(const char* s, void* font, float x, float y, float sx, float sy, const float* rgba, Draw draw) {
+// Some are typed letter by letter and fade again (SetPulseFX): begun at "born", "each" ms a letter, fading from "until" on for "fade" ms. The pictures do it with them; without that
+// the button of "Press L1 to throw molotovs" stayed on the screen by itself.
+struct Pulse { int born, each, until, fade; };
+template <class Draw> void in_pieces(const char* s, void* font, float x, float y, float sx, float sy, const float* rgba, const Pulse& p, Draw draw) {
   char part[512], color[3] = "";
+  int letters = 0;
   while (*s) {
     const char* m = strchr(s, '\x01');
     const size_t n = m ? size_t(m - s) : strlen(s);
     snprintf(part, sizeof part, "%s%.*s", color, int(n < 500 ? n : 500), s);
     for (size_t i = 0; i + 1 < n; i++)
       if (s[i] == '^' && s[i + 1] >= '0' && s[i + 1] <= '9') color[0] = '^', color[1] = s[i + 1];
-    if (n) draw(part, x), x += raw_width(part, 0, font) * sx;
+    if (n) draw(part, x, letters * p.each), x += raw_width(part, 0, font) * sx, letters += int(n);
     if (!m || !m[1]) break;
     const char button[3] = {1, m[1], 0};
-    on_text(rgba, button, 0x7fffffff, font, x, y, sx, sy, 0, 0);
+    float seen[4] = {1, 1, 1, 1};
+    if (rgba) memcpy(seen, rgba, sizeof seen);
+    if (p.born) {
+      const int age = at<int>(0x351df34) - p.born;
+      if (age < letters * p.each) seen[3] = 0;
+      else if (age > p.until) seen[3] *= p.fade > 0 && age < p.until + p.fade ? 1 - float(age - p.until) / float(p.fade) : 0;
+    }
+    if (seen[3] > 0) on_text(seen, button, 0x7fffffff, font, x, y, sx, sy, 0, 0);
+    letters++;
     x += button_room(m[1], font) * sx;
     s = m + 2;
   }
@@ -187,14 +199,14 @@ void hook_glow_text(const char* s, void* font, float x, float y, float sx, float
   char own[128];
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return draw(s, font, x, y, sx, sy, rgba, style, glow, on);
-  in_pieces(s, font, x, y, sx, sy, rgba, [&](const char* t, float at) { draw(t, font, at, y, sx, sy, rgba, style, glow, on); });
+  in_pieces(s, font, x, y, sx, sy, rgba, Pulse{}, [&](const char* t, float at, int) { draw(t, font, at, y, sx, sy, rgba, style, glow, on); });
 }
 void hook_plain_text(const char* s, int max, void* font, float x, float y, float sx, float sy, const float* rgba, int style, int a, int b, int c, int d, int e, int f) {  // 0x5b6223
   const auto draw = reinterpret_cast<void (*)(const char*, int, void*, float, float, float, float, const float*, int, int, int, int, int, int, int)>(0x6f6160);
   char own[128];
   s = for_pad(s, own);
   if (!s || !strchr(s, '\x01')) return draw(s, max, font, x, y, sx, sy, rgba, style, a, b, c, d, e, f);
-  in_pieces(s, font, x, y, sx, sy, rgba, [&](const char* t, float at) { draw(t, max, font, at, y, sx, sy, rgba, style, a, b, c, d, e, f); });
+  in_pieces(s, font, x, y, sx, sy, rgba, Pulse{c, d, e, f}, [&](const char* t, float at, int later) { draw(t, max, font, at, y, sx, sy, rgba, style, a, b, c ? c + later : 0, d, e - later, f); });
 }
 bool detour(uintptr_t fn, const uint8_t* expect, int n, void* hook, void** original) {  // the first n bytes: whole instructions that do not depend on their place
   auto p = reinterpret_cast<uint8_t*>(fn);

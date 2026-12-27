@@ -20,6 +20,7 @@
 - Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice (not tried yet)
+- The button of a hint that goes away by itself stayed on the screen ("Press L1 to throw molotovs"; not tried yet)
 - Player 2 took fog and colours of the last mission along into the next one (not tried yet)
 - Player 2 can hold their breath to steady the scope (not tried yet)
 - Vendetta: under the beam neither player sees the arms and the body of the other in themselves (not tried yet)
