@@ -715,6 +715,7 @@ bool install_buttons() {
          detour(0x5c7530, key, sizeof key, reinterpret_cast<void*>(hook_key), &g_bridge[2]);
 }
 #include "told.h"
+#include "bones.h"
 template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + o); }
 void swap_own() {
   uint8_t* q = g_own;
@@ -3963,6 +3964,7 @@ DWORD WINAPI init(void*) {
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("sounds know one client: %s", one_client_of_sounds() ? "ok" : "FAILED");
   logf("more lit scenery: %s", more_lit_scenery() ? "ok" : "FAILED");
+  logf("bones for players: %s", install_bones() ? "ok" : "FAILED");
   logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");

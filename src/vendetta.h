@@ -54,14 +54,12 @@ constexpr char kVendettaMore[] =
 #ifdef WAWSS_TEST
     "level thread two_test();"
 #endif
-    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"||level.start_point==\"event1b\"||level.start_point==\"event1c\"){if(level.start_point==\"default\"){p freezecontrols(true);a=get_players();for(i=0;i<a.size;i++)a[i] thread two_unseen();}p setorigin((140,369,10));p setplayerangles((0,179,0));}}\r\n"
+    "while(get_players().size<2)wait .05;p=get_players()[1];level thread two_dress();if(level.start_point==\"default\"||level.start_point==\"event1b\"||level.start_point==\"event1c\"){if(level.start_point==\"default\")p freezecontrols(true);p setorigin((140,369,10));p setplayerangles((0,179,0));}}\r\n"
     // the starting places the makers used have room for one: the second beside it
     "two_at(a){if(isdefined(a[0])&&!isdefined(a[1])){b=spawnstruct();b.origin=a[0].origin+anglestoright(a[0].angles)*45;b.angles=a[0].angles;a[1]=b;}return a;}\r\n"
     "two_arm(){a=get_players();for(i=0;i<a.size;i++){a[i] giveweapon(\"mosin_rifle_scoped\");a[i] switchtoweapon(\"mosin_rifle_scoped\");}}\r\n"
-    // The mission has no body for the player, there was nobody to see it: they look like the other men of the guard.
+    // The mission has no body for the player, there was nobody to see it: they look like the other men of the guard (and get the bones a player needs: bones.h).
     "two_dress(){while(1){a=get_players();for(i=0;i<a.size;i++)if(a[i].health>0&&(!isdefined(a[i].two_md)||a[i].model!=a[i].two_md)){a[i] detachall();a[i] character\\char_rus_r_ppsh_forsniper::main();a[i].two_md=a[i].model;}wait 1;}}\r\n"
-    // The body they have is one of the other soldiers and lacks bones the animations of players move: lying down it sat up, bent, in the middle of the scene. Until they crouch for the first time nobody sees it.
-    "two_unseen(){self endon(\"disconnect\");self hide();wait 5;while(self getstance()==\"prone\"){self hide();wait .2;}self show();}\r\n"
     // Whoever is down: nobody hunts them, and before a scene that takes both along they get up again.
     "two_dn(){return isdefined(self.revivetrigger);}\r\n"
     "two_raise(){a=get_players();for(i=0;i<a.size;i++)if(a[i] two_dn())a[i] maps\\_laststand::revive_force_revive(a[a.size-1-i]);}\r\n"

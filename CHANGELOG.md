@@ -21,6 +21,7 @@
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice (not tried yet)
 - Vendetta: the hint to crouch or lie down goes for each player when they have done it
+- Vendetta: the players' bodies are no longer bent out of shape. The mission has no body made for a player; the one they borrow now gets the six bones it lacked. Seen lying, crawling and prone with the rifle; crouching, running and aiming not looked at yet
 - Player 2 hears the full sound of a machine gun on its stand and of an anti-aircraft gun they sit at (the anti-aircraft gun has not been tried yet)
 - Black Cats: swimmers move smoothly, boats far away stay in the picture longer, and nobody is hit by a boat they cannot see (these three have not been tried yet)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more
