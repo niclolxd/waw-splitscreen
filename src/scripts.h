@@ -98,8 +98,15 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         // the start tells where, when and who: player 1 is Locke, player 2 the other gunner Booth calls, Laughlin
         // Whoever changes guns is not hurt on the way, nor in the first six seconds at the new one: with the glass gone the boats took all the health in less than two.
         // Later on a hit takes 20 at most, whatever it is (one alone could take more than all), the next one counts after 1.5 seconds, and none does while no enemy is near and in sight: boats hit through wrecks.
-        "two_seen(){a=getentarray(\"script_vehicle\",\"classname\");for(i=0;i<a.size;i++){g=a[i];if(isdefined(g.vehicletype)&&(g.vehicletype==\"jap_ptboat\"||g.vehicletype==\"zero\")&&g.health>0&&distance(g.origin,level.plane_a.origin)<4500&&sighttracepassed(self geteye(),g.origin+(0,0,60),false,level.plane_a))return true;}return false;}\n"
-        "two_dmg(i,a,d,f,m,w,p,v,h,x,o){if(d!=1000){t=gettime();if((isdefined(self.two_n)&&self.two_n)||(isdefined(self.two_h)&&t<self.two_h))return;if(d>20)d=20;self.two_h=t+1500;}self maps\\_callbackglobal::Callback_PlayerDamage(i,a,d,f,m,w,p,v,h,x,o);}\n"
+        "two_seen(){a=getentarray(\"script_vehicle\",\"classname\");for(i=0;i<a.size;i++){g=a[i];if(isdefined(g.vehicletype)&&(g.vehicletype==\"jap_ptboat\"||g.vehicletype==\"zero\")&&g.health>0&&distance(g.origin,level.plane_a.origin)<4500&&self two_line(g))return true;}return false;}\n"
+        // A boat that is seen must not let another one hit through a wreck: the one that fired has to be in sight itself.
+        "two_line(g){e=self geteye();o=g.origin+(0,0,60);return sighttracepassed(e,o,false,level.plane_a)&&bullettracepassed(e,o,false,level.plane_a);}\n"
+        "two_dmg(i,a,d,f,m,w,p,v,h,x,o){if(d!=1000){t=gettime();if(isdefined(a)&&isdefined(a.vehicletype)&&a.vehicletype==\"jap_ptboat\"&&!self two_line(a)){"
+#ifdef WAWSS_TEST
+        "two_say(\"BEHIND \"+int(distance(self.origin,a.origin)));"
+#endif
+        "return;}"
+        "if((isdefined(self.two_n)&&self.two_n)||(isdefined(self.two_h)&&t<self.two_h))return;if(d>20)d=20;self.two_h=t+1500;}self maps\\_callbackglobal::Callback_PlayerDamage(i,a,d,f,m,w,p,v,h,x,o);}\n"
         "two_new(){self endon(\"death\");s=\"\";e=0;x=false;h=self.health;l=0;c=0;r=true;while(1){wait .05;if(!isdefined(self.current_seat))continue;t=gettime();if(self.current_seat!=s||(isdefined(self.in_transition)&&self.in_transition)){s=self.current_seat;e=t+6000;}if(t>c){c=t+500;r=self two_seen();}"
         "if(self.health>0&&self.health<h){if(t<l||!r)self.health=h;else{if(h-self.health>20)self.health=h-20;l=t+1500;}}self.two_n=(t<e||!r);if(t<e&&self.health>0&&self.health<self.maxhealth)self.health=self.maxhealth;h=self.health;"
         "if(t<e||t<l||!r){x=true;self enableinvulnerability();}else if(x){x=false;if(flag(\"ok_to_shoot_at_player\"))self disableinvulnerability();}}}\n"
@@ -118,10 +125,11 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
 #endif
         "if(!isdefined(self.two_f))v useby(self);self.origin=h gettagorigin(\"tag_player\");self startcameratween(.4);self playerlinktoabsolute(h,\"tag_player\");if(e>l)e=l;wait e-t;self startcameratween(.4);h hide();h thread two_gone(l-e+1);}\n"
         "two_gone(t){wait t;self delete();}\n"
-        "two_vis(){a=get_players();for(i=0;i<a.size;i++){d=self.origin-a[i].origin;if(length(d)<7000&&vectordot(vectornormalize(d),anglestoforward(a[i] two_look()))>.4)return true;}return false;}\n"
-        "two_stay(){u=0;for(i=0;i<40&&u<4;i++){wait .5;u++;if(self two_vis())u=0;}if(u>=4)self.delete_on_death=true;"
+        "two_vis(){a=get_players();for(i=0;i<a.size;i++){d=self.origin-a[i].origin;if(length(d)<16000&&vectordot(vectornormalize(d),anglestoforward(a[i] two_look()))>.3)return true;}return false;}\n"
+        "two_far2(){a=get_players();s=\"\";for(i=0;i<a.size;i++){d=self.origin-a[i].origin;s+=\" p\"+i+\" \"+int(length(d))+\" \"+int(100*vectordot(vectornormalize(d),anglestoforward(a[i] two_look())));}return s;}\n"
+        "two_stay(){u=0;for(i=0;i<40&&u<6;i++){wait .5;u++;if(self two_vis())u=0;}if(u>=6)self.delete_on_death=true;"
 #ifdef WAWSS_TEST
-        "two_say(\"BOAT END \"+i+\" \"+u);"
+        "two_say(\"BOAT END \"+i+\" \"+u+self two_far2());"
 #endif
         "}\n"
         "two_trash(){if(isdefined(self.crashing)||self.health<=0){for(i=0;i<40&&isdefined(self)&&self two_vis();i++)wait .5;if(isdefined(self))self delete();return;}self endon(\"death\");self two_stay();self notify(\"death\");}\n"
@@ -274,7 +282,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
         "self thread rescue_scenario();self thread survivor_update_pos();self thread survivor_watch_for_goal();if(self.side==\"left\")self thread two_swim();}\n"
         // One man: waves, looks around, is grabbed and goes under. The blood comes while he is still to be seen, never afterwards.
         "two_lost2(g,o,y,c,e){m=spawn(\"script_model\",(o[0],o[1],-110));m.angles=(0,y,0);if(isdefined(e)){m.origin=(e[0],e[1],-110);m.angles=(0,vectortoangles(o-e)[1],0);}m setmodel(g.model);n=g getattachsize();for(i=0;i<n;i++)m attach(g getattachmodelname(i),g getattachtagname(i));m useanimtree(#animtree);s=level.scr_anim[\"survivor\"];"
-        "m setanimknobrestart(s[\"wave_0\"],1,0,1);m.hx=m.origin[0];m.hy=m.origin[1];m.hz=0;m thread two_level();m thread two_sink(72,1.2);if(isdefined(e)){x=s[\"swim_far\"][1];t=int(getanimlength(x)*20);w=level.plane_a;z=w.origin;for(i=0;i<160;i++){if(i%t==0)m setanimknobrestart(x,1,.2,1);v=(w.origin-z)*85;z=w.origin;if(length(v)>400)v=vectornormalize(v)*400;f=anglestoforward((0,w.angles[1]+y,0));o=(z[0]+v[0]+f[0]*950,z[1]+v[1]+f[1]*950,o[2]);m.hx=e[0]+(o[0]-e[0])*i/160;m.hy=e[1]+(o[1]-e[1])*i/160;wait .05;}m setanimknobrestart(s[\"wave_0\"],1,.4,1);m rotateyaw(randomint(60)-30,.8);wait 1.5;m thread two_lost3(o);}else if(c)m thread two_lost4(o);n=0;while(1){n++;t=s[\"wave_0\"];m setanimknobrestart(t,1,.3,1);t=getanimlength(t);for(i=0;i<t*20&&!isdefined(m.look);i++)wait .05;if(isdefined(m.look)||(!c&&n>1))break;if(n>40){m delete();return;}}"
+        "m setanimknobrestart(s[\"wave_0\"],1,0,1);m.hx=m.origin[0];m.hy=m.origin[1];m.hz=0;m thread two_level();m thread two_sink(72,1.2);if(isdefined(e)){x=s[\"swim_far\"][1];t=int(getanimlength(x)*20);w=level.plane_a;z=w.origin;u=(0,0,0);for(i=0;i<160;i++){if(i%t==0)m setanimknobrestart(x,1,.2,1);u=u*.94+(w.origin-z)*.06;v=u*(160-i);z=w.origin;if(length(v)>400)v=vectornormalize(v)*400;f=anglestoforward((0,w.angles[1]+y,0));o=(z[0]+v[0]+f[0]*950,z[1]+v[1]+f[1]*950,o[2]);d=(o[0]-m.hx,o[1]-m.hy,0)*(1/(160-i));if(length(d)>9)d=vectornormalize(d)*9;m.hx+=d[0];m.hy+=d[1];wait .05;}o=(m.hx,m.hy,o[2]);m setanimknobrestart(s[\"wave_0\"],1,.4,1);m rotateyaw(randomint(60)-30,.8);wait 1.5;m thread two_lost3(o);}else if(c)m thread two_lost4(o);n=0;while(1){n++;t=s[\"wave_0\"];m setanimknobrestart(t,1,.3,1);t=getanimlength(t);for(i=0;i<t*20&&!isdefined(m.look);i++)wait .05;if(isdefined(m.look)||(!c&&n>1))break;if(n>40){m delete();return;}}"
         // something touched it: it stops waving and looks around. Then it is grabbed, the arms go up while it sinks, held for a moment, and is gone. The blood comes after that.
         "m setanimknobrestart(s[\"float_\"+randomint(4)],1,.35,1);d=1-2*randomint(2);wait .3;m rotateyaw(d*60,.6,.2,.3);wait .9;m rotateyaw(d*-125,.8,.3,.3);wait 1.1;if(c)for(i=0;i<40&&!isdefined(m.go);i++)wait .05;if(c&&!isdefined(m.go)){m setanimknobrestart(s[\"wave_0\"],1,.3,1);wait 25;m delete();return;}"
         "f=anglestoforward((0,randomint(360),0));t=s[\"shark\"];m setanimknobrestart(t,1,.2,.7);"

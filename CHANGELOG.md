@@ -9,6 +9,12 @@
     end up in the river. Whoever is left behind a closed way is brought along
 - The film before the next mission of the campaign ran on over both halves while the mission had begun already. Now it is shown once over the whole screen, the mission waits, and either player skips it with a button
 - Campaign: when a dog has thrown one player down and the other shoots it, the gun comes back (the game knew no second player there)
+- With many soldiers around, player 2's gun and hands could disappear until they were revived: a list of the engine (128 things drawn in a special way) was full with two views. Things drawn alike share a place now (measured: 5 of 128 in use at the start of a mission; the long fight in which it happened has not been played again)
+- Player 2 hears the shots, voices and explosions around them, not only their own gun (measured, not yet listened to by a second player)
+- The scripts for background sounds and breathing ran up to three times too fast with two views: the panting of a hurt player was heard double
+- Campaign: player 2 can throw satchel charges, and can sprint again without letting go of the stick first
+- Campaign: the D-pad beside the satchel charge is the one of the player's own pad, and the number beside it is no longer cut off in the classic view
+- Black Cats: swimmers move smoothly, boats far away stay in the picture longer, and nobody is hit by a boat they cannot see (these three have not been tried yet)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more
 - Player 2's view no longer jumps ahead for single pictures (seen on every map, most of all while moving fast)
 - Aim assist as on the PS3, compared with that version setting by setting. The pull of v0.2.2 (slow, against the stick, "spongy") is gone. Instead, in zombies and in the campaign:

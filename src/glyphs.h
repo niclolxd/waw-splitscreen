@@ -191,16 +191,16 @@ int glyph_table(const uint8_t* material) {  // where a material has its list of 
   }
   return found;
 }
-bool glyph_draw(char id, float x, float y, float w, float h, float alpha) {  // in pixels of the screen
+Glyph* glyph_ready(char id) {  // with its material up to date; nullptr: there is none
   Glyph* const g = glyph_for(id, glyph_style(id));
   const auto* const like = static_cast<const uint8_t*>(glyph_like());
   const int table = g && like ? glyph_table(like) : 0;
-  if (!table) return false;
+  if (!table) return nullptr;
   const uint8_t* const entry = *reinterpret_cast<uint8_t* const*>(like + table);
   const uint8_t* const image = entry ? *reinterpret_cast<uint8_t* const*>(entry + GLYPH_ENTRY_IMAGE) : nullptr;
   auto* const plain = image ? *reinterpret_cast<IDirect3DBaseTexture9* const*>(image + GLYPH_TEXTURE) : nullptr;
   IDirect3DDevice9* device = nullptr;
-  if (!plain || FAILED(plain->GetDevice(&device))) return false;
+  if (!plain || FAILED(plain->GetDevice(&device))) return nullptr;
   device->Release();
 #ifdef GLYPH_TEST
   static bool told = false;
@@ -208,7 +208,7 @@ bool glyph_draw(char id, float x, float y, float w, float h, float alpha) {  // 
   if (!told && SUCCEEDED(device->GetCreationParameters(&made))) told = true, logf("device made with %lx, from here %s", made.BehaviorFlags, made.BehaviorFlags & D3DCREATE_MULTITHREADED ? "allowed" : "NOT ALLOWED");
 #endif
   if (g->texture && g->device != device) glyphs_forget(false);
-  if (!g->texture && !glyph_texture(*g, device)) return false;
+  if (!g->texture && !glyph_texture(*g, device)) return nullptr;
   uint8_t material[GLYPH_MATERIAL], picture[GLYPH_IMAGE], list[16];  // like the game's plain one, with our texture
   memcpy(material, like, sizeof material), memcpy(picture, image, sizeof picture), memcpy(list, entry, sizeof list);
   *reinterpret_cast<void**>(material + table) = g->entry;
@@ -218,6 +218,11 @@ bool glyph_draw(char id, float x, float y, float w, float h, float alpha) {  // 
   if (memcmp(picture, g->image, sizeof picture)) memcpy(g->image, picture, sizeof picture);
   if (memcmp(list, g->entry, sizeof list)) memcpy(g->entry, list, sizeof list);
   if (memcmp(material, g->material, sizeof material)) memcpy(g->material, material, sizeof material);
+  return g;
+}
+bool glyph_draw(char id, float x, float y, float w, float h, float alpha) {  // in pixels of the screen
+  Glyph* const g = glyph_ready(id);
+  if (!g) return false;
   const float c[4] = {1, 1, 1, alpha};
   glyph_quad(x, y, w, h, c, g->material);
   return true;

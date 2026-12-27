@@ -875,7 +875,7 @@ __attribute__((naked)) void hook_orders() {
 uint8_t g_cmds2[128 * 0x38];  // player 2's
 int g_cmd2 = 0;
 void looks_forget();
-void own_forget() { looks_forget(); g_ownReady = false, g_cmd2 = 0, g_snapCount = g_snapTime = 0, at<uint8_t>(0x4dc2ec4) = 0; }  // and no second pair of ears
+void own_forget() { looks_forget(); g_ownReady = false, g_cmd2 = 0, g_snapCount = g_snapTime = 0, at<uint8_t>(0x4dc2ec4) = 0, at<int>(0x4dc2ed8) = 0; }  // and no second pair of ears
 // What the server says to one player about their picture: colours (vision sets: normal, night, berserker, last stand) and fog. It comes as "d NUMBER LENGTH TEXT ..." to that
 // player alone, with their number in the text. The game's own functions read it, in player 2's own state (after own_in); without this they stayed as player 1 was: not grey
 // when down, no other fog under water.
@@ -1344,8 +1344,9 @@ ONCE(once_command, 0x63e940)   // 0x4625e3
 ONCE(once_vehicles, 0x62a220)  // 0x462798
 ONCE(once_debug, 0x461520)     // 0x4627af
 // The sound part still knows two pairs of ears, 0x38 bytes each at 0x4dc2e58 (+0x34 in use), and takes the nearer one for every sound.
+// In the game the second pair is there for amplify() of the scripts, which gives it a range (0x4dc2ed8). Nobody had set it for player 2: it was 0, and they heard their own gun only.
 __attribute__((naked)) void hook_ear() {  // 0x462746: number of the player in edi
-  __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; 1: pushl $0x6af610; ret");
+  __asm__("cmpb $0, _g_inP2c; je 1f; movl $1, %edi; movl $40000, 0x4dc2ed8; 1: pushl $0x6af610; ret");
 }
 int hook_check_paused();
 extern "C" void on_predicted() {  // player 2 looks where the stick says, also in the picture after a step of the server
@@ -1358,8 +1359,25 @@ extern "C" void on_predicted() {  // player 2 looks where the stick says, also i
 __attribute__((naked)) void hook_predict() {  // 0x4625ef
   __asm__("movl $0x666370, %ecx; call *%ecx; pushal; call _on_predicted; popal; ret");
 }
+// The scripts of the client game (background sounds, the breath of whoever is hurt) count pictures, not time: their "wait" is right at 60 a second. Run in both halves of 90 pictures a second
+// everything went three times too fast, and the panting was heard double. With two views: once for both, 60 times a second at most.
+extern "C" int client_scripts_now() {
+  if (g_viewsShown < 2) return 1;
+  if (g_inP2c) return 0;
+  static LARGE_INTEGER often{}, next{};
+  LARGE_INTEGER now;
+  if (!often.QuadPart) QueryPerformanceFrequency(&often);
+  QueryPerformanceCounter(&now);
+  const long long step = often.QuadPart / 60;
+  if (now.QuadPart < next.QuadPart && next.QuadPart - now.QuadPart <= step) return 0;
+  next.QuadPart = now.QuadPart - next.QuadPart > step ? now.QuadPart + step : next.QuadPart + step;
+  return 1;
+}
+__attribute__((naked)) void hook_client_scripts() {  // 0x4624e9: which scripts in eax
+  __asm__("pushal; call _client_scripts_now; testl %eax, %eax; popal; jz 1f; pushl $0x69ade0; ret; 1: ret");
+}
 bool install_once() {
-  return patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
+  return patch_call(0x4624e9, 0x69ade0, reinterpret_cast<void*>(hook_client_scripts)) && patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
          patch_call(0x4625ef, 0x666370, reinterpret_cast<void*>(hook_predict)) &&
          patch_call(0x4625dc, 0x5fa850, reinterpret_cast<void*>(once_mouse)) && patch_call(0x4625e3, 0x63e940, reinterpret_cast<void*>(once_command)) &&
          patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
@@ -1394,6 +1412,9 @@ extern "C" { void* g_noiseOn = nullptr; }
 extern "C" int on_noise(const uintptr_t* sound) {
   if (g_second < 0 || !sound || !*sound) return 0;
   const char* name = reinterpret_cast<const char*>(*sound);
+#ifdef WAWSS_TEST
+  if (!strncmp(name, "breathing", 9)) logf("breath: %s in half %d at %d", name, g_inP2 ? 2 : 1, at<int>(0x351df34));
+#endif
   if (g_inP2 && !strncmp(name, "amb_", 4)) return 1;
   return !strncmp(name, "weap_", 5) && strstr(name, "_fire") && !strstr(name, "_plr");  // a shot of the other player from outside: their own half plays it already
 }
@@ -1515,6 +1536,52 @@ void camera_keep(int player) { memcpy(g_fxCameras[player], reinterpret_cast<void
 int g_fxMost = 0, g_fxAll = 0;  // "!allfx 1": as before, all are begun
 #endif
 // The model of the weapon in hand may be gone for a picture: a grenade held at the moment a map takes the weapons away (the fall in Leviathan, 0x4643b7). It is left out then.
+// How a thing is drawn if not plainly (in front of all, burning, fading) goes into a list of 128 for the whole picture, and what comes after that is not drawn at all. Two views with many
+// soldiers fill it, and the gun of player 2, the last of all, was gone. Nearly all of them say the same: those share a place.
+extern "C" int on_special(uint32_t flags, const float* x) {  // x: the registers xmm1, xmm2, xmm3 (4 floats each); 0: as the game does it
+  if (g_viewsShown < 2) return 0;
+  struct Special { uint32_t flags; float a, b, c; int place; };
+  static Special had[32];
+  static int n = 0, frame = 0;
+  static uintptr_t list = 0;
+  static DWORD thread = GetCurrentThreadId();
+  if (thread != GetCurrentThreadId()) return 0;
+  const uintptr_t now = at<uintptr_t>(0x3dcb498);
+  volatile long* const used = &at<long>(now + 0x13b15c);
+#ifdef WAWSS_TEST
+  static int asked = 0, most = 0;
+  static DWORD told = 0;
+  asked++, most = *used > most ? int(*used) : most;
+  if (GetTickCount() - told > 10000) logf("special places: %d asked for in 10 s, most in use %d of 128", asked, most), told = GetTickCount(), asked = most = 0;
+#endif
+  if (list != now || frame != at<int>(now + 0x13b150) || (n && had[n - 1].place >= *used)) list = now, frame = at<int>(now + 0x13b150), n = 0;
+  for (int i = 0; i < n; i++)
+    if (had[i].flags == flags && had[i].a == x[0] && had[i].b == x[8] && had[i].c == x[4]) return had[i].place;
+  if (*used >= 0x80) return 0;
+  const int place = InterlockedExchangeAdd(used, 1);
+  if (place >= 0x80) return *used = 0x80, 0;
+  const uintptr_t e = now + 0x13b160 + place * 0x18;
+  at<uint32_t>(e) = flags, at<float>(e + 4) = x[0], at<float>(e + 8) = x[8], at<float>(e + 12) = 0, at<float>(e + 20) = x[4];
+  if (n < 32) had[n++] = {flags, x[0], x[8], x[4], place};
+  return place;
+}
+__attribute__((naked)) void hook_special() {  // 0x6da36f: flags in ecx, the place goes to ebp
+  __asm__("pushl %ecx; pushl %edx; subl $64, %esp; movups %xmm0, 48(%esp); movups %xmm1, (%esp); movups %xmm2, 16(%esp); movups %xmm3, 32(%esp);"
+          "movl %esp, %eax; pushl %eax; pushl %ecx; call _on_special; addl $8, %esp; movl %eax, %ebp;"
+          "movups (%esp), %xmm1; movups 16(%esp), %xmm2; movups 32(%esp), %xmm3; movups 48(%esp), %xmm0; addl $64, %esp; popl %edx; popl %ecx;"
+          "testl %ebp, %ebp; je 1f; pushl $0x6da3d1; ret; 1: movl 0x3dcb498, %eax; pushl $0x6da374; ret");
+}
+bool share_specials() {
+  static const uint8_t was[] = {0xa1, 0x98, 0xb4, 0xdc, 0x03, 0x05, 0x5c, 0xb1, 0x13, 0x00};
+  uint8_t* const p = reinterpret_cast<uint8_t*>(0x6da36f);
+  if (memcmp(p, was, sizeof was)) return false;
+  DWORD old;
+  if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  const int32_t way = int32_t(reinterpret_cast<uintptr_t>(hook_special) - (0x6da36f + 5));
+  p[0] = 0xe9, memcpy(p + 1, &way, 4);
+  VirtualProtect(p, 5, old, &old);
+  return FlushInstructionCache(GetCurrentProcess(), p, 5), true;
+}
 __attribute__((naked)) void hook_no_hands() {  // 0x469b0c: weapon in edi, its model first
   __asm__("addl $0x14, %esp; cmpl $0, (%edi); jne 1f; pushl $0x469b4a; ret; 1: pushl %edi; pushl $0x351df50; pushl $0x469b15; ret");
 }
@@ -1858,7 +1925,7 @@ bool join() {
   return logf("nobody was let in"), false;
 }
 // ---- what player 2 does: controller 2 becomes commands like those of player 1 ----
-enum : int { kFire = 1, kSprint = 2, kMelee = 4, kReload = 0x10, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000 };
+enum : int { kFire = 1, kSprint = 2, kMelee = 4, kReload = 0x10, kUse = 0x20, kProne = 0x100, kCrouch = 0x200, kJump = 0x400, kAim = 0x800, kFrag = 0x4000, kSpecial = 0x8000, kThrow = 0x400000 };
 struct Player2 {
   float pitch, yaw;  // sent angles; the view is these plus those of the server (+0x7c)
   int weapon, stance, received;
@@ -2077,7 +2144,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   g_p2.before = p.buttons;
   int b = 0;
   if (p.rt > 60) b |= kFire;
-  if (p.lt > 60) b |= kAim;
+  if (p.lt > 60) b |= kAim | kThrow;  // a satchel charge is thrown with this one (and set off with the other)
   if (const int u = use_button(1, p.buttons & 0x4000)) b |= u == 2 ? kReload : kUse;
   if (p.buttons & 0x0080) b |= kMelee;
   if (p.buttons & 0x0200) b |= kFrag;
@@ -2094,9 +2161,14 @@ UserCmd p2_command(uintptr_t ps, int time) {
     if (pressed & dirs[i]) action_slot(ps, i);
   }
   weapon_check(ps, (b & kFire) != 0);
-  if (pressed & 0x0040) g_p2.sprint = true;
-  if (ly < 0.5f) g_p2.sprint = false;
-  if (g_p2.sprint) b |= kSprint, g_p2.stance = 0;
+  // A sprint that has ended (tired, a jump, a shot) begins again only after the button was let go (+0x880 waits for that). Here it stays down for as long as the stick is
+  // forward, so that a new press did nothing: it is let go when the sprint is over, and for a moment before a new one.
+  static DWORD sprintAt = 0;
+  if (pressed & 0x0040) g_p2.sprint = true, sprintAt = now;
+  const bool over = at<int>(ps + 0x880) != 0;
+  if (ly < 0.5f || (over && now - sprintAt > 300)) g_p2.sprint = false;
+  if (g_p2.sprint && !over) b |= kSprint;
+  if (g_p2.sprint) g_p2.stance = 0;
   const float speed = 0.2f + 0.2f * float(g_set.sens[1]), up = g_set.invert[1] ? 1.f : -1.f;
   AimOut out{};
   const uintptr_t sens = at<uintptr_t>(0x305840c);
@@ -2487,6 +2559,13 @@ extern "C" void on_part(uint32_t* a) {  // a[1]: the first one
   static bool told[400];
   if (part > 0 && part < 400 && !told[part] && g_viewsShown > 1) told[part] = true, logf("HUD part %d at %.1f %.1f, %.1f x %.1f, kinds %d %d, text %.1f %.1f", part, double(g_partX), double(y), double(reinterpret_cast<float&>(a[3])), double(reinterpret_cast<float&>(a[4])), a[5], a[6], double(reinterpret_cast<float&>(a[7])), double(reinterpret_cast<float&>(a[8])));
 #endif
+  if (g_splitMission && g_viewsShown > 1 && (part == 165 || part == 168 || part == 169 || (part >= 290 && part <= 297))) {
+    // The D-pad of the missions, the round pictures beside it and the arrows. The game has the D-pad of the Xbox only: a[13] is its picture. And in the classic layout the number of the
+    // charges went over the edge of the half.
+    if (g_set.classic) y -= 11 * (1 - fmaxf(0.f, share_of(g_pass) * 2 - 1));
+    if (part == 165 && glyph_pad_ps())
+      if (Glyph* const g = glyph_ready('H')) a[13] = uint32_t(reinterpret_cast<uintptr_t>(g->material));
+  }
   if (!g_set.classic || g_viewsShown < 2 || g_splitMission) return;  // in a mission the HUD is the console's own
   const float k = 1 - fmaxf(0.f, share_of(g_pass) * 2 - 1);  // 0 on the full screen
   if (part == 72 || part == 113) {  // "Press & hold .. to ..": larger there, and higher (measured in pictures of the PS3 version)
@@ -3764,6 +3843,7 @@ DWORD WINAPI init(void*) {
                                 patch_call(0x6e858d, 0x72bb30, reinterpret_cast<void*>(hook_clear)) && patch_call(0x6e8439, 0x72bb30, reinterpret_cast<void*>(hook_clear_depths)) && put_lock_batches() ? "ok" : "FAILED");
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
+  logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
   logf("the split screen of the missions: %s", install_split_answer() ? "ok" : "FAILED");
