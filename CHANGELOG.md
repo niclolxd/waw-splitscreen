@@ -14,6 +14,9 @@
 - The scripts for background sounds and breathing ran up to three times too fast with two views: the panting of a hurt player was heard double
 - Campaign: player 2 can throw satchel charges, and can sprint again without letting go of the stick first
 - Campaign: the D-pad beside the satchel charge is the one of the player's own pad, and the number beside it is no longer cut off in the classic view
+- The flame of a flamethrower came from two guns in turn (the one before the eye and the one the figure holds); now from the one a player sees. Its roar was missing for both players
+- Doors of wrecked trucks no longer float beside them, moving as the players move: the joints of figures belong to the eye of the last picture, not to a player
+- Player 2 hears the full sound of a machine gun on its stand and of an anti-aircraft gun they sit at (the anti-aircraft gun has not been tried yet)
 - Black Cats: swimmers move smoothly, boats far away stay in the picture longer, and nobody is hit by a boat they cannot see (these three have not been tried yet)
 - Back at a checkpoint that was saved while a scene had the guns put away, player 2 had no gun any more
 - Player 2's view no longer jumps ahead for single pictures (seen on every map, most of all while moving fast)

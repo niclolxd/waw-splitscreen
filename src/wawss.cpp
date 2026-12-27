@@ -706,6 +706,10 @@ template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(sta
 void swap_own() {
   uint8_t* q = g_own;
   for (const Region& r : kOwn) std::swap_ranges(q, q + r.size, reinterpret_cast<uint8_t*>(r.at)), q += r.size;
+  // The joints of all figures are kept as seen from the eye of the last picture, whoever's it was. This place says where that eye was: it stays with the joints. With a copy for each player,
+  // things that hang on a joint between two pictures (doors of a wrecked truck) were off by the way from one player to the other.
+  uint8_t* const eye = reinterpret_cast<uint8_t*>(0x3520388);
+  std::swap_ranges(eye, eye + 12, g_own + kOwn[0].size + (0x3520388 - 0x351df24));
 }
 void ring(void* to, uintptr_t list, int size, int length, int first, int n) {
   for (int i = 0; i < n; i++) memcpy(static_cast<uint8_t*>(to) + i * size, reinterpret_cast<void*>(list + uintptr_t((first + i) % length) * size), size);
@@ -1393,11 +1397,12 @@ extern "C" int client_scripts_now() {
 __attribute__((naked)) void hook_client_scripts() {  // 0x4624e9: which scripts in eax
   __asm__("pushal; call _client_scripts_now; testl %eax, %eax; popal; jz 1f; pushl $0x69ade0; ret; 1: ret");
 }
+extern "C" void on_flames(int client);
 bool install_once() {
   return patch_call(0x4624e9, 0x69ade0, reinterpret_cast<void*>(hook_client_scripts)) && patch_call(0x4623cf, 0x6d90e0, reinterpret_cast<void*>(once_ropes)) && patch_call(0x4623e9, 0x5ec3f0, reinterpret_cast<void*>(once_physics)) &&
          patch_call(0x4625ef, 0x666370, reinterpret_cast<void*>(hook_predict)) &&
          patch_call(0x4625dc, 0x5fa850, reinterpret_cast<void*>(once_mouse)) && patch_call(0x4625e3, 0x63e940, reinterpret_cast<void*>(once_command)) &&
-         patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
+         patch_call(0x462798, 0x62a220, reinterpret_cast<void*>(once_vehicles)) && patch_call(0x462784, 0x62a8d0, reinterpret_cast<void*>(on_flames)) && patch_call(0x4627af, 0x461520, reinterpret_cast<void*>(once_debug)) &&
          patch_call(0x462746, 0x6af610, reinterpret_cast<void*>(hook_ear)) && patch_call(0x636773, 0x635bb0, reinterpret_cast<void*>(hook_check_paused));
 }
 // Effects at the gun in hand (flash, smoke, casings) hang on object 0x800 + gun, and both players have such an object. An effect has two bits
@@ -1433,10 +1438,30 @@ extern "C" int on_noise(const uintptr_t* sound) {
   if (!strncmp(name, "breathing", 9)) logf("breath: %s in half %d at %d", name, g_inP2 ? 2 : 1, at<int>(0x351df34));
 #endif
   if (g_inP2 && !strncmp(name, "amb_", 4)) return 1;
+  if (!strncmp(name, "weap_flamethrower", 17)) {  // its roar is called "_fireloop", for the one who holds it, too; whose it is: on_flames
+#ifdef WAWSS_TEST
+    static DWORD last = 0;
+    if (GetTickCount() - last > 300) last = GetTickCount(), logf("flames: %s in half %d", name, g_inP2 ? 2 : 1);
+#endif
+    return 0;
+  }
   return !strncmp(name, "weap_", 5) && strstr(name, "_fire") && !strstr(name, "_plr");  // a shot of the other player from outside: their own half plays it already
 }
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
   __asm__("pushal; pushl %eax; call _on_noise; addl $4, %esp; testl %eax, %eax; popal; jnz 1f; jmp *_g_noiseOn; 1: orl $-1, %eax; ret");
+}
+// 0x62a8d0 lets the flames of all flamethrowers grow, those of the one looking from the gun before their eye, all others from the gun their figure holds. Run in both halves, the same flame came
+// from both places in turn. Now each player's own grows in their half, everything else in player 1's.
+extern "C" void on_flames(int client) {
+  const auto grow = reinterpret_cast<void (*)(int)>(0x62a8d0);
+  if (g_viewsShown < 2 || g_second < 0) return grow(client);
+  static uint8_t* off[0x400];
+  int n = 0;
+  for (int i = 0; i < 0x400; i++)
+    if ((i == g_second) != g_inP2c)
+      if (uint8_t* const there = reinterpret_cast<uint8_t*>(0x35d39f0 + i * 0x2d4 + 0x2d0); *there & 2) *there &= ~2, off[n++] = there;
+  grow(client);
+  while (n) *off[--n] |= 2;
 }
 // While the picture of a pause slides, its menu is drawn in two places in turn, and the pointer goes on and off a line with each: a rattle of clicks.
 extern "C" { void* g_uiSoundOn = nullptr; }
@@ -1453,10 +1478,28 @@ __attribute__((naked)) void hook_ui_sound() {  // 0x6b24e0: sound in eax
 // The shots of a vehicle's guns are heard and seen once, in player 1's half, and the game asks only whether the one looking sits at that gun: player 2's own gun made the thin noise of
 // somebody else's. For a gun the other player sits at, it is asked with the state of that player.
 extern "C" { void* g_shotOn = nullptr; }
-extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the event (0xa3..0xaa: gunner 1 to 4, twice), a[5] the state of the one looking
-  if (g_second < 0 || !g_ownReady || g_inP2 || a[2] - 0xa3 > 7 || at<int>(a[1] + 0xd4) != 0xd) return;
+extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the event (0x1c: the main gun, seat 0; 0xa3..0xaa: gunner 1 to 4, twice), a[5] the state of the one looking
+  if (g_second < 0 || !g_ownReady || g_inP2) return;
+  const int kind = at<int>(a[1] + 0xd4);  // 0xb: a machine gun on its stand, 0xd: a vehicle
+  if (kind != 0xb && (kind != 0xd || (a[2] != 0x1c && a[2] - 0xa3 > 7))) return;
   const uintptr_t other = reinterpret_cast<uintptr_t>(g_own) + kOwn[0].size + (0x351df50 - 0x351df24);
-  if (at<int>(other + 0xcc) & 0x4000 && at<int>(other + 0x83c) == at<int>(a[1] + 0xd0) && at<uint32_t>(other + 0x840) == (a[2] - 0xa3) % 4 + 1) a[5] = other;
+  if (kind == 0xb) {
+    if (at<int>(other + 0xcc) & 0x300 && at<int>(other + 0x83c) == at<int>(a[1] + 0xd0)) {
+      a[5] = other;
+#ifdef WAWSS_TEST
+      static DWORD last = 0;
+      if (GetTickCount() - last > 1000) last = GetTickCount(), logf("shot of the machine gun player 2 holds");
+#endif
+    }
+    return;
+  }
+  if (at<int>(other + 0xcc) & 0x4000 && at<int>(other + 0x83c) == at<int>(a[1] + 0xd0) && at<uint32_t>(other + 0x840) == (a[2] == 0x1c ? 0 : (a[2] - 0xa3) % 4 + 1)) {
+    a[5] = other;
+#ifdef WAWSS_TEST
+    static DWORD last = 0;
+    if (GetTickCount() - last > 1000) last = GetTickCount(), logf("shot of the gun player 2 sits at: event %x, seat %d", unsigned(a[2]), at<int>(other + 0x840));
+#endif
+  }
 }
 __attribute__((naked)) void hook_shot() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_shot; addl $4, %esp; popal; jmp *_g_shotOn"); }  // 0x46a7a0
 // Whoever has no health left while somebody else is up goes down with a pistol and can be helped up: the game decides that by itself. In the flying boat of Black Cats they fell out
