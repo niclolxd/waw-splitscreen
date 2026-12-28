@@ -6,6 +6,7 @@
 - After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had
 - Player 2 could end up with an empty grenade in the hand after going back to a checkpoint: the gun they had before was remembered from the mission before (not tried yet)
 - The click of an empty gun was heard twice for player 2 (not tried yet)
+- Vendetta: the deadly shot of the enemy sniper was up to eight bullets at once, heard as several shots (now one, not tried yet)
 
 ## v0.3.0 (2026-12-28)
 

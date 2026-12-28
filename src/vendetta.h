@@ -63,8 +63,9 @@ constexpr char kVendettaMore[] =
     // Whoever is down: nobody hunts them, and before a scene that takes both along they get up again.
     "two_dn(){return isdefined(self.revivetrigger);}\r\n"
     "two_raise(){a=get_players();for(i=0;i<a.size;i++)if(a[i] two_dn())a[i] maps\\_laststand::revive_force_revive(a[a.size-1-i]);}\r\n"
-    // The sniper's last hit is a real bullet: one goes down, the other can help. What the mission takes away by itself would end it for both.
-    "two_hit(p,d){e=level.e2sniper;if(!isdefined(e)||!isalive(e))e=level.officer;if(!isdefined(e)||p two_dn())return;if(d<p.health){p dodamage(d,e.origin,e,e);return;}for(i=0;i<8&&isalive(p)&&!p two_dn();i++){v=p geteye();n=vectornormalize(e.origin-v);magicbullet(\"mosin_rifle_scoped\",v+(n[0]*40,n[1]*40,n[2]*40),v);wait .05;}}\r\n"
+    // The sniper's last hit is a real bullet: one goes down, the other can help. What the mission takes away by itself would end it for both. One bullet: for a while after a deadly hit the game lets nobody
+    // go down (4 seconds on the easiest difficulty), and more of them only sounded like several shots.
+    "two_hit(p,d){e=level.e2sniper;if(!isdefined(e)||!isalive(e))e=level.officer;if(!isdefined(e)||p two_dn())return;if(d<p.health){p dodamage(d,e.origin,e,e);return;}if(p.health>2)p.health=2;v=p geteye();n=vectornormalize(e.origin-v);magicbullet(\"mosin_rifle_scoped\",v+(n[0]*40,n[1]*40,n[2]*40),v);}\r\n"
     "two_2(){a=get_players();if(a.size>1&&a[1].health>0)return a[1];}\r\n"
     "two_nades(){while(get_players().size<2)wait .1;a=get_players();for(i=0;i<a.size;i++){a[i] thread grenadetoss_is_attacking();a[i] thread two_trail();}}\r\n"
     // Where each of them came from, for the other one to be brought along when the way closes behind them.
