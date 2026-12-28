@@ -1332,9 +1332,11 @@ extern "C" void tie_after() {
 extern "C" void on_damage(const int* a) {  // target, what, who, direction, place, points, flags, kind (0 unknown, 2 rifle, ... as MOD_ in the scripts)
   const uintptr_t base = at<uintptr_t>(0x23d4ad8);
   const int size = at<int>(0x23d4adc);
-  if (g_second < 0 || !base || size <= 0 || uintptr_t(a[0]) != base + uintptr_t(g_second) * size) return;
+  if (g_second < 0 || !base || size <= 0) return;
+  const bool second = uintptr_t(a[0]) == base + uintptr_t(g_second) * size;
+  if (!second && uintptr_t(a[0]) != base) return;
   const uintptr_t who = uintptr_t(a[2]);
-  logf("player 2 hit: %d points, kind %d, flags %x, by %d, with %d, health kind %d", a[5], a[7], a[6], who >= base ? int((who - base) / size) : -1, a[8], at<int>(player_state(g_second) + 4));
+  logf("player %d hit: %d points, kind %d, flags %x, by %d, with %d, health kind %d", second ? 2 : 1, a[5], a[7], a[6], who >= base ? int((who - base) / size) : -1, a[8], at<int>(player_state(second ? g_second : 0) + 4));
 }
 __attribute__((naked)) void hook_damage() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_damage; addl $4, %esp; popal; pushl $0x4f5d70; ret"); }
 __attribute__((naked)) void hook_tie() { __asm__("pushal; call _tie_before; popal; pushl $1f; pushl $0x460420; ret; 1: pushal; call _tie_after; popal; ret"); }
