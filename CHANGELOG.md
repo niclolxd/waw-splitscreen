@@ -8,6 +8,7 @@
 - The click of an empty gun was heard twice for player 2 (not tried yet)
 - Vendetta: the deadly shot of the enemy sniper was up to eight bullets at once, heard as several shots (now one)
 - Vendetta, under the burning beam: player 2 is burnt and shaken like player 1, and their view no longer jerks to the side when one animation of the scene follows another
+- Vendetta: the scene in the burning house ran once for every player, all at the same time: two beams in one, everybody burnt twice, and Reznov said lines twice ("We need to find a way out!"). Now it runs once (not tried yet)
 
 ## v0.3.0 (2026-12-28)
 

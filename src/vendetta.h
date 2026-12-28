@@ -94,14 +94,14 @@ constexpr char kVendettaMore[] =
     "two_quiet(){a=get_players();for(i=0;i<a.size;i++)a[i] thread stealth_checker();}\r\n"
     // The beam: player 2 falls next to player 1, with arms of their own, and Reznov frees both. They lie so close that both touch it, inside each other: neither sees the arms and the body
     // of the other until they are up.
-    "two_beam(){two_raise();p=two_2();if(!isdefined(p))return;n=getnode(\"bb_debris_align_node\",\"targetname\");o=spawn(\"script_origin\",n.origin+two_off(\"two_ob\",(0,22,0)));o.angles=n.angles;h=spawn_anim_model(\"player_hands\");h hide();h.animname=\"player_hands\";h.origin=o.origin;h.angles=o.angles;"
+    "two_beam(){two_raise();p=two_2();if(!isdefined(p))return;n=getnode(\"bb_debris_align_node\",\"targetname\");o=spawn(\"script_origin\",n.origin+two_off(\"two_ob\",(0,22,0)));o.angles=n.angles;h=spawn_anim_model(\"player_hands\");h hide();h.two_h=1;h.animname=\"player_hands\";h.origin=o.origin;h.angles=o.angles;"
     "o anim_first_frame_solo(h,\"fall\");p lerp_player_view_to_tag(h,\"tag_player\",.1,1,20,20,10,10);p disableweapons();h show();h two_unseen(level.player);p two_unseen(level.player);level.player two_unseen(p);o anim_single_solo(h,\"fall\");o anim_single_solo(h,\"move\");h delete();p unlink();o delete();a=get_players();for(i=0;i<a.size;i++)a[i] setvisibletoall();}\r\n"
     // The beam burns and shakes player 2 as it does player 1 (shake_player_effect).
     "two_shake(){p=two_2();if(!isdefined(p))return;p playrumbleonentity(\"explosion_generic\");p shellshock(\"tankblast\",2);p setburn(.5);p dodamage(1,p.origin+(0,0,20));wait .5;p dodamage(1,p.origin+(0,0,20));wait 1;p dodamage(1,p.origin+(0,0,20));p setburn(.1);wait 2.7;p setburn(.1);p dodamage(1,p.origin+(0,0,20));}\r\n"
     // Out of the window: half a second after player 1, and beside them on the ground, with the same turns of the head over heels (rollspot 1 to 11). To follow player 1's turns 20 times
     // a second jerked and at times went the long way round.
     "two_jump(){two_raise();p=two_2();if(!isdefined(p))return;a=getstruct(\"jump_spot\",\"targetname\");b=getstruct(\"roll_spot\",\"targetname\");o=two_off(\"two_oj\",(50,0,0));p.two_roll=1;wait .4;p lerp_player_view_to_position(a.origin,a.angles,.2,.7,2,2,2,2,undefined);"
-    "p lerp_player_view_to_position(b.origin+o,b.angles,.2,.7,2,2,2,2,undefined);p disableweapons();s=spawn(\"script_origin\",b.origin+o);s.angles=b.angles;p playerlinktoabsolute(s);p allowstand(false);p setstance(\"crouch\");"
+    "p lerp_player_view_to_position(b.origin+o,b.angles,.2,.7,2,2,2,2,undefined);p dodamage(1,p.origin+(0,0,20));p disableweapons();s=spawn(\"script_origin\",b.origin+o);s.angles=b.angles;p playerlinktoabsolute(s);p allowstand(false);p setstance(\"crouch\");"
     "s moveto(s.origin+(0,30,0),.5);t=strtok(\"15 15 20 13 76 63 13 12 11 11 11\",\" \");for(i=1;i<12;i++){if(i==7)s moveto(s.origin+(0,125,0),.5);r=getstruct(\"rollspot\"+i,\"targetname\");x=int(t[i-1])*.01;s rotateto(r.angles,x);wait x;}"
     "p unlink();s delete();a=level.player getplayerangles();p setplayerangles(a);p.two_roll=undefined;wait .1;p setplayerangles(a);}\r\n"
     "two_out(){p=two_2();if(!isdefined(p))return;while(isdefined(p.two_roll))wait .05;p shellshock(\"tankblast\",5);p two_s1(false,false,true,false,\"prone\");p setclientdvar(\"bg_prone_yawcap\",\"15\");p.nopronerotation=true;p shellshock(\"aftermath\",20);"
@@ -146,6 +146,9 @@ constexpr Change kVendetta2[] = {
     {"player_knocked_down2", "get_players()[0] allowstand(true);", "setstance(\"stand\");", "two_st(true,false,false,false,\"stand\");"},
     {"player_knocked_down2", "get_players()[0] allowstand(true);", "setstance(\"stand\");", "two_st(true,true,true,true,\"stand\");"},
     {"player_knocked_down2", "get_players()[0] stopshellshock( );", ";", "a=get_players();for(i=0;i<a.size;i++)a[i] stopshellshock();"},
+    // The game starts this scene for every player: the beam fell twice at once, everybody was burnt twice and Reznov said each line twice. Once is enough, player 2 is seen to by two_beam.
+    {"building_burn", "array_thread(players, ::player_knocked_down2);", ";", "players[0] thread player_knocked_down2();"},
+    {"player_knocked_down2", "player Setclientdvar( \"bg_prone_yawcap\", \"85\" );", "= false;", "a=get_players();for(i=0;i<a.size;i++){a[i] setclientdvar(\"bg_prone_yawcap\",\"85\");a[i].nopronerotation=false;}"},
     {"player_bb_jumpout", "player lerp_player_view_to_position(", "(", "level thread two_jump();player lerp_player_view_to_position("},
     {"player_out_of_bb", "self shellshock( \"tankblast\", 5 );", ";", "level thread two_out();self shellshock(\"tankblast\",5);"},
     {"", "magicbullet (\"mosin_rifle_scoped_noflash\", spot1.origin, get_players()[0] geteye());", ";", "p=level.hero two_near();magicbullet(\"mosin_rifle_scoped_noflash\",spot1.origin,p geteye());"},
@@ -226,7 +229,7 @@ constexpr Change kVendettaFoes[] = {  // those on the stairs hit both alike
 constexpr Change kVendettaAnim[] = {
     {"player_beam_anims", "level.player SetViewModel( \"viewmodel_rus_guardsinged_arms\" );", ";", "maps\\sniper::two_arms();level thread maps\\sniper::two_beam();"},
     {"player_beam_anims", "player_hands show();", ";", "player_hands show();player_hands maps\\sniper::two_unseen(maps\\sniper::two_2());"},
-    {"shake_player_effect", "player = level.player;", ";", "player=level.player;level thread maps\\sniper::two_shake();"},
+    {"shake_player_effect", "player = level.player;", ";", "if(isdefined(guy)&&isdefined(guy.two_h))return;player=level.player;level thread maps\\sniper::two_shake();"},
     // Amsel's sniper: at either player
     {"officers_sniper_shoot_atyou", "shotspot = get_players()[0] geteye();", ";", "a=get_players();p=a[randomint(a.size)];if(p maps\\sniper::two_dn())p=level.hero maps\\sniper::two_near();shotspot=p geteye();"},
     {"officers_sniper_shoot_atyou", "(get_players()[0] geteye())", "())", "(p geteye())"},

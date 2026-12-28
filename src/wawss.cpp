@@ -2470,7 +2470,7 @@ void strong_frame() {
       if (g_weakNow) g_weakNow = false, at<int>(e + offset) = at<int>(e + offset + 4) = 100;
       break;
     }
-    if (at<int>(ps + 4) == 0) at<int>(e + offset) = at<int>(e + offset + 4) = 100000;
+    if (at<int>(ps + 4) <= 1) at<int>(e + offset) = at<int>(e + offset + 4) = 100000;
     if (const int w = at<int>(ps + 0x104); !g_strong1 && weapon_def(w)) at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4) = 60;
   }
 }
