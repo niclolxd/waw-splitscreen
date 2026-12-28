@@ -670,6 +670,12 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
                      "while(isalive(attacker)&&isdefined(attacker.inBanzaiMelee)&&attacker.inBanzaiMelee){if(player_attacking(player)){level thread hideBanzaiHint(player);"
                      "player notify(\"timescale_off\");if(delayed_player_success())player.attackedBanzai=true;else last_stand_attacker_failed(attacker,player);return;}wait .05;}}") ? "ok" : "not as expected");
   }
+  // Heart of the Reich begins with both players waking up, and blurs the eyes of the first one only.
+  if (g_splitMission && strstr(text, "\ngroggy_wakeup()") && strstr(text, "get_players()[0] setblur( blur, duration );")) {
+    static char* const room = static_cast<char*>(VirtualAlloc(nullptr, kRoomy, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (room && strlen(text) < kRoomy / 4 * 3) text = g_roomy = strcpy(room, text);
+    logf("both wake up with a blur: %s", script_swap(text, "get_players()[0] setblur( blur, duration );", ";", 60, "a=get_players();for(i=0;i<a.size;i++)a[i] setblur(blur,duration);") ? "ok" : "not as expected");
+  }
   // Whoever is down hears a heartbeat and little else, but with two at one screen the game leaves the sound as it is ("No busing modifications in split screen"). On the PC
   // getlocalplayers() counts one, and the other player heard nothing but that heart.
   if (match_for_two() && strstr(text, "last_stand_thread(clientNum)"))

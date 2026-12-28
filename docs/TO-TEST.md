@@ -32,6 +32,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2
 - [ ] Banzai grab seen by the other player: the attacker rose some 20 units off the ground (seen 2026-12-28 in Breaking Point; the movement is made for the eyes of the one held). Let down in the other half now, not tried yet. Look at: his feet on the ground, no jump at the start and end, shooting him off where he is seen, the view of the one held unchanged, the one held not floating either.
+- [ ] Heart of the Reich: starts for two again (seen 2026-12-28). Both wake up with a blur that ends for both: not tried yet.
 - [ ] Mounted guns of player 2: the holes were where player 1 looked (pictures of 2026-12-28, Breaking Point); fixed the same day, to be looked at with player 2 at a gun
 - [ ] Changed, not tried: detonator kept after player 2's last satchel charge, cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, a banzai attacker does not grab a player who is down,
       the anti-aircraft gun, the whole flight of Black Cats

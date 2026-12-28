@@ -1008,6 +1008,11 @@ void own_begin() {  // player 1's as a start, with the state of player 2 and no 
   memset(cg + (0x352b4f4 - 0x351df24), 0, 8);  // no change of the speed of time that player 1's picture is in the middle of
   memcpy(cg + (0x351df50 - 0x351df24), g_snaps[g_snapNow] + 0xc, kPs);
   memset(g_own + kOwn[0].size + kOwn[1].size, 0, kOwn[2].size + kOwn[3].size + kOwn[4].size);
+  q = g_own;
+  for (const Region& r : kOwn) {  // a blur player 1 is in the middle of (Heart of the Reich begins so) would stay for good: only player 1 is told of its end
+    if (r.at == 0x90829c) memset(q, 0, r.size);
+    q += r.size;
+  }
   g_ownReady = true;
 }
 bool own_there() { return g_second >= 0 && at<uintptr_t>(0x23d4ae8) && g_snapCount >= 2 && at<int>(client(g_second)) == 4; }

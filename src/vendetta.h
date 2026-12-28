@@ -262,7 +262,7 @@ char* vendetta(char* text) {
     if (char* const a = strstr(text, m)) logf("%.20s comes in its place: %s", m + 11, script_swap(a, "false );", ";", 20, "true );") ? "ok" : "not as expected");
   if (strstr(text, "\nreznov_killed_streetguys()") && strstr(text, "maps\\sniper_event1::event1_start")) {
     if (char* const t = script_room(text, 0)) script_changes(t, "main", kVendetta), also(t), text = strcat(t, kVendettaMore);
-  } else if (strstr(text, "\nwakeup_in_fountain()")) {
+  } else if (strstr(text, "\nwakeup_in_fountain()") && strstr(text, "\nswitch_rifles()")) {  // Heart of the Reich has the first one too, left over
     if (char* const t = script_room(text, 1)) script_changes(t, "event 1", kVendetta1), script_changes(t, "event 1 on", kVendetta1b), also(t), text = t;
   } else if (strstr(text, "\nplayer_knocked_down2()")) {
     if (char* const t = script_room(text, 2)) script_changes(t, "event 2", kVendetta2), also(t), text = t;
