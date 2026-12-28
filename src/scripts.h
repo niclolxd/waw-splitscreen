@@ -670,7 +670,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
                      "two_hit(a,q){f=q attackbuttonpressed();m=q meleebuttonpressed();if(!f&&!m)return 0;w=q getcurrentweapon();o=q geteye();v=anglestoforward(q getplayerangles());"
                      "if(f&&w!=\"m2_flamethrower\"&&q getweaponammoclip(w)<1)f=0;x=strtok(\"j_head j_spine4 j_spinelower\",\" \");"
                      "l=two_up(a);for(i=0;i<x.size;i++){c=a gettagorigin(x[i])-(0,0,l);n=vectordot(c-o,v);d=distance(o+v*n,c);if(n>0&&((f&&d<16)||(m&&n<110&&d<45))&&bullettracepassed(o,c,false,q))return 1;}return 0;}\r\n"
-                     "two_help(a,p){a.banzaiKilled=undefined;p.banzaiKilled=undefined;wait .05;while(isalive(a)&&isalive(p)&&p in_banzai_melee()&&!isdefined(a.banzaiKilled)&&!isdefined(p.banzaiKilled)){"
+                     "two_help(a,p){a.banzaiKilled=undefined;p.banzaiKilled=undefined;wait .05;while(isalive(a)&&isalive(p)&&p in_banzai_melee()&&!isdefined(a.banzaiKilled)){"
                      "g=get_players();for(k=0;k<g.size;k++)if(g[k]!=p&&isalive(g[k])&&!(g[k] in_banzai_melee())&&two_hit(a,g[k])){"
 #ifdef WAWSS_TEST
                      "iprintln(\"shot off\");"
