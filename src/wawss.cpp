@@ -2119,10 +2119,11 @@ bool owns(uintptr_t ps, int w) { return w > 0 && w < 128 && (at<uint32_t>(ps + 0
 int clip_of(uintptr_t ps, int w) { return at<int>(ps + 0x5fc + at<int>(weapon_def(w) + 0x3fc) * 4); }
 int rounds(uintptr_t ps, int w) { return clip_of(ps, w) + at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4); }
 int g_lastGun = 0, g_slotGun = 0;  // what player 2 had before an item of the D-pad, and that item
+bool real_gun(uintptr_t ps, int w) { return owns(ps, w) && weapon_def(w) && at<int>(weapon_def(w) + 0x154) == 0; }  // the numbers mean something else in every map
 void action_slot(uintptr_t ps, int n) {  // D-pad, as 0x46a400: +0x8ec what lies there (1 a weapon, 2 the second mode of the gun), +0x8fc which one
   const int kind = at<int>(ps + 0x8ec + n * 4), what = at<int>(ps + 0x8fc + n * 4), now = g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104);
   if (kind == 1 && what == now) {
-    if (owns(ps, g_lastGun)) g_p2.weapon = g_lastGun;
+    if (real_gun(ps, g_lastGun)) g_p2.weapon = g_lastGun;
     else next_weapon(ps);
   } else if (kind == 1 && owns(ps, what)) {
     if (now != g_slotGun || !owns(ps, g_lastGun)) g_lastGun = now;  // from one item to another: the gun before both
@@ -2152,14 +2153,14 @@ void weapon_check(uintptr_t ps, bool fire) {  // gone or empty: another one, as 
     if (!w) return;
     if (!since) since = GetTickCount();
     if (GetTickCount() - since < 250) return;
-    if (owns(ps, g_lastGun)) g_p2.weapon = g_lastGun;
+    if (real_gun(ps, g_lastGun)) g_p2.weapon = g_lastGun;
     else next_weapon(ps);
   } else if (rounds(ps, w) == 0 && (fire || loaded == w) && !at<int>(weapon_def(w) + 0x41c) && !at<int>(weapon_def(w) + 0x5fc) && at<int>(ps + 0x104) == w) {
     if (!since) since = GetTickCount();
     if (GetTickCount() - since < 600) return;
     const int before = w;
     // An item of the D-pad that is used up (the radio of Little Resistance): back to the gun from before, not to the next one in the bag, which was the pistol.
-    const bool back = w == g_slotGun && g_lastGun != w && owns(ps, g_lastGun) && rounds(ps, g_lastGun) > 0;
+    const bool back = w == g_slotGun && g_lastGun != w && real_gun(ps, g_lastGun) && rounds(ps, g_lastGun) > 0;
     if (back) g_p2.weapon = g_lastGun;
     for (int i = 0; i < 8 && !back; i++) {
       next_weapon(ps);
@@ -2359,7 +2360,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   ints[2] = to_short(g_p2.pitch), ints[3] = to_short(g_p2.yaw);
   // Back at a checkpoint that was saved while a scene had the guns put away: nothing is in the hand, and it stayed empty for player 2.
   if (!g_p2.weapon && !at<int>(ps + 0x104) && g_hadGun) {
-    if (owns(ps, g_hadGun)) g_p2.weapon = g_hadGun;
+    if (real_gun(ps, g_hadGun)) g_p2.weapon = g_hadGun;
     else next_weapon(ps);
     if (g_p2.weapon) logf("player 2 takes gun %d again", g_p2.weapon);
   }
@@ -2558,7 +2559,7 @@ void second_player() {  // every frame
   if (at<int>(cl) != 4) return logf("player 2 is gone, state %d", at<int>(cl)), void(g_second = -1);
   at<int>(cl + 4) = 10;  // their machine has loaded the map: the scripts wait for it (getnumconnectedplayers, 0x52e9e0)
   at<int>(cl + 0x4585 * 4) = at<int>(0x2547084);        // last heard of: now
-  if (g_p2New) g_p2New = false, g_hadGun = g_p2.weapon ? g_p2.weapon : g_hadGun, g_p2 = {}, g_p2.received = g_saidBefore, g_ask.asked2 = -1;
+  if (g_p2New) g_p2New = false, g_lastGun = g_slotGun = 0, g_hadGun = g_p2.weapon ? g_p2.weapon : g_hadGun, g_p2 = {}, g_p2.received = g_saidBefore, g_ask.asked2 = -1;
   server_messages(cl);
   ask_frame();
   const int time = at<int>(0x305a620);  // the clock of player 1's commands: one for every picture, not only for every step of the server
