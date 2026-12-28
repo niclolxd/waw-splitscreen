@@ -1843,6 +1843,17 @@ int lit_place(uintptr_t model, uint32_t number) {  // 0x72d140. A picture has ro
 #endif
   return got;
 }
+// The buttons that end a sprint (0x413145): the PC version leaves out aiming, so whoever aimed ran on. MW2 and MW3 have 0xcf35 in this place.
+bool aiming_ends_sprint() {
+  static const uint8_t was[7] = {0xf7, 0x40, 0x08, 0x35, 0xc7, 0, 0};
+  void* const to = reinterpret_cast<void*>(0x413149);
+  DWORD old;
+  if (memcmp(reinterpret_cast<void*>(0x413145), was, sizeof was) || !VirtualProtect(to, 1, PAGE_EXECUTE_READWRITE, &old)) return false;
+  *static_cast<uint8_t*>(to) = 0xcf;
+  VirtualProtect(to, 1, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), to, 1);
+  return true;
+}
 bool more_lit_scenery() {
   struct Place { uintptr_t at; uint32_t was, now; int size; };
   const uint32_t free_ = uint32_t(reinterpret_cast<uintptr_t>(g_litFree)), who = uint32_t(reinterpret_cast<uintptr_t>(g_litWho)), age = uint32_t(reinterpret_cast<uintptr_t>(g_litWhen));
@@ -2471,7 +2482,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   const int gun = at<int>(ps + 0x104);
   const uintptr_t kind = gun > 0 ? at<uintptr_t>(0x8f6770 + uintptr_t(gun) * 4) : 0;
   const bool scope = p.lt > 60 && at<float>(ps + 0x110) > 0 && kind && at<int>(kind + 0x524);
-  if (scope) g_p2.sprint = false;
+  if (p.lt > 60) g_p2.sprint = false;  // aiming ends it (aiming_ends_sprint); else it began again and again
   else if (pressed & 0x0040) g_p2.sprint = true, sprintAt = now;
   if (scope && (p.buttons & 0x0040)) b |= kBreath | kSprint;
   const bool over = at<int>(ps + 0x880) != 0;
@@ -4254,6 +4265,7 @@ DWORD WINAPI init(void*) {
   g_mainThread = first_thread();
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("sounds know one client: %s", one_client_of_sounds() ? "ok" : "FAILED");
+  logf("aiming ends a sprint: %s", aiming_ends_sprint() ? "ok" : "FAILED");
   logf("more lit scenery: %s", more_lit_scenery() ? "ok" : "FAILED");
   logf("bones for players: %s", install_bones() ? "ok" : "FAILED");
   logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");

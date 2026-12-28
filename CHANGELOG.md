@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- Aiming ends a sprint, for both players, as in MW2 and MW3; the PC version kept running until the sprint was over (not confirmed in play yet)
+
 ## v0.3.1 (2026-12-28)
 
 - Mounted guns: the bullet holes of player 2 were always where player 1 looked, however player 2 turned the gun
