@@ -545,6 +545,30 @@ extern "C" void scene_end() {
   at<int>(0x35245f8) -= g_scopeMoved[0], at<int>(0x35245fc) -= g_scopeMoved[1];
   g_scopeMoved[0] = g_scopeMoved[1] = 0;
 }
+// How far away small things (benches, lamps) are still drawn goes by the height of the view: 1.0 for the 65 degrees the levels were made with, 1.33 for the whole picture of a wide screen,
+// 1.67 side by side, where the height is a quarter more. They came and went before the eyes. Each half is drawn with 1.0 now, less only when the player aims. The game also
+// remembers the largest height until it changes a lot, against flicker: each half remembers its own.
+extern "C" void on_far(float* lod, int after) {
+  static float kept[2][2];
+  const int half = g_pass ? 1 : 0;
+  if (!g_both) return;
+  if (!after) {
+    lod[5] = kept[half][0], lod[8] = kept[half][1];
+    return;
+  }
+  kept[half][0] = lod[5], kept[half][1] = lod[8];
+  const float whole = g_whole.tanY, now = at<Refdef>(0x3520338).tanY;
+  if (whole <= 0 || now <= 0) return;
+  const float k = fminf(1.f, 0.76f * whole / now);
+  lod[3] *= k, lod[6] *= k;
+#ifdef WAWSS_TEST
+  static DWORD last[2];
+  if (GetTickCount() - last[half] > 60000) last[half] = GetTickCount(), logf("far things, half %d: height %.3f of %.3f, factor %.3f, so %.3f", half + 1, double(now), double(whole), double(k), double(lod[3]));
+#endif
+}
+__attribute__((naked)) void hook_far() {  // 0x6ded6b, instead of 0x6de9d0: view in eax, what it finds out to esi
+  __asm__("pushal; pushl $0; pushl %esi; call _on_far; addl $8, %esp; popal; pushl $1f; pushl $0x6de9d0; ret; 1: pushal; pushl $1; pushl %esi; call _on_far; addl $8, %esp; popal; ret");
+}
 // The world's triangles of a frame are gathered in one buffer. Every view emptied it, and the first was drawn with those of the last.
 struct BatchBuffer { int used, capacity; void** ib; void* data; };
 extern "C" void on_lock_batches() {  // instead of 0x6dd4ce..0x6dd50f
@@ -4163,6 +4187,7 @@ DWORD WINAPI init(void*) {
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
   logf("a banzai soldier stays on the ground: %s", patch_call(0x42b054, 0x42af00, reinterpret_cast<void*>(hook_soldier)) ? "ok" : "FAILED");
+  logf("far things stay: %s", patch_call(0x6ded6b, 0x6de9d0, reinterpret_cast<void*>(hook_far)) ? "ok" : "FAILED");
   logf("one sound for a reload: %s", patch_call(0x448ea7, 0x448640, reinterpret_cast<void*>(hook_reload_sound)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
