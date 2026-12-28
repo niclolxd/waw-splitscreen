@@ -1338,6 +1338,20 @@ extern "C" void on_damage(const int* a) {  // target, what, who, direction, plac
   const uintptr_t who = uintptr_t(a[2]);
   logf("player %d hit: %d points, kind %d, flags %x, by %d, with %d, health kind %d", second ? 2 : 1, a[5], a[7], a[6], who >= base ? int((who - base) / size) : -1, a[8], at<int>(player_state(second ? g_second : 0) + 4));
 }
+extern "C" void on_stand_gun(uintptr_t gun, uintptr_t who, const float* o) {  // a shot from a machine gun on its stand: o[0] ahead, o[9] from where, o[12] to where; asked for with "!marks"
+  const uintptr_t base = at<uintptr_t>(0x23d4ad8);
+  const int size = at<int>(0x23d4adc);
+  if (!g_marksLog || g_second < 0 || size <= 0) return;
+  const int n = int((who - base) / size);
+  static int said[2] = {};
+  if ((n && n != g_second) || said[n != 0]++ >= 60) return;
+  const uintptr_t ps = player_state(n);
+  logf("gun %d of player %d shoots from %.1f %.1f %.1f ahead %.3f %.3f %.3f, muzzle %.1f %.1f %.1f | looks %.2f %.2f at %.1f %.1f %.1f, turned to %.2f %.2f", int((gun - base) / size), n ? 2 : 1, double(o[12]), double(o[13]), double(o[14]), double(o[0]), double(o[1]), double(o[2]),
+       double(o[9]), double(o[10]), double(o[11]), double(at<float>(ps + 0x124)), double(at<float>(ps + 0x128)), double(at<float>(ps + 0x20)), double(at<float>(ps + 0x24)), double(at<float>(ps + 0x28)), double(at<float>(gun + 0x54)), double(at<float>(gun + 0x58)));
+}
+__attribute__((naked)) void hook_stand_gun() {  // 0x567a1a: gun in eax, who and where to on the stack
+  __asm__("pushl %eax; pushl 12(%esp); pushl 12(%esp); movl 8(%esp), %eax; pushl $1f; pushl $0x567760; ret; 1: addl $8, %esp; pushal; pushl 44(%esp); pushl 44(%esp); pushl 40(%esp); call _on_stand_gun; addl $12, %esp; popal; addl $4, %esp; ret");
+}
 __attribute__((naked)) void hook_damage() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_damage; addl $4, %esp; popal; pushl $0x4f5d70; ret"); }
 __attribute__((naked)) void hook_tie() { __asm__("pushal; call _tie_before; popal; pushl $1f; pushl $0x460420; ret; 1: pushal; call _tie_after; popal; ret"); }
 #endif
@@ -1799,6 +1813,7 @@ bool install_effects() {
   logf("bones watched: %d", detour(0x60b790, bones, sizeof bones, reinterpret_cast<void*>(hook_bones), &g_bonesOn));
 #endif
 #ifdef WAWSS_TEST
+  patch_call(0x567a1a, 0x567760, reinterpret_cast<void*>(hook_stand_gun));
   patch_call(0x71ea48, 0x4a9800, reinterpret_cast<void*>(marks_logged));
   static const uint8_t begin[] = {0xa1, 0x68, 0x20, 0x6a, 0x01}, mark[] = {0x83, 0xec, 0x3c, 0x53, 0x8b, 0x5c, 0x24, 0x4c};
   logf("effects told: %d %d", detour(0x4ad180, begin, sizeof begin, reinterpret_cast<void*>(hook_fx_begin), &g_fxBegin), detour(0x4a8740, mark, sizeof mark, reinterpret_cast<void*>(hook_fx_mark), &g_fxMark));
