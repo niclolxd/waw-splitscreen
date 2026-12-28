@@ -50,3 +50,4 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - Player 1's Start did nothing after leaving the options with B (simulated controller, the game not in front): to be tried with a real one.
 - Done the same day: Semper Fi and Little Resistance played through from beginning to end by player 2 (easiest difficulty, side by side in the second one), with revives, the rockets by radio
   and the hidden ray gun, no crash. Player 1 was moved by a test script.
+- Hard Landing played through by player 2 the same day, no crash. Failed once at the AA guns: down, and the test script for player 1 did not manage to revive.
