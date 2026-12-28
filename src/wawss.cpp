@@ -1480,6 +1480,12 @@ extern "C" int on_noise(const uintptr_t* sound) {
 #endif
     return 0;
   }
+  if (!strncmp(name, "dryfire_", 8)) {  // the click of an empty gun: the same
+#ifdef WAWSS_TEST
+    logf("empty gun: %s in half %d", name, g_inP2 ? 2 : 1);
+#endif
+    return !strstr(name, "_plr");
+  }
   return !strncmp(name, "weap_", 5) && strstr(name, "_fire") && !strstr(name, "_plr");  // a shot of the other player from outside: their own half plays it already
 }
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"

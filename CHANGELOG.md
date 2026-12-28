@@ -5,6 +5,7 @@
 - Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees, 20 times a second
 - After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had
 - Player 2 could end up with an empty grenade in the hand after going back to a checkpoint: the gun they had before was remembered from the mission before (not tried yet)
+- The click of an empty gun was heard twice for player 2 (not tried yet)
 
 ## v0.3.0 (2026-12-28)
 
