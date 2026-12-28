@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- Player 2's view snapped sideways by up to 2.7 degrees 20 times a second on the boats of Little Resistance (corrected, not tried yet)
+- After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had (not tried yet)
+
 ## v0.3.0 (2026-12-28)
 
 - The setup asks how the game shall start with the mod: with Play in Steam (as so far), with an icon of its own while Play starts the plain game, or both. Run again it changes that.

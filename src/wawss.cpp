@@ -305,6 +305,8 @@ void mailbox() {
     if (char a[64], c[64]; sscanf(lines[i], "!mod %63[^|]|%63s", a, c) == 2) g_lobby.playing = false, mod_load(a, c);
     if (char a[64], c[64]; sscanf(lines[i], "!mod2 %63[^|]|%63s", a, c) == 2) g_lobby.open = false, g_lobby.playing = g_lobby.joined = true, mod_load(a, c);  // for two
     if (!strcmp(lines[i], "!nuke")) nuke();
+    if (!strcmp(lines[i], "!swap")) pads_swap(), logf("controllers changed: slots %d %d", g_pads[0].slot, g_pads[1].slot);
+    if (extern void hurt_second(int); sscanf(lines[i], "!hurt2 %d", &b) == 1) hurt_second(b);
     if (int n, guard; sscanf(lines[i], "!lines %d %d", &n, &guard) == 2) many_lines(n, guard);
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
     if (!strcmp(lines[i], "!strong")) g_strong = true;
@@ -1300,6 +1302,14 @@ extern "C" void tie_after() {
   }
   logf("tie %d: number %d, parent %d, client %d, cent type %d, tag %x | before %.3f %.3f %.3f after %.3f %.3f %.3f | on %d, flags %x %x, offs %x", g_inP2c + 1, me, parent, at<int>(cent + 0x17c), at<int>(cent + 0xd4), at<int>(ci + 0x524), double(g_tieWas[0]), double(g_tieWas[1]), double(g_tieWas[2]), double(at<float>(0x351e074)), double(at<float>(0x351e078)), double(at<float>(0x351e07c)), at<uint8_t>(0x35ce818), at<int>(0x351df5c), at<int>(0x351e01c), at<int>(0x351e79c));
 }
+extern "C" void on_damage(const int* a) {  // target, what, who, direction, place, points, flags, kind (0 unknown, 2 rifle, ... as MOD_ in the scripts)
+  const uintptr_t base = at<uintptr_t>(0x23d4ad8);
+  const int size = at<int>(0x23d4adc);
+  if (g_second < 0 || !base || size <= 0 || uintptr_t(a[0]) != base + uintptr_t(g_second) * size) return;
+  const uintptr_t who = uintptr_t(a[2]);
+  logf("player 2 hit: %d points, kind %d, flags %x, by %d, with %d, health kind %d", a[5], a[7], a[6], who >= base ? int((who - base) / size) : -1, a[8], at<int>(player_state(g_second) + 4));
+}
+__attribute__((naked)) void hook_damage() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_damage; addl $4, %esp; popal; pushl $0x4f5d70; ret"); }
 __attribute__((naked)) void hook_tie() { __asm__("pushal; call _tie_before; popal; pushl $1f; pushl $0x460420; ret; 1: pushal; call _tie_after; popal; ret"); }
 #endif
 int g_camLog = 0;  // "!cam N": both cameras for N pictures
@@ -1395,6 +1405,9 @@ int hook_check_paused();
 extern "C" void on_predicted() {  // player 2 looks where the stick says, also in the picture after a step of the server
   fov_again();
   const uintptr_t ps = 0x351df50;
+  // Tied to something that moves (the boats of Little Resistance): in the picture after a step of the server the view still has the tilt of the one before, and the game turns it by that
+  // of the boat once more (0x460420). The two cancelled out for one picture, 20 times a second. Worked out anew, the view begins with this tilt every time.
+  if (g_inP2c && at<int>(ps + 4) == 1) at<float>(ps + 0x12c) = remainderf(at<float>(ps + 0x84), 360);
   if (!g_inP2c || (at<int>(ps + 4) != 0 && at<int>(ps + 4) != 6)) return;
   const float pitch = remainderf(g_p2Look[0] + at<float>(ps + 0x7c), 360), yaw = remainderf(g_p2Look[1] + at<float>(ps + 0x80), 360);
   if (fabsf(remainderf(pitch - at<float>(ps + 0x124), 360)) < 25 && fabsf(remainderf(yaw - at<float>(ps + 0x128), 360)) < 25) at<float>(ps + 0x124) = pitch, at<float>(ps + 0x128) = yaw;
@@ -2105,14 +2118,15 @@ uintptr_t weapon_def(int w) { return w > 0 && w <= at<int>(0x46de3bc) ? at<uintp
 bool owns(uintptr_t ps, int w) { return w > 0 && w < 128 && (at<uint32_t>(ps + 0x7fc + (w >> 5) * 4) >> (w & 31) & 1); }
 int clip_of(uintptr_t ps, int w) { return at<int>(ps + 0x5fc + at<int>(weapon_def(w) + 0x3fc) * 4); }
 int rounds(uintptr_t ps, int w) { return clip_of(ps, w) + at<int>(ps + 0x17c + at<int>(weapon_def(w) + 0x3f4) * 4); }
-int g_lastGun = 0;  // what player 2 had before an item of the D-pad
+int g_lastGun = 0, g_slotGun = 0;  // what player 2 had before an item of the D-pad, and that item
 void action_slot(uintptr_t ps, int n) {  // D-pad, as 0x46a400: +0x8ec what lies there (1 a weapon, 2 the second mode of the gun), +0x8fc which one
   const int kind = at<int>(ps + 0x8ec + n * 4), what = at<int>(ps + 0x8fc + n * 4), now = g_p2.weapon ? g_p2.weapon : at<int>(ps + 0x104);
   if (kind == 1 && what == now) {
     if (owns(ps, g_lastGun)) g_p2.weapon = g_lastGun;
     else next_weapon(ps);
   } else if (kind == 1 && owns(ps, what)) {
-    g_lastGun = now, g_p2.weapon = what;
+    if (now != g_slotGun || !owns(ps, g_lastGun)) g_lastGun = now;  // from one item to another: the gun before both
+    g_slotGun = g_p2.weapon = what;
   } else if (kind == 2 && weapon_def(now)) {
     if (const int other = at<int>(weapon_def(now) + 0x63c); weapon_def(other)) g_p2.weapon = other;
   }
@@ -2144,7 +2158,10 @@ void weapon_check(uintptr_t ps, bool fire) {  // gone or empty: another one, as 
     if (!since) since = GetTickCount();
     if (GetTickCount() - since < 600) return;
     const int before = w;
-    for (int i = 0; i < 8; i++) {
+    // An item of the D-pad that is used up (the radio of Little Resistance): back to the gun from before, not to the next one in the bag, which was the pistol.
+    const bool back = w == g_slotGun && g_lastGun != w && owns(ps, g_lastGun) && rounds(ps, g_lastGun) > 0;
+    if (back) g_p2.weapon = g_lastGun;
+    for (int i = 0; i < 8 && !back; i++) {
       next_weapon(ps);
       if (g_p2.weapon == before || rounds(ps, g_p2.weapon) > 0) break;
     }
@@ -2392,6 +2409,12 @@ void nuke() {  // "!nuke": everything that is not a player and can be hurt dies,
     reinterpret_cast<void (*)(uintptr_t, uintptr_t, uintptr_t, const float*, const float*, int, int, int, int, int, int, int)>(0x4f5d70)(e, base, base, up, &at<float>(e + 0x160), 100000, 0, 0, -1, 2, 0, 0), n++;  // as the script function dodamage (0x51c8d0)
   }
   logf("nuke: %d", n);
+}
+void hurt_second(int points) {  // "!hurt2 500": player 2 is hit by a rifle bullet (2; by 0, unknown, the script lets nobody go down, they die)
+  if (!at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
+  const uintptr_t base = at<uintptr_t>(0x23d4ad8), e = base + uintptr_t(g_second) * at<int>(0x23d4adc);
+  static const float up[3] = {0, 0, 1};
+  reinterpret_cast<void (*)(uintptr_t, uintptr_t, uintptr_t, const float*, const float*, int, int, int, int, int, int, int)>(0x4f5d70)(e, base + 0x3fe * at<int>(0x23d4adc), base + 0x3fe * at<int>(0x23d4adc), up, &at<float>(e + 0x160), points, 0, 2, -1, 2, 0, 0);
 }
 void strong_frame() {
   if (!g_strong || !at<uintptr_t>(0x23d4ae8) || g_second < 0) return;
@@ -2759,6 +2782,7 @@ __attribute__((naked)) void hook_quad() { __asm__("pushal; leal 32(%esp), %eax; 
 #endif
 #ifdef WAWSS_TEST
 __attribute__((naked)) void hook_tie();
+__attribute__((naked)) void hook_damage();
 #endif
 __attribute__((naked)) void hook_got_snapshot();
 __attribute__((naked)) void hook_orders();
@@ -2775,6 +2799,10 @@ bool install_hud() {
   if (!patch_call(0x674436, 0x63a490, reinterpret_cast<void*>(hook_got_snapshot))) logf("scenes for player 2: FAILED");
 #ifdef WAWSS_TEST
   patch_call(0x460be3, 0x460420, reinterpret_cast<void*>(hook_tie));
+  int hits = 0;  // every call of the damage function
+  for (uintptr_t p = 0x401000; p < 0x7e0000; p++)
+    if (at<uint8_t>(p) == 0xe8 && p + 5 + uintptr_t(at<int>(p + 1)) == 0x4f5d70 && patch_call(p, 0x4f5d70, reinterpret_cast<void*>(hook_damage))) hits++;
+  logf("damage is written down: %d places", hits);
   for (const uintptr_t q : std::initializer_list<uintptr_t>{0x42b814,0x42b954,0x42baca,0x42bc10,0x42be13,0x42cd1c,0x43d10d,0x43d162,0x43d1bd,0x43d21a,0x44cbf1,0x44d20a,0x44d273,0x457337,0x471dde,0x471e67,0x471ec2,0x471f0c,0x471f68,0x5b08d3,0x63b5f4,0x63b69d,0x64513d,0x645183,0x65e82e,0x6ec028,0x6ec077,0x6ec0f5}) patch_call(q, 0x6f58e0, reinterpret_cast<void*>(hook_quad));
 #endif
   if (!patch_call(0x40372e, 0x402e60, reinterpret_cast<void*>(hook_auto_aim)) || !patch_call(0x4036e0, 0x401100, reinterpret_cast<void*>(hook_aim_sizes))) logf("aim assist as on the console: FAILED");
