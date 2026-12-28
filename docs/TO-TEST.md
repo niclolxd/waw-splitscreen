@@ -25,9 +25,9 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] see1 after Vendetta: brown fog for player 1 (started directly it is right)
 - [ ] Mounted guns: feel off for player 2, no bullet holes
 - [ ] Panzerschreck of player 2: something is off, not found yet
-- [ ] Vendetta: player 2 stuck behind player 1 in the fountain; the enemy sniper's shot sounds like several; Reznov says one line twice
+- [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2
-- [ ] Changed, not tried: cross/A from prone, the L1 hint that stayed, the beam and the roll after the window in Vendetta, fog of the last mission for player 2, helping against a banzai attacker,
+- [ ] Changed, not tried: cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, helping against a banzai attacker,
       the anti-aircraft gun, the whole flight of Black Cats
 - [ ] Solo missions for two apart from Vendetta and Black Cats
 - [ ] Steam Machine: this version
