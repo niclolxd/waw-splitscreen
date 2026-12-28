@@ -2,7 +2,7 @@
 
 ## Not released yet
 
-- Aiming ends a sprint, for both players, as in MW2 and MW3; the PC version kept running until the sprint was over (not confirmed in play yet)
+- Aiming ends a sprint, for both players, as in MW2 and MW3; the PC version kept running until the sprint was over (confirmed in play)
 
 ## v0.3.1 (2026-12-28)
 
