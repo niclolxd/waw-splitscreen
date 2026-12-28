@@ -41,3 +41,10 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Vehicles, companions, doors: do they wait for player 1 only?
 - [ ] Rumble, shaking, slow motion, flash, blur, water, night vision: in the right half, and both when both are hit
 - [ ] Radio and speech: every line once, none missing, the mission goes on after it
+
+## Found while playing on 2026-12-28 (test build after v0.3.0), still open
+
+- Little Resistance, boat ride: the driver of the players' boat stands with his arms out instead of driving. The script gives him one looping animation right after he is made (`drive_idle`,
+  `crew_lvt4_peleliu1_driver`), so perhaps that order was lost, as it was for the things players are tied to (`on_orders`). To find out: do both halves show it, and does the game without the mod?
+- Little Resistance, on the beach: player 2 (30 health) died at once from a hit of 37 instead of going down. The kind of damage was not known; the test build writes it down now ("player 2 hit").
+- Player 1's Start did nothing after leaving the options with B (simulated controller, the game not in front): to be tried with a real one.
