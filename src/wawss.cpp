@@ -2362,7 +2362,7 @@ bool pad_pressed(int player) {  // player 1 may take aim with the mouse while a 
 #endif
   return p.buttons || p.lt > 30 || p.rt > 30;
 }
-// The area of the auto aim is measured on the screen: side by side and with a wide angle of view it took in 60 % more than on the console, and somebody close, whose legs were in the
+// The area of the auto aim is measured on the screen: with a wide angle of view it took in more than on the console (at 80 degrees a third; the places of the enemies are worked out with the height of the whole picture, side by side, too), and somebody close, whose legs were in the
 // middle, pulled the sight up to the chest by as much as 22 degrees. So the area covers the console's angle at most, and the pull is never longer than from its middle to its edge: whoever
 // was touched by the area is under the sight then, if not in the middle of the chest.
 constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f;  // 65 degrees; 120 and 160 of 480 (aim_autoaim_region_..)
