@@ -2,8 +2,9 @@
 
 ## Not released yet
 
-- Aim assist: taking aim could yank the sight by up to 22 degrees, most of all with a wide FIELD OF VIEW: the area in which it grabs an enemy was measured on the screen. It now covers no more than the console's angle, and one pull is at most 7 degrees up or down and 9 sideways
+- Aim assist: taking aim could yank the sight by up to 22 degrees, most of all with a wide FIELD OF VIEW: the area in which it grabs an enemy was measured on the screen. It now covers no more than the console's angle, one pull is at most 7 degrees up or down and 9 sideways, and it is about a third as fast as before
 - Aiming ends a sprint, for both players, as in MW2 and MW3; the PC version kept running until the sprint was over (confirmed in play)
+- Select shows the score board in zombies, for both players: the game had it for online matches only, and player 2's Select did nothing (not tried yet)
 
 ## v0.3.1 (2026-12-28)
 

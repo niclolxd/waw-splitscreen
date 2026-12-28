@@ -1856,6 +1856,32 @@ bool aiming_ends_sprint() {
   FlushInstructionCache(GetCurrentProcess(), to, 1);
   return true;
 }
+// The score board (0x6680b0) is drawn only at the end of a match or in an online one: Select showed no scores in split screen. In a zombies match for two it is told "online"
+// here, and nowhere else. The scores one asks for are sent to player 1's client game only: player 2 gets a copy of the list.
+uint8_t g_yesSetting[0x20];
+uintptr_t g_scoreOnline = 0;  // what 0x6680c8 reads in place of 0x3058348 (onlinegame)
+bool g_scores2 = false;       // player 2 holds Select
+bool score_board_patch() {
+  static const uint8_t was[6] = {0x8b, 0x15, 0x48, 0x83, 0x05, 0x03};
+  void* const to = reinterpret_cast<void*>(0x6680ca);
+  DWORD old;
+  g_yesSetting[0x10] = 1;
+  g_scoreOnline = reinterpret_cast<uintptr_t>(g_yesSetting);
+  if (memcmp(reinterpret_cast<void*>(0x6680c8), was, sizeof was) || !VirtualProtect(to, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+  const uint32_t from = uint32_t(reinterpret_cast<uintptr_t>(&g_scoreOnline));
+  memcpy(to, &from, 4);
+  VirtualProtect(to, 4, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), to, 4);
+  return true;
+}
+void score_board_when() {  // before the pictures are made
+  const uintptr_t zombies = at<uintptr_t>(0x30520e4), online = at<uintptr_t>(0x3058348);
+  g_scoreOnline = g_views > 1 && zombies && at<uint8_t>(zombies + 0x10) == 1 ? reinterpret_cast<uintptr_t>(g_yesSetting) : online ? online : reinterpret_cast<uintptr_t>(g_yesSetting);
+}
+void score_board_2() {  // player 2's state is in place, player 1's lies in g_own
+  reinterpret_cast<void (*)()>(g_scores2 ? 0x435db0 : 0x435d80)();  // "+scores", "-scores"
+  memcpy(reinterpret_cast<void*>(0x352b404), g_own + kOwn[0].size + (0x352b404 - 0x351df24), 0x352b4d8 - 0x352b404);
+}
 bool more_lit_scenery() {
   struct Place { uintptr_t at; uint32_t was, now; int size; };
   const uint32_t free_ = uint32_t(reinterpret_cast<uintptr_t>(g_litFree)), who = uint32_t(reinterpret_cast<uintptr_t>(g_litWho)), age = uint32_t(reinterpret_cast<uintptr_t>(g_litWhen));
@@ -2045,6 +2071,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
   }
   g_sheet = 0;
   g_pass = 0;
+  score_board_when();
   share_frame();
   static bool placed = false;
   const bool split = g_views > 1;
@@ -2068,6 +2095,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
     notes_keep();
     own_in();
     own_looks();
+    score_board_2();
     int r;
     {
       const OwnFov fov(1);
@@ -2102,7 +2130,7 @@ extern "C" int __cdecl on_draw(int time, int client, int a, int b, int c, int ru
       take_snapshot();
     }
     const bool own = own_there();
-    if (own) wait_helpers(), notes_keep(), own_in(), own_looks();
+    if (own) wait_helpers(), notes_keep(), own_in(), own_looks(), score_board_2();
     const int second = at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0);
     {
       const OwnFov fov(1);
@@ -2363,9 +2391,10 @@ bool pad_pressed(int player) {  // player 1 may take aim with the mouse while a 
   return p.buttons || p.lt > 30 || p.rt > 30;
 }
 // The area of the auto aim is measured on the screen: with a wide angle of view it took in more than on the console (at 80 degrees a third; the places of the enemies are worked out with the height of the whole picture, side by side, too), and somebody close, whose legs were in the
-// middle, pulled the sight up to the chest by as much as 22 degrees. So the area covers the console's angle at most, and the pull is never longer than from its middle to its edge: whoever
-// was touched by the area is under the sight then, if not in the middle of the chest.
-constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f;  // 65 degrees; 120 and 160 of 480 (aim_autoaim_region_..)
+// middle, pulled the sight up to the chest by as much as 22 degrees. So the area covers the console's angle at most, and the pull is short: it helps, the player
+// aims.
+// The console's speed (40 per second: most of the way in 40 ms) felt like a jerk in play, 9 too weak.
+constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f, kPullRate = 14.f;  // 0.478: 65 degrees
 extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   uint8_t* const n = &at<uint8_t>(kAimNotes);
   const auto f = [n](int o) -> float& { return *reinterpret_cast<float*>(n + o); };
@@ -2413,7 +2442,7 @@ extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   if (!(at<int>(in->ps + 0xcc) & 0x300) && f(0x68) < 1)
     for (int k = 0; k < many; k++)
       if (*reinterpret_cast<const int*>(enemy(k)) == i(0xe00)) { look_at(enemy(k)); break; }
-  const float share = setting_of(0x8e94d0) * in->dt, pitch = nearer(f(0xe0c), f(0xe08), share), yaw = nearer(f(0xe14), f(0xe10), share);
+  const float share = fminf(setting_of(0x8e94d0), kPullRate) * in->dt, pitch = nearer(f(0xe0c), f(0xe08), share), yaw = nearer(f(0xe14), f(0xe10), share);
   const float dp = pitch - f(0xe08), dy = yaw - f(0xe10);
   f(0xe08) = pitch, f(0xe10) = yaw, out->pitch += dp, out->yaw += dy;
 #ifdef WAWSS_TEST
@@ -2463,6 +2492,7 @@ UserCmd p2_command(uintptr_t ps, int time) {
   const float base = at<float>(ps + 0x7c);
   const WORD pressed = p.buttons & ~g_p2.before;
   g_p2.before = p.buttons;
+  g_scores2 = (p.buttons & X_BACK) != 0;
   int b = 0;
   if (p.rt > 60) b |= kFire;
   if (p.lt > 60) b |= kAim | kThrow;  // a satchel charge is thrown with this one (and set off with the other)
@@ -4278,6 +4308,7 @@ DWORD WINAPI init(void*) {
   logf("things in use: %s", install_give_up() ? "ok" : "FAILED");
   logf("sounds know one client: %s", one_client_of_sounds() ? "ok" : "FAILED");
   logf("aiming ends a sprint: %s", aiming_ends_sprint() ? "ok" : "FAILED");
+  logf("score board: %s", score_board_patch() ? "ok" : "FAILED");
   logf("more lit scenery: %s", more_lit_scenery() ? "ok" : "FAILED");
   logf("bones for players: %s", install_bones() ? "ok" : "FAILED");
   logf("special things share a place: %s", share_specials() ? "ok" : "FAILED");
