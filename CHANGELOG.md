@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- The difficulty chosen for the campaign was never taken over: every mission was played on Regular. Now it is the one chosen (not tried yet)
 - Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees, 20 times a second
 - After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had
 - Player 2 could end up with an empty grenade in the hand after going back to a checkpoint: the gun they had before was remembered from the mission before (not tried yet)

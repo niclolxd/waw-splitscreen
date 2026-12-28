@@ -3614,16 +3614,16 @@ void sail() {
     }
   }
 }
+uintptr_t setting(const char* name);
 void start_match(const char* map) {
   char t[500];
   const bool mission = is_mission(map) && mod_now().empty();
   g_splitMission = mission && match_for_two();
   hud_of_missions(g_splitMission);
   snprintf(t, sizeof t, "exec default_controller.cfg\nset onlinegame 0\nset systemlink 0\nset zombiemode %d\nset arcademode %d\nset sv_maxclients 4\nset party_joinInProgressAllowed 1\nmap %s\n", strstr(map, "zombie") || !mod_now().empty(), g_splitMission && g_set.scoring, map);
-  if (g_splitMission) {
-    char s[60];
-    snprintf(s, sizeof s, "set g_gameskill %d\n", g_set.skill);
-    console(s);
+  if (g_splitMission) {  // read-only for the console, which refused it without a word: every mission was on Regular. The value and the one waiting for the next map
+    if (const uintptr_t skill = setting("g_gameskill"); skill && at<uint8_t>(skill + 10) == 5) at<int>(skill + 0x10) = at<int>(skill + 0x20) = g_set.skill;
+    else logf("the difficulty: FAILED");
   }
   g_play = true;
   settings_apply();
