@@ -869,7 +869,7 @@ __attribute__((naked)) void hook_got_snapshot() {  // instead of 0x63a490: where
 #ifdef WAWSS_TEST
 void run_log();
 #endif
-extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the orders of the older snapshot (0x46248b)
+extern "C" void on_orders(int world, uint8_t* s) {  // before 0x672560 carries out the orders of the older snapshot (0x46248b)
 #ifdef WAWSS_TEST
   run_log();
 #endif
@@ -894,6 +894,33 @@ extern "C" void on_orders(int, uint8_t* s) {  // before 0x672560 carries out the
 #endif
           }
     if (tree || things[k] != thing) things[k] = thing, trees[k] = tree, objects[k] = object;
+    // What the one looking is tied to gets its orders a moment ahead, from the next snapshot, before their time has come: that is player 1. Player 2's view hung on a body that began one
+    // step of the server late, whenever one animation of a scene followed another (Vendetta, under the beam: a jerk to the side and back). So theirs are carried out here, before the game
+    // does all others at their time.
+    if (uint8_t* next = both[1]; k == 1 && tree && next && next != s && next[0xe0c8]) {
+      static uint8_t done[0x400];
+      const auto waits = [thing](uint8_t* q, int i) {
+        const int* o = in<int*>(q, 0xd0c8 + i * 4);
+        return o && o[4] == thing && !q[0xe0c9 + i];
+      };
+      const int n = std::clamp(in<int>(next, 0x20c4), 0, 0x400), now = at<int>(0x351df34);
+      bool ahead = false, older = false;
+      for (int i = 0; s[0xe0c8] && i < in<int>(s, 0x20c4) && i < 0x400; i++) older |= waits(s, i);  // those first
+      for (int i = 0; i < n; i++) ahead |= waits(next, i);
+      if (ahead && !older) {
+        memcpy(done, next + 0xe0c9, size_t(n));
+        for (int i = 0; i < n; i++)
+          if (!waits(next, i)) next[0xe0c9 + i] = 1;
+        at<int>(0x351df34) = 0x7fffffff;
+        reinterpret_cast<void (*)(int, uint8_t*)>(0x672560)(world, next);
+        at<int>(0x351df34) = now;
+        for (int i = 0; i < n; i++)
+          if (const int* o = in<int*>(next, 0xd0c8 + i * 4); !o || o[4] != thing) next[0xe0c9 + i] = done[i];
+#ifdef WAWSS_TEST
+        logf("orders ahead for player 2: thing %d, now %d, next %d", thing, now, in<int>(next, 8));
+#endif
+      }
+    }
   }
 }
 __attribute__((naked)) void hook_orders() {
