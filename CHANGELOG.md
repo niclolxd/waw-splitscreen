@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- After a failed mission the game stayed in slow motion at the checkpoint (not tried yet)
 - The difficulty chosen for the campaign was never taken over: every mission was played on Regular. Now it is the one chosen (not tried yet)
 - Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees, 20 times a second
 - After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had

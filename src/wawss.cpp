@@ -962,7 +962,9 @@ void word_look(const char* t) {  // behind "9 "
 char g_sights[32][128];
 int g_sightCount = 0;
 void sight_message(const char* text) {
-  if (g_sightCount < 32 && strlen(text) < sizeof g_sights[0]) strcpy(g_sights[g_sightCount++], text);
+  if (strlen(text) >= sizeof g_sights[0]) return;
+  if (g_sightCount == 32) memmove(g_sights, g_sights + 1, sizeof g_sights - sizeof g_sights[0]), g_sightCount--;  // full (a checkpoint sends dozens at once): the oldest goes, the last word counts
+  strcpy(g_sights[g_sightCount++], text);
 }
 __attribute__((naked)) void cut_words(const char*, int) {  // the words in ecx, their number in esi
   __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; pushl 24(%esp); pushl 24(%esp); movl $0x1f529c8, %ecx; movl $0x1f41670, %esi; movl $0x594ca0, %eax; call *%eax;"
@@ -1003,6 +1005,7 @@ void own_begin() {  // player 1's as a start, with the state of player 2 and no 
   for (const Region& r : kOwn) memcpy(q, reinterpret_cast<void*>(r.at), r.size), q += r.size;
   uint8_t* cg = g_own + kOwn[0].size;  // at 0x351df24
   in<int>(g_own, 0) = g_second;
+  memset(cg + (0x352b4f4 - 0x351df24), 0, 8);  // no change of the speed of time that player 1's picture is in the middle of
   memcpy(cg + (0x351df50 - 0x351df24), g_snaps[g_snapNow] + 0xc, kPs);
   memset(g_own + kOwn[0].size + kOwn[1].size, 0, kOwn[2].size + kOwn[3].size + kOwn[4].size);
   g_ownReady = true;
@@ -2159,7 +2162,8 @@ void server_messages(uintptr_t cl) {  // to player 2: "a N" takes weapon N in ha
     if (text[0] == 'v' && text[1] == ' ') told_message(text + 2);
     if (text[0] == 'd' && text[1] == ' ') look_message(text + 2);
     if (text[0] == '9' && text[1] == ' ') word_look(text + 2);
-    if (text[0] && strchr("(){}|A0XUWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
+    // Not "X", the speed of time (slow when a mission fails): it is one for the whole game and player 1's picture sees to it. Player 2's did it again after a checkpoint, and the game stayed slow.
+    if (text[0] && strchr("(){}|A0UWO4", text[0]) && (text[1] == ' ' || !text[1])) sight_message(text);
   }
   at<int>(cl + 0x443d * 4) = newest;  // all received
 }
