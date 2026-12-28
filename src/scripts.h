@@ -667,9 +667,16 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
                      "level thread two_help(attacker,player);") &&
          script_swap(text, "banzai_last_stand( attacker, player )\r\n{", "\r\n\t\twait( 0.05 );\r\n\t}\r\n}", 1500,
                      "two_up(a){l=60;x=strtok(\"j_ball_le j_ball_ri j_mainroot j_head\",\" \");for(i=0;i<4;i++){c=a gettagorigin(x[i]);d=c[2]-a.origin[2]-2-(i>1)*5;if(d<l)l=d;}if(l<0)l=0;return l;}\r\n"
-                     "two_hit(a,q){f=q attackbuttonpressed();m=q meleebuttonpressed();if(!f&&!m)return 0;w=q getcurrentweapon();o=q geteye();v=anglestoforward(q getplayerangles());"
-                     "if(f&&w!=\"m2_flamethrower\"&&q getweaponammoclip(w)<1)f=0;x=strtok(\"j_head j_spine4 j_spinelower\",\" \");"
-                     "l=two_up(a);for(i=0;i<x.size;i++){c=a gettagorigin(x[i])-(0,0,l);n=vectordot(c-o,v);d=distance(o+v*n,c);if(n>0&&((f&&d<16)||(m&&n<110&&d<45))&&bullettracepassed(o,c,false,q))return 1;}return 0;}\r\n"
+                     "two_hit(a,q){m=q meleebuttonpressed();w=q getcurrentweapon();u=q getweaponammoclip(w);f=q attackbuttonpressed()&&(u>0||w==\"m2_flamethrower\");"
+                     "if(isdefined(q.two_t)&&gettime()-q.two_t<200&&q.two_w==w&&u<q.two_u)f=1;q.two_t=gettime();q.two_w=w;q.two_u=u;"  // a shot between two looks: in slow motion they are far apart
+                     "if(!f&&!m)return 0;o=q geteye();v=anglestoforward(q getplayerangles());"
+                     "x=strtok(\"j_spine4 j_spinelower j_mainroot j_head j_neck j_shoulder_le j_shoulder_ri j_elbow_le j_elbow_ri j_hip_le j_hip_ri j_knee_le j_knee_ri j_ankle_le j_ankle_ri\",\" \");"
+                     "l=two_up(a);z=999;for(i=0;i<x.size;i++){c=a gettagorigin(x[i])-(0,0,l);n=vectordot(c-o,v);d=distance(o+v*n,c);if(n>0&&d<z)z=d;r=12;if(i<3)r=18;"
+                     "if(n>0&&((f&&d<r)||(m&&n<110&&d<45))&&bullettracepassed(o,c,false,q))return 1;}"
+#ifdef WAWSS_TEST
+                     "iprintln(\"missed by \"+z);"
+#endif
+                     "return 0;}\r\n"
                      "two_help(a,p){a.banzaiKilled=undefined;p.banzaiKilled=undefined;wait .05;while(isalive(a)&&isalive(p)&&p in_banzai_melee()&&!isdefined(a.banzaiKilled)){"
                      "g=get_players();for(k=0;k<g.size;k++)if(g[k]!=p&&isalive(g[k])&&!(g[k] in_banzai_melee())&&two_hit(a,g[k])){"
 #ifdef WAWSS_TEST
