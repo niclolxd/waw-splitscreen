@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Mounted machine guns, both players: many shots left from about 8 units below and 7 beside the eye and could hit the wall the gun stands on. The game keeps a wrong position of the gun when something asks for it at the wrong moment; now it is worked out anew. Measured with player 1 on a gun: every shot starts where it should
 - After a failed mission the game stayed in slow motion at the checkpoint (not tried yet)
 - The difficulty chosen for the campaign was never taken over: every mission was played on Regular. Now it is the one chosen (not tried yet)
 - Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees, 20 times a second

@@ -23,7 +23,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] The scripts of the campaign missions have not been searched for `players[0]`, `get_players()[0]` and `level.player` yet: do that next, mission by mission
 - [ ] see1: both players stand inside each other in the opening (`play_player_anim_intro`: player 2 needs a place of their own)
 - [ ] see1 after Vendetta: brown fog for player 1 (started directly it is right)
-- [ ] Mounted guns, player 2: bullets land in the wall the gun stands on and not where they aim (seen at the MG42 on the balcony in Vendetta). `!marks` in the test build writes down where each shot starts and goes, for both players: compare
+- [ ] Mounted guns: shots started too low and beside the eye (both players; fixed 2026-12-28, measured with player 1 on the MG in Ring of Steel). Player 2 has yet to try it, best at the MG42 on the balcony in Vendetta
 - [ ] Panzerschreck of player 2: something is off, not found yet
 - [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2

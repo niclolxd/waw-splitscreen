@@ -1599,6 +1599,15 @@ __attribute__((naked)) void hook_shot_sound() { __asm__("cmpb $0, _g_shotTwice; 
 extern "C" { void* g_downOn = nullptr; }
 extern "C" int on_down();
 __attribute__((naked)) void hook_down() { __asm__("pushal; call _on_down; testl %eax, %eax; popal; jnz 1f; jmp *_g_downOn; 1: xorl %eax, %eax; ret"); }  // 0x4f2950
+// A machine gun on its stand: in every step of the server the game first turns it some way back to where it rests, also while somebody holds it, and then to where they look. Whatever asks
+// for its bones in between (a shot passing by, a soldier looking) has them made, and they were kept for the rest of the step: the shot left up to 10 degrees of turn away, 8 units lower and
+// 7 beside the eye, and hit the wall the gun stands on. The bones are made anew now, for either player.
+extern "C" void on_gun_turned(const int* gun) {
+  if (const int slot = at<int16_t>(0x1f964c8 + uintptr_t(*gun) * 2)) at<int>(0x1f978c8 + slot * 0x68 + 0x44) = 0;
+}
+__attribute__((naked)) void hook_gun_turned() {  // 0x568822, instead of 0x5684f0: gun in esi, who in eax
+  __asm__("pushl $1f; pushl $0x5684f0; ret; 1: pushal; pushl %esi; call _on_gun_turned; addl $4, %esp; popal; ret");
+}
 extern "C" { void* g_soundOn = nullptr; }
 extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
   const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
@@ -4083,6 +4092,7 @@ DWORD WINAPI init(void*) {
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
   logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
+  logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
