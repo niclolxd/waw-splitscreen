@@ -1338,6 +1338,7 @@ extern "C" void on_damage(const int* a) {  // target, what, who, direction, plac
   if (g_second < 0 || !base || size <= 0) return;
   const bool second = uintptr_t(a[0]) == base + uintptr_t(g_second) * size;
   if (!second && uintptr_t(a[0]) != base) return;
+  if (g_strong1 && !second && a[5] >= 100000) const_cast<int*>(a)[5] = 1;  // "!strong1": also what is meant to kill whatever the health is (held by a banzai soldier)
   const uintptr_t who = uintptr_t(a[2]);
   logf("player %d hit: %d points, kind %d, flags %x, by %d, with %d, health kind %d", second ? 2 : 1, a[5], a[7], a[6], who >= base ? int((who - base) / size) : -1, a[8], at<int>(player_state(second ? g_second : 0) + 4));
 }
