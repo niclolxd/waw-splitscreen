@@ -1599,6 +1599,13 @@ __attribute__((naked)) void hook_shot_sound() { __asm__("cmpb $0, _g_shotTwice; 
 extern "C" { void* g_downOn = nullptr; }
 extern "C" int on_down();
 __attribute__((naked)) void hook_down() { __asm__("pushal; call _on_down; testl %eax, %eax; popal; jnz 1f; jmp *_g_downOn; 1: xorl %eax, %eax; ret"); }  // 0x4f2950
+// Under water a player drowns some time after their last breath, and that time is 0 for one who has just come in: when a mission follows others the clock is far on by then, and whoever begins
+// in the sea is hit in every step until they are dead. Player 2 begins Black Cats there, for as long as it takes to seat them, and the mission failed at once.
+extern "C" void on_breath(uintptr_t who) {
+  const uintptr_t c = at<uintptr_t>(who + 0x180);
+  if (const int now = at<int>(0x18f6dc8); c && now - at<int>(c + 0x2288) > 60000) at<int>(c + 0x2288) = now;
+}
+__attribute__((naked)) void hook_breath() { __asm__("pushal; pushl %eax; call _on_breath; addl $4, %esp; popal; pushl $0x4e7210; ret"); }  // instead of 0x4e7210: who in eax
 // A machine gun on its stand: in every step of the server the game first turns it some way back to where it rests, also while somebody holds it, and then to where they look. Whatever asks
 // for its bones in between (a shot passing by, a soldier looking) has them made, and they were kept for the rest of the step: the shot left up to 10 degrees of turn away, 8 units lower and
 // 7 beside the eye, and hit the wall the gun stands on. The bones are made anew now, for either player.
@@ -4092,6 +4099,7 @@ DWORD WINAPI init(void*) {
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
   logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
+  logf("nobody drowns at the start: %s", patch_call(0x4e8aab, 0x4e7210, reinterpret_cast<void*>(hook_breath)) ? "ok" : "FAILED");
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
