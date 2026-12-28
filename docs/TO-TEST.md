@@ -51,4 +51,3 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - Done the same day: Semper Fi and Little Resistance played through from beginning to end by player 2 (easiest difficulty, side by side in the second one), with revives, the rockets by radio
   and the hidden ray gun, no crash. Player 1 was moved by a test script.
 - Hard Landing played through by player 2 the same day, no crash. Failed once at the AA guns: down, and the test script for player 1 did not manage to revive.
-- Vendetta, crawling out of the fountain: player 1 lies in front of player 2, who cannot get past until player 1 has moved. Let the players pass through each other there.
