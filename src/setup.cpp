@@ -104,7 +104,8 @@ static std::string installed_list(const std::wstring& dir) {  // "" when the mod
   return list;
 }
 
-static DWORD install(const std::wstring& dir) {  // 0 or the Windows error
+// play: Play in Steam starts the mod, so the launcher takes the name of the game. If not, the game keeps its name and the launcher is wawss.exe.
+static DWORD install(const std::wstring& dir, bool play) {  // 0 or the Windows error
   std::string list;
   const std::wstring exe = dir + L"\\CoDWaW.exe", real = dir + L"\\" + kReal;
   HRSRC l = FindResourceW(nullptr, MAKEINTRESOURCEW(kLauncher), RT_RCDATA);
@@ -119,6 +120,17 @@ static DWORD install(const std::wstring& dir) {  // 0 or the Windows error
     for (const wchar_t* c = file.name; *c; c++) list += char(*c);
     list += "\r\n";
   }
+  const std::wstring own = dir + L"\\wawss.exe";
+  if (!play) {
+    if (const DWORD e = write_file(own, LockResource(lg), SizeofResource(nullptr, l))) return e;
+    list += "wawss.exe\r\n";
+    if (is_the_game(real)) {  // it was the other way before
+      if (is_the_game(exe)) DeleteFileW(real.c_str());
+      else if (!MoveFileExW(real.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING)) return GetLastError();
+    }
+    if (!is_the_game(exe)) return ERROR_FILE_NOT_FOUND;
+    return write_file(dir + L"\\" + kList, list.data(), DWORD(list.size()));
+  }
   // Last, so that nothing is half done: the game gets its second name, the launcher its first. If that fails the game goes back.
   const bool moved = is_the_game(exe);
   if (moved && !MoveFileExW(exe.c_str(), real.c_str(), MOVEFILE_REPLACE_EXISTING)) return GetLastError();
@@ -127,6 +139,7 @@ static DWORD install(const std::wstring& dir) {  // 0 or the Windows error
     if (moved) MoveFileExW(real.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING);
     return e;
   }
+  if (installed_list(dir).find("wawss.exe") != std::string::npos) DeleteFileW(own.c_str());
   return write_file(dir + L"\\" + kList, list.data(), DWORD(list.size()));
 }
 
@@ -134,12 +147,12 @@ static std::wstring shortcut_path() {
   wchar_t desk[MAX_PATH];
   return SHGetFolderPathW(nullptr, CSIDL_DESKTOPDIRECTORY, nullptr, 0, desk) == S_OK ? std::wstring(desk) + L"\\WaW Split-Screen.lnk" : L"";
 }
-static void make_shortcut(const std::wstring& dir) {
+static void make_shortcut(const std::wstring& dir, bool play) {
   IShellLinkW* link = nullptr;
   if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&link)))) return;
-  link->SetPath((dir + L"\\CoDWaW.exe").c_str());
+  link->SetPath((dir + (play ? L"\\CoDWaW.exe" : L"\\wawss.exe")).c_str());
   link->SetWorkingDirectory(dir.c_str());
-  link->SetIconLocation((dir + L"\\" + kReal).c_str(), 0);
+  link->SetIconLocation((dir + L"\\" + (play ? kReal : L"CoDWaW.exe")).c_str(), 0);
   link->SetDescription(L"World at War with split screen");
   IPersistFile* file = nullptr;
   if (SUCCEEDED(link->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&file)))) {
@@ -162,6 +175,7 @@ static DWORD uninstall(const std::wstring& dir) {
     for (const wchar_t* c = file.name; *c; c++) name += char(*c);
     if (list.find(name) != std::string::npos && !DeleteFileW((dir + L"\\" + file.name).c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) return GetLastError();
   }
+  if (list.find("wawss.exe") != std::string::npos) DeleteFileW((dir + L"\\wawss.exe").c_str());
   for (const wchar_t* n : {L"wawss.log", L"wawss.cfg", kList}) DeleteFileW((dir + L"\\" + n).c_str());
   DeleteFileW(shortcut_path().c_str());
   return 0;
@@ -206,10 +220,15 @@ static std::wstring pick_folder() {
   return out;
 }
 
-static int ask(const wchar_t* head, const std::wstring& text, const std::vector<TASKDIALOG_BUTTON>& buttons, const wchar_t* check, BOOL* checked, PCWSTR icon) {
+// How the mod is started: the ways to choose from, and the chosen one.
+enum { kBoth = 21, kSteam, kIcon };
+static int ask(const wchar_t* head, const std::wstring& text, const std::vector<TASKDIALOG_BUTTON>& buttons, int* way, PCWSTR icon) {
+  static const TASKDIALOG_BUTTON ways[] = {{kBoth, L"Play in Steam and an icon on the desktop both start the mod"},
+                                           {kSteam, L"Only Play in Steam starts the mod"},
+                                           {kIcon, L"Only an icon on the desktop; Play in Steam starts the game without the mod"}};
   TASKDIALOGCONFIG c{};
   c.cbSize = sizeof c;
-  c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (buttons.empty() ? 0 : TDF_USE_COMMAND_LINKS) | (check && *checked ? TDF_VERIFICATION_FLAG_CHECKED : 0);
+  c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | (buttons.empty() ? 0 : TDF_USE_COMMAND_LINKS);
   c.dwCommonButtons = buttons.empty() ? TDCBF_OK_BUTTON : TDCBF_CANCEL_BUTTON;
   c.pszWindowTitle = kTitle;
   c.pszMainIcon = icon;
@@ -217,9 +236,9 @@ static int ask(const wchar_t* head, const std::wstring& text, const std::vector<
   c.pszContent = text.c_str();
   c.cButtons = UINT(buttons.size());
   c.pButtons = buttons.data();
-  c.pszVerificationText = check;
+  if (way) c.pRadioButtons = ways, c.cRadioButtons = 3, c.nDefaultRadioButton = *way;
   int hit = IDCANCEL;
-  TaskDialogIndirect(&c, &hit, nullptr, checked);
+  TaskDialogIndirect(&c, &hit, way, nullptr);
   return hit;
 }
 static std::wstring error_text(DWORD e) {
@@ -234,56 +253,59 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);  // nothing from the folder of downloads, above all not as administrator
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-  if (argc == 3 && (!wcscmp(argv[1], L"/install") || !wcscmp(argv[1], L"/uninstall"))) {
+  if (argc == 3 && (!wcscmp(argv[1], L"/install") || !wcscmp(argv[1], L"/install-icon") || !wcscmp(argv[1], L"/uninstall"))) {
     if (!is_game(argv[2])) return ERROR_PATH_NOT_FOUND;
     if (argv[1][1] == L'i' && game_exe(argv[2]).empty()) return ERROR_BAD_EXE_FORMAT;
     if (game_running()) return ERROR_BUSY;
-    return int(argv[1][1] == L'i' ? install(argv[2]) : uninstall(argv[2]));
+    return int(argv[1][1] == L'i' ? install(argv[2], !wcscmp(argv[1], L"/install")) : uninstall(argv[2]));
   }
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   std::wstring dir = find_game();
-  BOOL shortcut = TRUE;
+  int way = 0;
   for (;;) {
     const bool have = is_game(dir), old = have && (exists(dir + L"\\wawss.dll") || exists(dir + L"\\" + kReal) || exists(dir + L"\\" + kList));  // a virus scanner may have taken one
+    if (!way) way = !old ? kBoth : !is_the_game(dir + L"\\" + kReal) ? kIcon : exists(shortcut_path()) ? kBoth : kSteam;  // as it is now
     std::vector<TASKDIALOG_BUTTON> b;
     if (have) b.push_back({10, old ? L"Update\nInstall this version over the one that is there" : L"Install\nPuts the mod into the game's folder"});
     b.push_back({11, have ? L"Choose another folder" : L"Choose the game's folder"});
     if (old) b.push_back({12, L"Uninstall\nRemoves the mod and gives the game its name back"});
-    const std::wstring text = have ? L"Game folder:\n" + dir + L"\n\nNothing else is needed. The game's program is renamed to CoDWaW_game.exe so that Play in Steam starts the mod; uninstalling gives it its name back. Saves, multiplayer and other mods stay as they are."
+    const std::wstring text = have ? L"Game folder:\n" + dir + L"\n\nNothing else is needed. For Play in Steam the game's program is renamed to CoDWaW_game.exe; uninstalling gives it its name back. Saves, multiplayer and other mods stay as they are."
                                    : L"World at War was not found in your Steam libraries. Install it with Steam first, or choose its folder.";
-    const int hit = ask(L"Two players on one screen, for Nazi Zombies", text, b, have ? L"Make a shortcut on the desktop" : nullptr, &shortcut, have ? TD_INFORMATION_ICON : TD_WARNING_ICON);
+    const int hit = ask(L"Two players on one screen, for Nazi Zombies", text, b, have ? &way : nullptr, have ? TD_INFORMATION_ICON : TD_WARNING_ICON);
     if (hit == 11) {
       const std::wstring d = pick_folder();
       if (d.empty()) continue;
       if (is_game(d)) dir = d;
-      else ask(L"That is not the right folder", L"There is no CoDWaW.exe in\n" + d, {}, nullptr, nullptr, TD_WARNING_ICON);
+      else ask(L"That is not the right folder", L"There is no CoDWaW.exe in\n" + d, {}, nullptr, TD_WARNING_ICON);
       continue;
     }
     if (hit != 10 && hit != 12) return 0;
     if (game_running()) {
-      ask(L"The game is running", L"Close World at War first, then try again.", {}, nullptr, nullptr, TD_WARNING_ICON);
+      ask(L"The game is running", L"Close World at War first, then try again.", {}, nullptr, TD_WARNING_ICON);
       continue;
     }
     if (hit == 10 && game_exe(dir).empty()) {
-      ask(L"This is another version of the game", L"The mod needs World at War from Steam, version 1.7. Let Steam check the game's files (right-click the game, Properties, Installed Files), then try again.", {}, nullptr, nullptr, TD_WARNING_ICON);
+      ask(L"This is another version of the game", L"The mod needs World at War from Steam, version 1.7. Let Steam check the game's files (right-click the game, Properties, Installed Files), then try again.", {}, nullptr, TD_WARNING_ICON);
       continue;
     }
-    DWORD e = hit == 10 ? install(dir) : uninstall(dir);
-    if (e == ERROR_ACCESS_DENIED) e = elevated(hit == 10 ? L"/install" : L"/uninstall", dir);
+    const bool play = way != kIcon;
+    DWORD e = hit == 10 ? install(dir, play) : uninstall(dir);
+    if (e == ERROR_ACCESS_DENIED) e = elevated(hit == 12 ? L"/uninstall" : play ? L"/install" : L"/install-icon", dir);
     if (e) {
-      ask(L"That did not work", error_text(e), {}, nullptr, nullptr, TD_ERROR_ICON);
+      ask(L"That did not work", error_text(e), {}, nullptr, TD_ERROR_ICON);
       continue;
     }
     if (hit == 12) {
       DeleteFileW(shortcut_path().c_str());
-      ask(L"Uninstalled", L"The mod is gone. Start the game with Steam as before.", {}, nullptr, nullptr, TD_INFORMATION_ICON);
+      ask(L"Uninstalled", L"The mod is gone. Start the game with Steam as before.", {}, nullptr, TD_INFORMATION_ICON);
       return 0;
     }
-    if (shortcut) make_shortcut(dir);
+    if (way == kSteam) DeleteFileW(shortcut_path().c_str());
+    else make_shortcut(dir, play);
     ask(L"Installed",
-        std::wstring(L"1. Connect both controllers.\n2. Press Play in Steam") + (shortcut ? L" or use the shortcut on the desktop" : L"") +
+        std::wstring(L"1. Connect both controllers.\n2. ") + (way == kSteam ? L"Press Play in Steam" : way == kBoth ? L"Press Play in Steam, or use \"WaW Split-Screen\" on the desktop" : L"Start Steam, then the game with \"WaW Split-Screen\" on the desktop") +
             L".\n3. Choose COOPERATIVE, then SPLIT-SCREEN.\n\nPlay offline: this old game has security holes in online play.\nControls and help: wawss-readme.txt in the game's folder.",
-        {}, nullptr, nullptr, TD_INFORMATION_ICON);
+        {}, nullptr, TD_INFORMATION_ICON);
     return 0;
   }
 }

@@ -18,10 +18,10 @@ Sister projects: [mw2-splitscreen](https://github.com/niclolxd/mw2-splitscreen),
 ## Install
 
 Download `waw-splitscreen-setup` from the newest [release](https://github.com/niclolxd/waw-splitscreen/releases) and run it: it finds the game
-through Steam and installs the mod. After that press Play in Steam as always. Windows may warn that it does not know the program (it is not
+through Steam, installs the mod and lets you choose: start with Play in Steam, with an icon of its own (Play then starts the plain game), or both. Windows may warn that it does not know the program (it is not
 signed). Controls and settings: [packaging/README.txt](packaging/README.txt).
 
-So that Play starts the mod, the setup renames the game's program to `CoDWaW_game.exe` and puts a small launcher in its place. Uninstalling
+So that Play starts the mod, if you choose that, the setup renames the game's program to `CoDWaW_game.exe` and puts a small launcher in its place. Uninstalling
 turns that back. Multiplayer (`CoDWaWmp.exe`) is not touched.
 
 Linux (SteamOS, Steam Machine, Steam Deck): download `waw-splitscreen-linux-installer` from the same place and run it in a terminal, `bash waw-splitscreen-linux-installer-VERSION.sh`.

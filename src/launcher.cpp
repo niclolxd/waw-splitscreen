@@ -25,21 +25,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
   }
   std::wstring game = here, args;
+  bool icon = false;  // started by the icon the installer for Linux makes: it goes through Steam, too, and says so with -splitscreen
   for (int i = 1; i < n; i++) {
     if (!wcscmp(a[i], L"-game") && i + 1 < n) game = std::wstring(a[++i]) + L"\\";
+    else if (!wcscmp(a[i], L"-splitscreen")) icon = true;
     else args += std::wstring(L" \"") + a[i] + L"\"";
   }
   // Installed, this program has the name CoDWaW.exe, so that Play in Steam starts it, and the game is called CoDWaW_game.exe.
   std::wstring exe = game + L"CoDWaW_game.exe";
   if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) exe = game + L"CoDWaW.exe";
   if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES || !_wcsicmp(exe.c_str(), self)) return fail(L"The game (CoDWaW_game.exe) is not in this folder. In Steam: right-click the game, Properties, Installed Files, Verify; then install the mod again.");
-  if (GetFileAttributesW(dll.c_str()) == INVALID_FILE_ATTRIBUTES) return fail(L"wawss.dll is missing beside wawss.exe.");
+  const bool with = icon || GetFileAttributesW((here + L"wawss-icon-only.txt").c_str()) == INVALID_FILE_ATTRIBUTES;  // else Play in Steam is the game without the mod
+  if (with && GetFileAttributesW(dll.c_str()) == INVALID_FILE_ATTRIBUTES) return fail(L"wawss.dll is missing beside wawss.exe.");
   SetEnvironmentVariableW(L"SteamAppId", L"10090");  // else the game sends us to Steam and ends
   SetEnvironmentVariableW(L"SteamGameId", L"10090");
   std::wstring line = L"\"" + exe + L"\"" + args;
   STARTUPINFOW si{sizeof si};
   PROCESS_INFORMATION pi;
   if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, game.c_str(), &si, &pi)) return fail(L"The game cannot be started.");
+  if (!with) return WaitForSingleObject(pi.hProcess, INFINITE), 0;
   AllowSetForegroundWindow(pi.dwProcessId);  // in fullscreen the game sleeps until it is in front
   // Steam's wrapper unlocks the program first, from the front to the end: wait until places all over it read as they should.
   static const struct { DWORD at; BYTE want[8]; } places[] = {

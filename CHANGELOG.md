@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- The setup asks how the game shall start with the mod: with Play in Steam (as so far), with an icon of its own while Play starts the plain game, or both. Run again it changes that.
+  Not tried: starting the game from the new icon on Linux
 - **Black Cats and Vendetta for two.** Both are missions for one player in the game; the mod makes them missions for two and puts them where they belong in the campaign.
   - Black Cats: you sit across from each other in the flying boat, one at each window, or at the front and the rear gun, and change over with six seconds' notice. Player 2 opens the hatch,
     falls out of the plane and climbs back in; both pull sailors aboard and both have enemies on their side. Not flown through
