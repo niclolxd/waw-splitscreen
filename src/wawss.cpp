@@ -2214,7 +2214,7 @@ bool reload_beside_downed(int player) {
 }
 void weapon_check(uintptr_t ps, bool fire) {  // gone or empty: another one, as the game does for player 1 (0x469f20)
   // Only one that was shot empty, or that is to shoot now, is put away: maps give hands without ammo for a scene (falling in Leviathan). Kept in any case with
-  // unlimited ammo (+0x41c) or cancelAutoHolsterWhenEmpty (+0x5fc).
+  // unlimited ammo (+0x41c) or cancelAutoHolsterWhenEmpty (+0x5fc), and one with a detonator (+0x6ac, as in 0x41efb0): the last satchel charge is still to be set off.
   static int loaded = 0;
   if (weapon_def(g_p2.weapon) && rounds(ps, g_p2.weapon) > 0) loaded = g_p2.weapon;
   const int w = g_p2.weapon;
@@ -2226,7 +2226,7 @@ void weapon_check(uintptr_t ps, bool fire) {  // gone or empty: another one, as 
     if (GetTickCount() - since < 250) return;
     if (real_gun(ps, g_lastGun)) g_p2.weapon = g_lastGun;
     else next_weapon(ps);
-  } else if (rounds(ps, w) == 0 && (fire || loaded == w) && !at<int>(weapon_def(w) + 0x41c) && !at<int>(weapon_def(w) + 0x5fc) && at<int>(ps + 0x104) == w) {
+  } else if (rounds(ps, w) == 0 && (fire || loaded == w) && !at<int>(weapon_def(w) + 0x41c) && !at<int>(weapon_def(w) + 0x5fc) && !at<int>(weapon_def(w) + 0x6ac) && at<int>(ps + 0x104) == w) {
     if (!since) since = GetTickCount();
     if (GetTickCount() - since < 600) return;
     const int before = w;
