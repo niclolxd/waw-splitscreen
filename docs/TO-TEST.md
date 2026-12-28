@@ -31,7 +31,8 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Panzerschreck of player 2: something is off, not found yet
 - [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2
-- [ ] Changed, not tried: detonator kept after player 2's last satchel charge, cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, helping against a banzai attacker (the user tried on 2026-12-28: no effect; written anew the same day, to be tried),
+- [ ] Banzai grab seen by the other player: the one held and the attacker float (seen 2026-12-28 in Breaking Point, cause not known yet). Shooting him off worked once the same day (free within a second).
+- [ ] Changed, not tried: detonator kept after player 2's last satchel charge, cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, a banzai attacker does not grab a player who is down,
       the anti-aircraft gun, the whole flight of Black Cats
 - [ ] Solo missions for two apart from Vendetta and Black Cats
 - [ ] Steam Machine: this version

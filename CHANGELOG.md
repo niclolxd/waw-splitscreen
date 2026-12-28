@@ -3,7 +3,8 @@
 ## Not released yet
 
 - Campaign: player 2 keeps the detonator in hand after throwing the last satchel charge; it was swapped for a gun (not tried yet)
-- Shooting a banzai attacker off the other player did nothing one could see: the place aimed at was wrong and he died only when the struggle was over. Now a hit on his body, or a stab close by, kills him at once and the player is free (not tried yet)
+- Shooting a banzai attacker off the other player did nothing one could see: the place aimed at was wrong and he died only when the struggle was over. Now a hit on his body, or a stab close by, kills him at once and the player is free
+- Campaign: a banzai attacker grabbed a player who was already down, who then sank into the floor (fixed, not tried yet)
 - Black Cats, begun after another mission of the campaign, failed in the first second: player 2 begins in the sea and drowned at once, because the clock runs on from mission to mission (not tried yet)
 - Mounted machine guns, both players: many shots left from about 8 units below and 7 beside the eye and could hit the wall the gun stands on. The game keeps a wrong position of the gun when something asks for it at the wrong moment; now it is worked out anew. Measured with player 1 on a gun: every shot starts where it should
 - After a failed mission the game stayed in slow motion at the checkpoint
@@ -36,7 +37,7 @@
 - The flame of a flamethrower came from two guns in turn (the one before the eye and the one the figure holds); now from the one a player sees. Its roar was missing for both players
 - Doors of wrecked trucks no longer float beside them, moving as the players move: the joints of figures belong to the eye of the last picture, not to a player
 - Bunkers, bushes, grass and sandbags no longer vanish in player 2's half where much is in sight: the engine can light 3072 pieces of scenery at once, both views share them, and now there is room for 7168
-- Campaign: a banzai attacker who has one player down can be shot off by the other (not tried yet)
+- Campaign: a banzai attacker who has one player down can be shot off by the other
 - Player 2's compass shows the objectives, on every map; it had none
 - The scope of player 2 was black while aiming
 - Every shot of player 2 was heard twice

@@ -643,9 +643,9 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
          "if(isdefined(self.score_total)&&self.score_total>=level.zombie_vars[\"points_challenge\"]){self iPrintLnBold(\"^2Points Challenge Complete!\");"
          "iPrintLn(self.playername+\" completed the points challenge!\");self playsound(\"flytrap_hit\");flag_set(\"points_complete\");") ? "ok" : "not as expected");
   // A banzai attacker throws the player to the ground, who can still win with a stab: only with one player ("get_players().size > 1" in may_knockdown). In a mission for two it
-  // happens to both, each with their own view.
+  // happens to both, each with their own view. Not to one who is down already: another attacker can do that within the half second before the knock-down, and the one lying there was stuck in the scene, sunk into the floor.
   if (g_splitMission && strstr(text, "may_knockdown( attacker, player )") && strstr(text, "get_players().size > 1"))
-    logf("banzai attackers knock down in a mission for two: %s", script_swap(text, "get_players().size > 1", "get_players().size > 1", 60, "get_players().size > 9") ? "ok" : "not as expected");
+    logf("banzai attackers knock down in a mission for two: %s", script_swap(text, "if ( get_players().size > 1 )", "return false;", 60, "if(isdefined(player.revivetrigger))return 0;") ? "ok" : "not as expected");
   // Nothing can hurt the attacker while the two wrestle (made for one player). The other player can get them out of it at any moment: whoever hits his body with a shot, or stabs at him
   // close by, kills him, and the script then frees the one held as it does whenever an attacker dies.
   if (g_splitMission && strstr(text, "banzai_last_stand( attacker, player )\r\n{"))
