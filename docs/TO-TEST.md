@@ -48,3 +48,5 @@ For whoever works on this, person or AI. The aim: find faults before a player do
   `crew_lvt4_peleliu1_driver`), so perhaps that order was lost, as it was for the things players are tied to (`on_orders`). To find out: do both halves show it, and does the game without the mod?
 - Little Resistance, on the beach: player 2 (30 health) died at once from a hit of 37 instead of going down. The kind of damage was not known; the test build writes it down now ("player 2 hit").
 - Player 1's Start did nothing after leaving the options with B (simulated controller, the game not in front): to be tried with a real one.
+- Done the same day: Semper Fi and Little Resistance played through from beginning to end by player 2 (easiest difficulty, side by side in the second one), with revives, the rockets by radio
+  and the hidden ray gun, no crash. Player 1 was moved by a test script.
