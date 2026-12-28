@@ -1615,6 +1615,18 @@ extern "C" void on_gun_turned(const int* gun) {
 __attribute__((naked)) void hook_gun_turned() {  // 0x568822, instead of 0x5684f0: gun in esi, who in eax
   __asm__("pushl $1f; pushl $0x5684f0; ret; 1: pushal; pushl %esi; call _on_gun_turned; addl $4, %esp; popal; ret");
 }
+// The picture of such a gun is turned by a pointer to where the one looking looks (0x440e50), a place that holds player 1's view again as soon as player 2's half is done. The shots of
+// player 2 are drawn after that: the bullet holes were where player 1 looked, in the same spot whichever way player 2 turned the gun. Each player's gun keeps a copy of their own view.
+extern "C" void on_gun_look(uintptr_t thing) {
+  static float look[2][3];
+  if (!at<uint8_t>(thing + 0x54)) return;
+  float* const mine = look[at<int>(0x351df50 + 0xf8) != 0];
+  memcpy(mine, reinterpret_cast<void*>(0x351df50 + 0x124), 12);
+  at<const float*>(thing + 0x48) = mine;
+}
+__attribute__((naked)) void hook_gun_look() {  // 0x44106d and 0x672cc0, instead of 0x440e50: the thing in eax, one value on the stack, which the caller clears
+  __asm__("pushl %eax; pushl 8(%esp); pushl $1f; pushl $0x440e50; ret; 1: addl $4, %esp; popl %eax; pushal; pushl %eax; call _on_gun_look; addl $4, %esp; popal; ret");
+}
 extern "C" { void* g_soundOn = nullptr; }
 extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sound
   const char* name = a[1] ? at<const char*>(a[1]) : nullptr;
@@ -4101,6 +4113,7 @@ DWORD WINAPI init(void*) {
   logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
   logf("nobody drowns at the start: %s", patch_call(0x4e8aab, 0x4e7210, reinterpret_cast<void*>(hook_breath)) ? "ok" : "FAILED");
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
+  logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");

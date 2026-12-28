@@ -32,6 +32,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2
 - [ ] Banzai grab seen by the other player: the one held and the attacker float (seen 2026-12-28 in Breaking Point, cause not known yet). Shooting him off worked once the same day (free within a second).
+- [ ] Mounted guns of player 2: the holes were where player 1 looked (pictures of 2026-12-28, Breaking Point); fixed the same day, to be looked at with player 2 at a gun
 - [ ] Changed, not tried: detonator kept after player 2's last satchel charge, cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, a banzai attacker does not grab a player who is down,
       the anti-aircraft gun, the whole flight of Black Cats
 - [ ] Solo missions for two apart from Vendetta and Black Cats

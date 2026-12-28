@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Mounted guns: the bullet holes of player 2 were always where player 1 looked, however player 2 turned the gun
 - Campaign: player 2 keeps the detonator in hand after throwing the last satchel charge; it was swapped for a gun (not tried yet)
 - Shooting a banzai attacker off the other player did nothing one could see: the place aimed at was wrong and he died only when the struggle was over. Now a hit on his body, or a stab close by, kills him at once and the player is free
 - Campaign: a banzai attacker grabbed a player who was already down, who then sank into the floor (fixed, not tried yet)
