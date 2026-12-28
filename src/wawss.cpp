@@ -3556,6 +3556,43 @@ void pause_frame() {
 // also brings the console's thicker fog, shorter sight, still water and fewer soldiers. coopGame() asks last and gives the answer back: a return stands behind the call
 // (0x3bdddd0 is the script's place). At the end of a mission (ui_nextMission) every answer is yes.
 extern "C" { int g_splitMission = 0; }
+__attribute__((naked)) int bone_place(uintptr_t, uintptr_t, int, float*, float*) {  // 0x442f90: thing, its bones (eax), name (ecx), turned to, place
+  __asm__("pushl %ebx; pushl %esi; pushl %edi; pushl %ebp; movl 24(%esp), %eax; movl 28(%esp), %ecx; pushl 36(%esp); pushl 36(%esp); pushl 28(%esp); movl $0x442f90, %edx; call *%edx; addl $12, %esp;"
+          "popl %ebp; popl %edi; popl %esi; popl %ebx; ret");
+}
+// A banzai soldier who has a player on the ground rises some 20 units while he takes aim with the bayonet: made for the eyes of the one lying there. The other player saw him fly. In their
+// half he is let down by as much as the lowest part of him is above the ground. Who it is: nothing can hurt him just then, and the one he holds is beside him.
+extern "C" void on_soldier(uintptr_t thing) {
+  if (!g_splitMission || g_second < 0 || !at<uintptr_t>(0x23d4ae8)) return;
+  const int n = at<int>(thing + 0xd0);
+  const uintptr_t held = player_state(g_inP2c ? 0 : g_second), soldier = at<uintptr_t>(0x23d4ad8) + uintptr_t(n) * at<int>(0x23d4adc);
+  if (n < 4 || n > 1021 || (at<uint32_t>(held + 0xc) & 0x0f880000) != 0x0f880000 || at<uint8_t>(soldier + 0x19b) || at<int>(soldier + 4) != 0x10) return;
+  const float x = at<float>(thing + 0x24) - at<float>(held + 0x20), y = at<float>(thing + 0x28) - at<float>(held + 0x24);
+  const int slot = at<int16_t>(0x1fe58c8 + uintptr_t(n) * 2);
+  if (x * x + y * y > 110 * 110 || slot <= 0) return;
+  const uintptr_t body = 0x1f978c8 + uintptr_t(slot) * 0x68;
+  float lift = 1000;
+  for (int m = 0; m < at<uint8_t>(body + 9); m++) {
+    const uintptr_t model = at<uintptr_t>(at<uintptr_t>(body + 0x64) + m * 4);
+    for (int i = 0; i < at<uint8_t>(model + 4); i++) {
+      const int word = at<uint16_t>(at<uintptr_t>(model + 8) + i * 2);
+      const char* name = bones_string(word);
+      const float above = !_stricmp(name, "j_ball_le") || !_stricmp(name, "j_ball_ri") ? 2.f : !_stricmp(name, "j_mainroot") ? 8.f : !_stricmp(name, "j_head") ? 6.f : 0;
+      float axis[9], place[3];
+      if (above > 0 && bone_place(thing, body, word, axis, place)) lift = fminf(lift, place[2] - above - at<float>(thing + 0x2c));
+    }
+  }
+  if (lift < 1 || lift > 60) return;
+  at<float>(thing + 0x2c) -= lift;
+  at<int>(body + 0x44) = 0;  // the bones were made for the old place
+#ifdef WAWSS_TEST
+  static DWORD last = 0;
+  if (GetTickCount() - last > 150) last = GetTickCount(), logf("banzai soldier %d let down by %.1f in half %d", n, double(lift), g_inP2c + 1);
+#endif
+}
+__attribute__((naked)) void hook_soldier() {  // 0x42b054, instead of 0x42af00: the soldier in esi
+  __asm__("pushl $1f; pushl $0x42af00; ret; 1: pushal; pushl %esi; call _on_soldier; addl $4, %esp; popal; ret");
+}
 extern "C" int split_answer() {
   const uint8_t* const next = at<const uint8_t*>(0x3bdddd0);  // 5b 01: make it yes or no, return
   static const uintptr_t over = reinterpret_cast<uintptr_t (*)(const char*)>(0x5ede30)("ui_nextMission");
@@ -4114,6 +4151,7 @@ DWORD WINAPI init(void*) {
   logf("nobody drowns at the start: %s", patch_call(0x4e8aab, 0x4e7210, reinterpret_cast<void*>(hook_breath)) ? "ok" : "FAILED");
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
+  logf("a banzai soldier stays on the ground: %s", patch_call(0x42b054, 0x42af00, reinterpret_cast<void*>(hook_soldier)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
