@@ -31,7 +31,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Panzerschreck of player 2: something is off, not found yet
 - [ ] Vendetta: player 2 stuck behind player 1 in the fountain; Reznov says one line twice
 - [ ] Shadows for player 2
-- [ ] Changed, not tried: cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, helping against a banzai attacker,
+- [ ] Changed, not tried: cross/A from prone, the L1 hint that stayed, fog of the last mission for player 2, helping against a banzai attacker (the user tried on 2026-12-28: no effect; written anew the same day, to be tried),
       the anti-aircraft gun, the whole flight of Black Cats
 - [ ] Solo missions for two apart from Vendetta and Black Cats
 - [ ] Steam Machine: this version

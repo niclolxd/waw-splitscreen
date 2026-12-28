@@ -646,19 +646,25 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
   // happens to both, each with their own view.
   if (g_splitMission && strstr(text, "may_knockdown( attacker, player )") && strstr(text, "get_players().size > 1"))
     logf("banzai attackers knock down in a mission for two: %s", script_swap(text, "get_players().size > 1", "get_players().size > 1", 60, "get_players().size > 9") ? "ok" : "not as expected");
-  // Nothing can hurt the attacker while the two wrestle (made for one player). The other player can get them out of it: whoever aims at him and fires does what the stab does.
+  // Nothing can hurt the attacker while the two wrestle (made for one player). The other player can get them out of it at any moment: whoever hits his body with a shot, or stabs at him
+  // close by, kills him, and the script then frees the one held as it does whenever an attacker dies.
   if (g_splitMission && strstr(text, "banzai_last_stand( attacker, player )\r\n{"))
     logf("the other player can shoot a banzai attacker off: %s",
          script_swap(text, "if ( !allow_mashing() )\r\n\t{\r\n\t\tplayer.banzaiAttackedTooEarly = false;", "thread record_early_attacks( attacker, player );\r\n\t}", 260,
-                     "attacker.two_hit=undefined;level thread two_help(attacker,player);") &&
+                     "level thread two_help(attacker,player);") &&
          script_swap(text, "banzai_last_stand( attacker, player )\r\n{", "\r\n\t\twait( 0.05 );\r\n\t}\r\n}", 1500,
-                     "two_help(a,p){a endon(\"death\");a endon(\"endBanzaiLastStand\");for(t=0;t<200;t++){g=get_players();for(i=0;i<g.size;i++){q=g[i];"
-                     "if(q==p||!isalive(q)||q in_banzai_melee()||!q attackbuttonpressed())continue;w=q getcurrentweapon();if(w!=\"m2_flamethrower\"&&q getweaponammoclip(w)<1)continue;"
-                     "o=q geteye();c=a.origin+(0,0,40);v=anglestoforward(q getplayerangles());n=vectordot(c-o,v);if(n<0)continue;e=o+v*n;"
-                     "if(distance(e,c)<45&&bullettracepassed(o,e,false,q))a.two_hit=1;}wait .05;}}\r\n"
+                     "two_hit(a,q){f=q attackbuttonpressed();m=q meleebuttonpressed();if(!f&&!m)return 0;w=q getcurrentweapon();o=q geteye();v=anglestoforward(q getplayerangles());"
+                     "if(f&&w!=\"m2_flamethrower\"&&q getweaponammoclip(w)<1)f=0;x=strtok(\"j_head j_spine4 j_spinelower\",\" \");"
+                     "for(i=0;i<x.size;i++){c=a gettagorigin(x[i]);n=vectordot(c-o,v);d=distance(o+v*n,c);if(n>0&&((f&&d<16)||(m&&n<110&&d<45))&&bullettracepassed(o,c,false,q))return 1;}return 0;}\r\n"
+                     "two_help(a,p){a.banzaiKilled=undefined;p.banzaiKilled=undefined;wait .05;while(isalive(a)&&isalive(p)&&p in_banzai_melee()&&!isdefined(a.banzaiKilled)&&!isdefined(p.banzaiKilled)){"
+                     "g=get_players();for(k=0;k<g.size;k++)if(g[k]!=p&&isalive(g[k])&&!(g[k] in_banzai_melee())&&two_hit(a,g[k])){"
+#ifdef WAWSS_TEST
+                     "iprintln(\"shot off\");"
+#endif
+                     "a setcandamage(true);a do_kill_damage(a geteye(),g[k]);return;}wait .05;}}\r\n"
                      "banzai_last_stand(attacker,player){attacker notify(\"startBanzaiLastStand\");attacker endon(\"endBanzaiLastStand\");level thread showBanzaiHint(player);"
-                     "while(player_attacking(player)&&!isdefined(attacker.two_hit))wait .05;player.attackedBanzai=false;"
-                     "while(isalive(attacker)&&isdefined(attacker.inBanzaiMelee)&&attacker.inBanzaiMelee){if(isdefined(attacker.two_hit)||player_attacking(player)){level thread hideBanzaiHint(player);"
+                     "while(player_attacking(player))wait .05;player.attackedBanzai=false;"
+                     "while(isalive(attacker)&&isdefined(attacker.inBanzaiMelee)&&attacker.inBanzaiMelee){if(player_attacking(player)){level thread hideBanzaiHint(player);"
                      "player notify(\"timescale_off\");if(delayed_player_success())player.attackedBanzai=true;else last_stand_attacker_failed(attacker,player);return;}wait .05;}}") ? "ok" : "not as expected");
   // Whoever is down hears a heartbeat and little else, but with two at one screen the game leaves the sound as it is ("No busing modifications in split screen"). On the PC
   // getlocalplayers() counts one, and the other player heard nothing but that heart.

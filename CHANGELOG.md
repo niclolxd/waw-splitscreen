@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Shooting a banzai attacker off the other player did nothing one could see: the place aimed at was wrong and he died only when the struggle was over. Now a hit on his body, or a stab close by, kills him at once and the player is free (not tried yet)
 - Black Cats, begun after another mission of the campaign, failed in the first second: player 2 begins in the sea and drowned at once, because the clock runs on from mission to mission (not tried yet)
 - Mounted machine guns, both players: many shots left from about 8 units below and 7 beside the eye and could hit the wall the gun stands on. The game keeps a wrong position of the gun when something asks for it at the wrong moment; now it is worked out anew. Measured with player 1 on a gun: every shot starts where it should
 - After a failed mission the game stayed in slow motion at the checkpoint
