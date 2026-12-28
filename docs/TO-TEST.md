@@ -51,3 +51,4 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - Done the same day: Semper Fi and Little Resistance played through from beginning to end by player 2 (easiest difficulty, side by side in the second one), with revives, the rockets by radio
   and the hidden ray gun, no crash. Player 1 was moved by a test script.
 - Hard Landing played through by player 2 the same day, no crash. Failed once at the AA guns: down, and the test script for player 1 did not manage to revive.
+- Vendetta (from the duel with the sniper on) and Their Land, Their Blood played through by player 2 the same day, no crash, the next mission came by itself. Riding on a tank and getting off works for player 2; both players on a tank each: not tried
