@@ -3656,6 +3656,41 @@ extern "C" void on_soldier(uintptr_t thing) {
 __attribute__((naked)) void hook_soldier() {  // 0x42b054, instead of 0x42af00: the soldier in esi
   __asm__("pushl $1f; pushl $0x42af00; ret; 1: pushal; pushl %esi; call _on_soldier; addl $4, %esp; popal; ret");
 }
+// The one on the ground is put 45 units lower, for their own view. In the other half their body lay half in the floor: there it is lifted until hips, back and head lie on it. The floor is
+// where they stood last.
+extern "C" void on_held(uintptr_t thing) {
+  if (!g_splitMission || g_second < 0 || !at<uintptr_t>(0x23d4ae8)) return;
+  static float floor_[2];
+  const int n = at<int>(thing + 0xd0), who = g_inP2c ? 0 : g_second;
+  if (n != who) return;
+  const uintptr_t held = player_state(who);
+  float& ground = floor_[g_inP2c];
+  if ((at<uint32_t>(held + 0xc) & 0x0f880000) != 0x0f880000) return void(ground = at<float>(held + 0x28));
+  const int slot = at<int16_t>(0x1fe58c8 + uintptr_t(n) * 2);
+  if (slot <= 0 || fabsf(at<float>(held + 0x28) - ground) > 80) return;
+  const uintptr_t body = 0x1f978c8 + uintptr_t(slot) * 0x68;
+  float lift = 0;
+  for (int m = 0; m < at<uint8_t>(body + 9); m++) {
+    const uintptr_t model = at<uintptr_t>(at<uintptr_t>(body + 0x64) + m * 4);
+    for (int i = 0; i < at<uint8_t>(model + 4); i++) {
+      const int word = at<uint16_t>(at<uintptr_t>(model + 8) + i * 2);
+      const char* name = bones_string(word);
+      const float above = !_stricmp(name, "j_mainroot") || !_stricmp(name, "j_spine4") ? 7.f : !_stricmp(name, "j_head") ? 5.f : 0;
+      float axis[9], place[3];
+      if (above > 0 && bone_place(thing, body, word, axis, place)) lift = fmaxf(lift, ground + above - place[2]);
+    }
+  }
+#ifdef WAWSS_TEST
+  static DWORD last = 0;
+  if (GetTickCount() - last > 300) last = GetTickCount(), logf("held player %d lifted by %.1f in half %d", n + 1, double(lift), g_inP2c + 1);
+#endif
+  if (lift < 0.5f || lift > 60) return;
+  at<float>(thing + 0x2c) += lift;
+  at<int>(body + 0x44) = 0;
+}
+__attribute__((naked)) void hook_held() {  // 0x454af9, instead of 0x52d8e0, which does nothing: a player's body in ebx, in its place, not drawn yet
+  __asm__("pushal; pushl %ebx; call _on_held; addl $4, %esp; popal; ret");
+}
 extern "C" int split_answer() {
   const uint8_t* const next = at<const uint8_t*>(0x3bdddd0);  // 5b 01: make it yes or no, return
   static const uintptr_t over = reinterpret_cast<uintptr_t (*)(const char*)>(0x5ede30)("ui_nextMission");
@@ -4234,6 +4269,7 @@ DWORD WINAPI init(void*) {
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
   logf("a banzai soldier stays on the ground: %s", patch_call(0x42b054, 0x42af00, reinterpret_cast<void*>(hook_soldier)) ? "ok" : "FAILED");
+  logf("the one a banzai soldier holds lies on the floor: %s", patch_call(0x454af9, 0x52d8e0, reinterpret_cast<void*>(hook_held)) ? "ok" : "FAILED");
   logf("far things stay: %s", patch_call(0x6ded6b, 0x6de9d0, reinterpret_cast<void*>(hook_far)) ? "ok" : "FAILED");
   bool reloads = patch_call(0x448ea7, 0x448640, reinterpret_cast<void*>(hook_reload_sound));
   for (const uintptr_t site : {0x448dd6, 0x448e11, 0x448e4c, 0x448e87}) reloads = patch_call(site, 0x662ff0, reinterpret_cast<void*>(hook_reload_other)) && reloads;

@@ -37,7 +37,7 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
   if (getenv("WAWSS_BANZAI") && strstr(text, "\nbanzai_wave_think()") && strstr(text, "start_by_planters()\r\n{"))  // every enemy runs at the players with the bayonet
     logf("banzai for the test: %s", script_swap(strstr(text, "start_by_planters()\r\n{"), "level.player_move_speed = 180;", ";", 60, "level thread bz();") &&
          script_swap(strstr(text, "\nbanzai_wave_think()"), "banzai_wave_think()", "chargers = 0;\r\n\t\t}\r\n\t}\r\n}", 900,
-         "bz(){while(1){wait 1;a=getaiarray(\"axis\");for(i=0;i<a.size;i++)if(!isdefined(a[i].bz)){a[i].bz=1;a[i].banzai_no_wait=1;a[i] thread maps\\_banzai::banzai_force();}}}") ? "ok" : "not as expected");
+         "bz(){wait 3;getent(\"split_squad_at_planter\",\"script_noteworthy\") notify(\"trigger\");wait 2;getent(\"front_planter_guys\",\"script_noteworthy\") notify(\"trigger\");while(1){wait 1;a=getaiarray(\"axis\");for(i=0;i<a.size;i++)if(!isdefined(a[i].bz)){a[i].bz=1;a[i].banzai_no_wait=1;a[i] thread maps\\_banzai::banzai_force();}}}") ? "ok" : "not as expected");
   if (char* const a = strstr(text, "event_roof_flagplant_start()\r\n{"))  // the title waits for the beginning that is left out
     logf("the flag at once: %s", script_swap(a, "SetDvar( \"introscreen\", \"0\" );", "// disable the introscreen", 80, "flag_set(\"ber3b_introscreen_finish\");") ? "ok" : "not as expected");
   if (getenv("WAWSS_POWERS") && strstr(text, "insta_kill_on_hud( drop_item )") && strstr(text, "watch_for_drop()"))  // Insta-Kill and Double Points by themselves, for a look at their lines

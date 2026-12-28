@@ -6,10 +6,10 @@
 - Campaign: player 2 keeps the detonator in hand after throwing the last satchel charge; it was swapped for a gun (not tried yet)
 - Shooting a banzai attacker off the other player did nothing one could see: the place aimed at was wrong and he died only when the struggle was over. Now a hit on his body, or a stab close by, kills him at once and the player is free
 - Campaign: a banzai attacker grabbed a player who was already down, who then sank into the floor (fixed, not tried yet)
-- Campaign: to the other player, a banzai attacker rose off the ground while he had a player down. He stays on it now, and is hit where he is seen (fixed, not tried yet)
+- Campaign: to the other player, a banzai attacker rose off the ground while he had a player down. He stays on it now and is hit where he is seen, and the one he holds lies on the floor instead of half in it
 - Campaign: Heart of the Reich did not start for two ("Server script compile error"): one of its scripts was taken for one of Vendetta
-- Campaign: player 2 stayed blurred from the start of Heart of the Reich on (fixed, not tried yet)
-- A reload of player 2 was heard twice, the second time with the sound for somebody else (the same for all pistols) and late; picking up a gun or ammunition as well (fixed, not tried yet)
+- Campaign: player 2 stayed blurred from the start of Heart of the Reich on
+- A reload of player 2 was heard twice, the second time with the sound for somebody else (the same for all pistols) and late; picking up a gun or ammunition as well
 - Benches, lamps and other small things vanished nearer than in the normal game with the views side by side, and popped in and out. Now they stay farther than in the normal game, in all layouts (fixed, not tried yet)
 - Campaign: figures of a scene that are shown after it has begun stood with their arms out or were not seen at all: the German on the roof at the end of Downfall, whom Reznov fights
 - Campaign: in the last scene of Downfall the picture of the one with the flag slides over the whole screen, as when the other has died: meant that way on the console, left out of the PC game. In all layouts
