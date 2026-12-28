@@ -1644,9 +1644,18 @@ __attribute__((naked)) void hook_shot() { __asm__("pushal; leal 36(%esp), %eax; 
 // Player 2 hears their own gun in their own half. In that of player 1 the same shot was heard once more, as that of somebody else: there it is only seen.
 __attribute__((naked)) void hook_shot_sound() { __asm__("cmpb $0, _g_shotTwice; jne 1f; pushl $0x6b76d0; 1: ret"); }  // 0x46aabc, the caller clears the stack
 // The reload of player 2: their hands make its sounds, in their half. In that of player 1 the game added the reload of somebody else, one sound for all pistols and a third of a second late.
-extern "C" int own_reload(int who) { return who == g_second && g_ownReady && !g_inP2; }
+extern "C" int own_reload(int who) {
+#ifdef WAWSS_TEST
+  if (g_soundLog) logf("RELOAD of %d, player 2 is %d, own %d, half %d", who, g_second, g_ownReady, g_inP2);
+#endif
+  return who == g_second && g_ownReady && !g_inP2;
+}
 __attribute__((naked)) void hook_reload_sound() {  // 0x448ea7, instead of 0x448640: whose in edi, cl: the one looking
   __asm__("testb %cl, %cl; jnz 2f; pushal; pushl %edi; call _own_reload; addl $4, %esp; testl %eax, %eax; popal; jz 2f; ret; 2: pushl $0x448640; ret");
+}
+// The other kinds of a reload (0x448dd6, 0x448e11, 0x448e4c, 0x448e87), instead of 0x662ff0: whose in ecx, where in edx, the sound on the stack.
+__attribute__((naked)) void hook_reload_other() {
+  __asm__("pushal; pushl %ecx; call _own_reload; addl $4, %esp; testl %eax, %eax; popal; jz 2f; ret; 2: pushl $0x662ff0; ret");
 }
 // Whoever has no health left while somebody else is up goes down with a pistol and can be helped up: the game decides that by itself. In the flying boat of Black Cats they fell out
 // of it into the sea. There they die, as in the mission for one, which has a scene for it at every gun.
@@ -1688,7 +1697,7 @@ extern "C" void on_sound(const uintptr_t* a) {  // a[0] from where, a[1] the sou
 #ifdef WAWSS_TEST
   if (g_soundLog) {
   logf("SOUND %s from %x, half %d", name ? name : "-", unsigned(a[0]), g_inP2);
-  if (name && !strcmp(name, "mouse_over")) {
+  if (name && (!strcmp(name, "mouse_over") || strstr(name, "_3p"))) {
     char t[300] = "";
     for (int i = 2, n = 0; i < 4000 && n < 24; i++)
       if (a[i] > 0x401000 && a[i] < 0x7e0000 && (*reinterpret_cast<uint8_t*>(a[i] - 5) == 0xe8 || *reinterpret_cast<uint8_t*>(a[i] - 2) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 3) == 0xff || *reinterpret_cast<uint8_t*>(a[i] - 6) == 0xff)) snprintf(t + strlen(t), sizeof t - strlen(t), " %x", unsigned(a[i])), n++;
@@ -4226,7 +4235,9 @@ DWORD WINAPI init(void*) {
   logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
   logf("a banzai soldier stays on the ground: %s", patch_call(0x42b054, 0x42af00, reinterpret_cast<void*>(hook_soldier)) ? "ok" : "FAILED");
   logf("far things stay: %s", patch_call(0x6ded6b, 0x6de9d0, reinterpret_cast<void*>(hook_far)) ? "ok" : "FAILED");
-  logf("one sound for a reload: %s", patch_call(0x448ea7, 0x448640, reinterpret_cast<void*>(hook_reload_sound)) ? "ok" : "FAILED");
+  bool reloads = patch_call(0x448ea7, 0x448640, reinterpret_cast<void*>(hook_reload_sound));
+  for (const uintptr_t site : {0x448dd6, 0x448e11, 0x448e4c, 0x448e87}) reloads = patch_call(site, 0x662ff0, reinterpret_cast<void*>(hook_reload_other)) && reloads;
+  logf("one sound for a reload: %s", reloads ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
