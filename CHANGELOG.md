@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Aim assist: taking aim could yank the sight by up to 22 degrees, most of all side by side and with a wide FIELD OF VIEW: the area in which it grabs an enemy was measured on the screen. It now covers no more than the console's angle, and one pull is at most 7 degrees up or down and 9 sideways (the limit is not tried in play yet)
 - Aiming ends a sprint, for both players, as in MW2 and MW3; the PC version kept running until the sprint was over (confirmed in play)
 
 ## v0.3.1 (2026-12-28)

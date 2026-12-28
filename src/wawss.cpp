@@ -473,12 +473,14 @@ void scope_part(int x, int y) {
   at<int>(0x35245f8) += x, at<int>(0x35245fc) += y;
   g_scopeMoved[0] = x, g_scopeMoved[1] = y;
 }
+float g_hipTan[2] = {};  // half the height of each player's view without a gun up, as a tangent
 extern "C" void scene_begin() {  // before 0x438b10 hands the finished camera to the renderer
   Refdef& r = at<Refdef>(0x3520338);
   if (g_second >= 0 && g_set.console && at<uint8_t>(0x35203e5)) {
     at<float>(0x35203dc) *= g_film[0], at<float>(0x35203d8) = at<float>(0x35203d8) * g_film[0] + g_film[1], at<float>(0x35203e0) *= g_film[2];
     for (int i = 0; i < 3; i++) at<float>(0x35203cc + i * 4) *= g_film[3];
   }
+  if (at<float>(0x351df50 + 0x110) == 0) g_hipTan[g_pass & 1] = r.tanY;
   static int said = 0;
   if (said++ < 4) logf("scene %d: %d %d %d x %d, tan %.3f %.3f, view %d", g_pass, r.x, r.y, r.w, r.h, r.tanX, r.tanY, at<int>(at<uintptr_t>(0x3dcb498) + 0x144dd0));
 #ifdef WAWSS_TEST
@@ -2360,6 +2362,10 @@ bool pad_pressed(int player) {  // player 1 may take aim with the mouse while a 
 #endif
   return p.buttons || p.lt > 30 || p.rt > 30;
 }
+// The area of the auto aim is measured on the screen: side by side and with a wide angle of view it took in 60 % more than on the console, and somebody close, whose legs were in the
+// middle, pulled the sight up to the chest by as much as 22 degrees. So the area covers the console's angle at most, and the pull is never longer than from its middle to its edge: whoever
+// was touched by the area is under the sight then, if not in the middle of the chest.
+constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f;  // 65 degrees; 120 and 160 of 480 (aim_autoaim_region_..)
 extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   uint8_t* const n = &at<uint8_t>(kAimNotes);
   const auto f = [n](int o) -> float& { return *reinterpret_cast<float*>(n + o); };
@@ -2371,9 +2377,11 @@ extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   if (!on || !at<uint8_t>(on + 0x10) || g_views < 2 || !g_pads[player].on || !(in->buttons & kAim) || weapon <= 0) return stop(), void(n[0xe04] = 0);
   const auto enemy = [n](int k) { return reinterpret_cast<float*>(n + 0xfc + k * 0x34); };
   const int many = i(0xdfc) > 64 ? 64 : i(0xdfc);
+  static float short_[2][2];  // what is left out of the way, up and sideways
+  float* const left = short_[player & 1];
   const auto look_at = [&](const float* e) {
     const float x = e[5] - f(0x24), y = e[6] - f(0x28), z = e[7] - f(0x2c);
-    f(0xe0c) = -atan2f(z, sqrtf(x * x + y * y)) * 57.29578f, f(0xe14) = atan2f(y, x) * 57.29578f;
+    f(0xe0c) = -atan2f(z, sqrtf(x * x + y * y)) * 57.29578f - left[0], f(0xe14) = atan2f(y, x) * 57.29578f - left[1];
   };
   const int state = at<int>(in->ps + 0x108);
 #ifdef WAWSS_TEST
@@ -2384,12 +2392,16 @@ extern "C" void auto_aim(const AimIn* in, AimOut* out) {
 #endif
   if (!n[0xe04] && (state < 7 || state > 11)) {  // while reloading it waits
     n[0xe04] = 1;
-    const float w = f(0xc), h = f(0x10), range = at<float>(at<uintptr_t>(0x8f6770 + uintptr_t(weapon) * 4) + 0x4e8);
+    const float tan = g_hipTan[player & 1], part = tan > kConsoleTan ? kConsoleTan / tan : 1.f, w = f(0xc) * part, h = f(0x10) * part, range = at<float>(at<uintptr_t>(0x8f6770 + uintptr_t(weapon) * 4) + 0x4e8);
     for (int k = 0; pad_pressed(player) && k < many && !n[0xe05]; k++) {
       const float* const e = enemy(k);
       if (e[11] > range * range || w < e[1] || e[3] < -w || h < e[2] || e[4] < -h) continue;
       stop();
       i(0xe00) = *reinterpret_cast<const int*>(e), f(0xe08) = f(0x30), f(0xe10) = f(0x34), n[0xe05] = n[0xe18] = n[0xe19] = 1;
+      left[0] = left[1] = 0;
+      look_at(e);
+      const float up = remainderf(f(0xe0c) - f(0xe08), 360), side = remainderf(f(0xe14) - f(0xe10), 360);
+      left[0] = up - fmaxf(-kPullUp, fminf(kPullUp, up)), left[1] = side - fmaxf(-kPullSide, fminf(kPullSide, side));
       look_at(e);
     }
 #ifdef WAWSS_TEST
