@@ -35,6 +35,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - [ ] Heart of the Reich: starts for two again (seen 2026-12-28). Both wake up with a blur that ends for both: not tried yet.
 - [ ] One sound for each reload and each thing picked up, for player 1 and 2 (changed 2026-12-28, not tried yet).
 - [ ] Small things far away (the benches of the Reichstag, Heart of the Reich): no popping in side by side and classic, and still enough pictures a second. Changed 2026-12-28, tried only by changing the setting in the running game.
+- [x] End of Downfall: the slide to the whole screen for the one with the flag, side by side, above each other and classic, either player, up to the raised flag (2026-12-28).
 - [x] End of Downfall for two: the German shoots and fights with Reznov, seen in both halves (2026-12-28).
 - [ ] The driver of the boat in Little Resistance (arms out, floating): perhaps the same cause, repaired with it. Look again.
 - [ ] Mounted guns of player 2: the holes were where player 1 looked (pictures of 2026-12-28, Breaking Point); fixed the same day, to be looked at with player 2 at a gun

@@ -306,6 +306,7 @@ void mailbox() {
     if (char a[64], c[64]; sscanf(lines[i], "!mod2 %63[^|]|%63s", a, c) == 2) g_lobby.open = false, g_lobby.playing = g_lobby.joined = true, mod_load(a, c);  // for two
     if (!strcmp(lines[i], "!nuke")) nuke();
     if (!strcmp(lines[i], "!swap")) pads_swap(), logf("controllers changed: slots %d %d", g_pads[0].slot, g_pads[1].slot);
+    if (int l, w; sscanf(lines[i], "!layout %d %d", &l, &w) == 2) g_set.sideBySide = l == 1, g_set.classic = l == 2, g_set.swapped = w != 0;  // 0 above each other
     if (extern void hurt_second(int); sscanf(lines[i], "!hurt2 %d", &b) == 1) hurt_second(b);
     if (int n, guard; sscanf(lines[i], "!lines %d %d", &n, &guard) == 2) many_lines(n, guard);
     if (!strcmp(lines[i], "!dogsoon")) g_dogsSoon = true;
@@ -406,16 +407,19 @@ Box box_of(int player, int w, int h) {
   return b;
 }
 int kind_of(int player);
+// The end of the campaign: whoever carries the flag up to the roof of the Reichstag gets the whole screen, the other sees the same anyway. The script asks for it, as it did on the console.
+int g_screenOf = -1, g_screenSince = 0;
 void share_frame() {
   static float from = 0.5f, to = 0.5f, dead = 0.5f;
   static DWORD at = 0, length = 1;
   static bool wasMenu = false;
-  if (g_second < 0 || g_views < 2) return void((g_share = from = to = dead = 0.5f, wasMenu = false));
+  if (g_second < 0 || g_views < 2) return void((g_share = from = to = dead = 0.5f, wasMenu = false, g_screenOf = -1));
   const int k1 = kind_of(0), k2 = kind_of(1);  // 0 playing, 4 watching, 5 the end, 6 down
   const auto alive = [](int k) { return k != 4 && k != 5; };
   if (k1 != 5 && k2 != 5) dead = k1 == 4 && alive(k2) ? 0.f : k2 == 4 && alive(k1) ? 1.f : 0.5f;
+  if (g_screenOf >= 0 && ::at<int>(0x351df34) < g_screenSince) g_screenOf = -1;  // begun anew, or back at a checkpoint
   const bool menu = menu_up();
-  const float want = menu ? (g_menuOf2 ? 0.f : 1.f) : dead;
+  const float want = menu ? (g_menuOf2 ? 0.f : 1.f) : g_screenOf == 0 ? 1.f : g_screenOf == 1 ? 0.f : dead;
   const DWORD now = GetTickCount();
   if (want != to) from = g_share, to = want, at = now, length = menu || wasMenu ? 150 : 900;
   wasMenu = menu;
@@ -3649,6 +3653,24 @@ extern "C" int split_answer() {
   return g_splitMission && ((next[0] == 0x5b && next[1] == 0x01) || (over && at<int>(over + 0x10)));
 }
 __attribute__((naked)) void answer_split() { __asm__("call _split_answer; pushl %eax; xorl %eax, %eax; movl $0x69a610, %ecx; call *%ecx; popl %ecx; ret"); }
+// SplitViewAllowed(number of the player, 0, time) of the scripts does nothing in the PC game (0x52d8e0). Only our own call counts (900, see scripts.h): the others are for player 1 in scenes that
+// both have their own view of.
+int script_number(uint32_t which) {  // 0x699c50: instance in eax, which one in ecx
+  int r = 0;
+  __asm__ volatile("movl $0x699c50, %%edx; call *%%edx" : "=a"(r), "+c"(which) : "a"(0) : "edx", "memory", "cc");
+  return r;
+}
+void give_screen() {
+  if (g_second < 0 || script_number(2) != 900) return;
+  g_screenOf = script_number(0) == g_second ? 1 : 0, g_screenSince = at<int>(0x351df34);
+  logf("the whole screen for player %d", g_screenOf + 1);
+}
+bool install_give_screen() {
+  uintptr_t* const p = reinterpret_cast<uintptr_t*>(0x8dbb14);
+  DWORD old;
+  if (*p != 0x52d8e0 || !VirtualProtect(p, 4, PAGE_READWRITE, &old)) return false;
+  return *p = reinterpret_cast<uintptr_t>(give_screen), VirtualProtect(p, 4, old, &old), true;
+}
 bool install_split_answer() {
   static const uint8_t was[] = {0x6a, 0x00, 0x31, 0xc0, 0xe8};
   static const uint8_t was2[] = {0x6a, 0x00, 0x33, 0xc0, 0xe8};
@@ -4194,6 +4216,7 @@ DWORD WINAPI init(void*) {
   logf("hands without a model: %s", install_no_hands() ? "ok" : "FAILED");
   logf("effects given up: %s", install_effect_gone() ? "ok" : "FAILED");
   logf("the split screen of the missions: %s", install_split_answer() ? "ok" : "FAILED");
+  logf("the whole screen at the end: %s", install_give_screen() ? "ok" : "FAILED");
   logf("menus of a map: %s", install_menu_close() ? "ok" : "FAILED");
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");

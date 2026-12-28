@@ -67,6 +67,11 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
            script_swap(text, "valid_diggers = array_randomize(valid_diggers);", "valid_diggers = array_randomize(valid_diggers);", 80, "") ? "ok" : "not as expected");
   }
 #endif
+  if (extern int g_screenOf; match_for_two() && strstr(text, "roof_coop_linkto_flagbearer()")) {  // the end of the campaign: the whole screen for the one with the flag, as on the console (give_screen)
+    g_screenOf = -1;  // begun anew
+    logf("the last scene on the whole screen: %s", script_swap(text, "// SRS 9/3/2008: splitscreen players", "share_screen( level.lastFlagBearer, true, true );", 200,
+         "SplitViewAllowed( level.lastFlagBearer GetEntityNumber(), 0, 900 );") ? "ok" : "not as expected");
+  }
   // Black Cats is a mission for one: its script knows only level.player, who is sent from gun to gun of the flying boat. In a match for two, player 2 sits at the gun opposite, and climbs
   // through the boat whenever player 1 does, with the same movements. Takes the room of a list for the makers of the game that nothing calls.
   if (match_for_two() && strstr(text, "force_players_into_seat(\"starting\")") && strstr(text, "\nscriptmodel_dump()")) {

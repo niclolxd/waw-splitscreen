@@ -12,6 +12,7 @@
 - A reload of player 2 was heard twice, the second time with the sound for somebody else (the same for all pistols) and late; picking up a gun or ammunition as well (fixed, not tried yet)
 - Benches, lamps and other small things vanished nearer than in the normal game with the views side by side, and popped in and out. Now they stay farther than in the normal game, in all layouts (fixed, not tried yet)
 - Campaign: figures of a scene that are shown after it has begun stood with their arms out or were not seen at all: the German on the roof at the end of Downfall, whom Reznov fights
+- Campaign: in the last scene of Downfall the picture of the one with the flag slides over the whole screen, as when the other has died: meant that way on the console, left out of the PC game. In all layouts
 - Black Cats, begun after another mission of the campaign, failed in the first second: player 2 begins in the sea and drowned at once, because the clock runs on from mission to mission (not tried yet)
 - Mounted machine guns, both players: many shots left from about 8 units below and 7 beside the eye and could hit the wall the gun stands on. The game keeps a wrong position of the gun when something asks for it at the wrong moment; now it is worked out anew. Measured with player 1 on a gun: every shot starts where it should
 - After a failed mission the game stayed in slow motion at the checkpoint
