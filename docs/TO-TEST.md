@@ -52,3 +52,6 @@ For whoever works on this, person or AI. The aim: find faults before a player do
   and the hidden ray gun, no crash. Player 1 was moved by a test script.
 - Hard Landing played through by player 2 the same day, no crash. Failed once at the AA guns: down, and the test script for player 1 did not manage to revive.
 - Vendetta (from the duel with the sniper on) and Their Land, Their Blood played through by player 2 the same day, no crash, the next mission came by itself. Riding on a tank and getting off works for player 2; both players on a tank each: not tried
+- Burn 'em Out and the mission after it (pel1b) played through by player 2 the same day, no crash.
+- Blood and Iron: player 1's tank tried with controller input (drive, reverse, steer, turret, cannon, aim, flamethrower): all work. The game reads player 1's controller only while its window is in front; player 2's is read directly.
+- [ ] Blood and Iron: "flickering" seen by the user, not found for certain. Each shot of the cannon makes the half of the one who fires dark in one picture (0.56 to 0.27) and light again over about 20, for both players; compare with the game alone
