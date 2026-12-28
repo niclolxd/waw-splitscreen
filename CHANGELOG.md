@@ -2,7 +2,7 @@
 
 ## Not released yet
 
-- Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees 20 times a second on the boats of Little Resistance
+- Player 2's view no longer tilts to and fro on the boats of Little Resistance; it did by up to 2.7 degrees, 20 times a second
 - After calling in the rockets with the radio player 2 was left with the pistol; now they get back the gun they had
 
 ## v0.3.0 (2026-12-28)
