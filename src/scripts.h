@@ -34,6 +34,8 @@ char* scripts_repair(char* text) {  // gives the text the game is to take
     snprintf(now, sizeof now, "start = \"%.20s\";", where);
     logf("start at \"%s\": %s", where, script_swap(text, "start = Tolower( GetDvar(", "\"start\" ) );", 60, now) ? "ok" : "not as expected");
   }
+  if (char* const a = strstr(text, "event_roof_flagplant_start()\r\n{"))  // the title waits for the beginning that is left out
+    logf("the flag at once: %s", script_swap(a, "SetDvar( \"introscreen\", \"0\" );", "// disable the introscreen", 80, "flag_set(\"ber3b_introscreen_finish\");") ? "ok" : "not as expected");
   if (getenv("WAWSS_POWERS") && strstr(text, "insta_kill_on_hud( drop_item )") && strstr(text, "watch_for_drop()"))  // Insta-Kill and Double Points by themselves, for a look at their lines
     logf("power-ups for the test: %s", script_swap(text, "score_to_drop = (", "wait( 0.5 );", 1200,
          "flag_wait(\"all_players_connected\"); wait 22; level thread insta_kill_powerup(level.zombie_powerups[\"insta_kill\"]); wait 2; "

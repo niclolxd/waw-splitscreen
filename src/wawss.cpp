@@ -901,6 +901,21 @@ extern "C" void on_orders(int world, uint8_t* s) {  // before 0x672560 carries o
   if (g_second < 0 || !at<uintptr_t>(0x46de3b0)) return;
   hidden_hide(g_inP2 ? g_second : 0);
   uint8_t* const both[2] = {s, at<uint8_t*>(0x34732e0)};
+  // The same for every figure a scene is played with: the soldier on the roof of the Reichstag is shown a moment after his part has begun, stood there with his arms out and was not seen
+  // in the fight with Reznov at all.
+  static int16_t bodies[0x400];
+  for (uint8_t* one : both)
+    for (int i = 0; one && one[0xe0c8] && i < in<int>(one, 0x20c4) && i < 0x400; i++) {
+      const int* o = in<int*>(one, 0xd0c8 + i * 4);
+      if (!o || o[4] < 4 || o[4] >= 0x3ff || at<int>(0x35d39f0 + uintptr_t(o[4]) * 0x2d4 + 0xd4) != 6) continue;
+      const int object = at<int16_t>(0x1fe58c8 + o[4] * 2);
+      if (object <= 0 || !bodies[o[4]] || bodies[o[4]] == object || !at<int>(0x1f978c8 + object * 0x68) || !one[0xe0c9 + i]) continue;
+      at<int>(0x35c1fa0 + o[0] * 0x2c) = -1, one[0xe0c9 + i] = 0;
+#ifdef WAWSS_TEST
+      logf("order again: figure %d object %d (was %d) kind %d, half %d", o[4], object, bodies[o[4]], o[1], g_inP2 ? 2 : 1);
+#endif
+    }
+  for (int i = 0; i < 0x400; i++) bodies[i] = at<int16_t>(0x1fe58c8 + i * 2);
   for (int k = 0; k < 2; k++) {
     const uintptr_t body = 0x35d39f0 + uintptr_t(k ? g_second : 0) * 0x2d4;
     const int thing = at<int>(body + 0xd4) == 1 ? at<int>(at<uintptr_t>(0x46de3b0) + 0x87a28 + at<int>(body + 0x17c) * 0x594 + 0x520) : 0x3ff;
