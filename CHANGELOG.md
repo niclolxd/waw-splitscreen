@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## v0.3.0 (2026-12-28)
 
 - The setup asks how the game shall start with the mod: with Play in Steam (as so far), with an icon of its own while Play starts the plain game, or both. Run again it changes that.
   Not tried: starting the game from the new icon on Linux
