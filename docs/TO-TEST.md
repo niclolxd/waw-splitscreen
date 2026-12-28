@@ -53,6 +53,7 @@ For whoever works on this, person or AI. The aim: find faults before a player do
 - Hard Landing played through by player 2 the same day, no crash. Failed once at the AA guns: down, and the test script for player 1 did not manage to revive.
 - Vendetta (from the duel with the sniper on) and Their Land, Their Blood played through by player 2 the same day, no crash, the next mission came by itself. Riding on a tank and getting off works for player 2; both players on a tank each: not tried
 - Burn 'em Out and the mission after it (pel1b) played through by player 2 the same day, no crash.
+- Blood and Iron played through by player 2 the same day, no crash.
 - Blood and Iron: player 1's tank tried with controller input (drive, reverse, steer, turret, cannon, aim, flamethrower): all work. The game reads player 1's controller only while its window is in front; player 2's is read directly.
 - Blood and Iron, "the cannon does not reach far targets" (user): no fault of the mod. The game's own settings of the cannon (see2_ot34_turret, destabilizeDistance) let the shell swerve at random after a distance; 100 shells followed: straight and right on the crosshair until about 2000 units, then up to some degrees off
 - [ ] Blood and Iron: "flickering" seen by the user, not found for certain. Each shot of the cannon makes the half of the one who fires dark in one picture (0.56 to 0.27) and light again over about 20, for both players; compare with the game alone
