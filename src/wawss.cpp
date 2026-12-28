@@ -1538,6 +1538,7 @@ extern "C" int on_noise(const uintptr_t* sound) {
 #endif
     return !strstr(name, "_plr");
   }
+  if (!strcmp(name, "ammo_pickup") || !strcmp(name, "weap_pickup")) return 1;  // picked up by the other player: their own half says so with "_plr"
   return !strncmp(name, "weap_", 5) && strstr(name, "_fire") && !strstr(name, "_plr");  // a shot of the other player from outside: their own half plays it already
 }
 __attribute__((naked)) void hook_noise() {  // 0x6b23f0: sound in eax; -1 is "none"
@@ -1599,6 +1600,11 @@ extern "C" void on_shot(uint32_t* a) {  // a[1] the thing that fires, a[2] the e
 __attribute__((naked)) void hook_shot() { __asm__("pushal; leal 36(%esp), %eax; pushl %eax; call _on_shot; addl $4, %esp; popal; jmp *_g_shotOn"); }  // 0x46a7a0
 // Player 2 hears their own gun in their own half. In that of player 1 the same shot was heard once more, as that of somebody else: there it is only seen.
 __attribute__((naked)) void hook_shot_sound() { __asm__("cmpb $0, _g_shotTwice; jne 1f; pushl $0x6b76d0; 1: ret"); }  // 0x46aabc, the caller clears the stack
+// The reload of player 2: their hands make its sounds, in their half. In that of player 1 the game added the reload of somebody else, one sound for all pistols and a third of a second late.
+extern "C" int own_reload(int who) { return who == g_second && g_ownReady && !g_inP2; }
+__attribute__((naked)) void hook_reload_sound() {  // 0x448ea7, instead of 0x448640: whose in edi, cl: the one looking
+  __asm__("testb %cl, %cl; jnz 2f; pushal; pushl %edi; call _own_reload; addl $4, %esp; testl %eax, %eax; popal; jz 2f; ret; 2: pushl $0x448640; ret");
+}
 // Whoever has no health left while somebody else is up goes down with a pistol and can be helped up: the game decides that by itself. In the flying boat of Black Cats they fell out
 // of it into the sea. There they die, as in the mission for one, which has a scene for it at every gun.
 extern "C" { void* g_downOn = nullptr; }
@@ -4157,6 +4163,7 @@ DWORD WINAPI init(void*) {
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");
   logf("a mounted gun is turned by its own player: %s", patch_call(0x44106d, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) && patch_call(0x672cc0, 0x440e50, reinterpret_cast<void*>(hook_gun_look)) ? "ok" : "FAILED");
   logf("a banzai soldier stays on the ground: %s", patch_call(0x42b054, 0x42af00, reinterpret_cast<void*>(hook_soldier)) ? "ok" : "FAILED");
+  logf("one sound for a reload: %s", patch_call(0x448ea7, 0x448640, reinterpret_cast<void*>(hook_reload_sound)) ? "ok" : "FAILED");
   logf("no made up commands for player 2: %s", patch_call(0x6360bb, 0x635df0, reinterpret_cast<void*>(hook_made_up)) ? "ok" : "FAILED");
   logf("the saved picture: %s", install_save() ? "ok" : "FAILED");
   logf("once per picture: %s", install_once() ? "ok" : "FAILED");
