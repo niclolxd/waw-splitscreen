@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## v0.3.3 (2026-12-28)
 
 - Taking aim no longer swings the sight onto an enemy, with any gun, in any map, for both players: slower and shorter pulls were tried in play and none felt right. The slower turning while an enemy is near the crosshair stays
 
