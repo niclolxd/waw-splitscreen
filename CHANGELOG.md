@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- Taking aim no longer swings the sight onto an enemy, with any gun, in any map, for both players: slower and shorter pulls were tried in play and none felt right. The slower turning while an enemy is near the crosshair stays
+
 ## v0.3.2 (2026-12-28)
 
 - Aim assist: taking aim could yank the sight by up to 22 degrees, most of all with a wide FIELD OF VIEW: the area in which it grabs an enemy was measured on the screen. It now covers no more than the console's angle, one pull is at most 7 degrees up or down and 9 sideways, and it is about a third as fast as before

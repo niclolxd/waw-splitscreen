@@ -2393,8 +2393,9 @@ bool pad_pressed(int player) {  // player 1 may take aim with the mouse while a 
 // The area of the auto aim is measured on the screen: with a wide angle of view it took in more than on the console (at 80 degrees a third; the places of the enemies are worked out with the height of the whole picture, side by side, too), and somebody close, whose legs were in the
 // middle, pulled the sight up to the chest by as much as 22 degrees. So the area covers the console's angle at most, and the pull is short: it helps, the player
 // aims.
-// The console's speed (40 per second: most of the way in 40 ms) felt like a jerk in play, 9 too weak.
-constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f, kPullRate = 14.f;  // 0.478: 65 degrees
+// The console's speed (40 per second: most of the way in 40 ms) felt like a jerk in play; 14, 11, 9 and 5 were tried as well, and none was wanted:
+// 0, no pull at all. What stays of the aim assist is the slower turning near an enemy.
+constexpr float kConsoleTan = 0.478f, kPullUp = 6.8f, kPullSide = 9.1f, kPullRate = 0.f;  // 0.478: 65 degrees
 extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   uint8_t* const n = &at<uint8_t>(kAimNotes);
   const auto f = [n](int o) -> float& { return *reinterpret_cast<float*>(n + o); };
@@ -2403,7 +2404,7 @@ extern "C" void auto_aim(const AimIn* in, AimOut* out) {
   const int player = g_inP2;
   const uintptr_t on = at<uintptr_t>(0x8e9a40);
   const int weapon = reinterpret_cast<int (*)(uintptr_t, int)>(0x46bf90)(in->ps, in->client);
-  if (!on || !at<uint8_t>(on + 0x10) || g_views < 2 || !g_pads[player].on || !(in->buttons & kAim) || weapon <= 0) return stop(), void(n[0xe04] = 0);
+  if (kPullRate <= 0 || !on || !at<uint8_t>(on + 0x10) || g_views < 2 || !g_pads[player].on || !(in->buttons & kAim) || weapon <= 0) return stop(), void(n[0xe04] = 0);
   const auto enemy = [n](int k) { return reinterpret_cast<float*>(n + 0xfc + k * 0x34); };
   const int many = i(0xdfc) > 64 ? 64 : i(0xdfc);
   static float short_[2][2];  // what is left out of the way, up and sideways
