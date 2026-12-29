@@ -3900,6 +3900,26 @@ void looks_frame() {
     }
   settings_save();
 }
+// Nacht der Untoten Reimagined: outdoors the shine on hands and guns is glaring gold and red, for both players; without it they look as they should. Only the drawing is told so (its
+// two places read the setting through this pointer), the setting itself, which the game saves for all maps, stays as it is.
+void no_shine() {
+  static uint32_t none[0x5c / 4];
+  static uintptr_t real = 0;
+  uintptr_t& use = at<uintptr_t>(0x42b6f6c);
+  const uintptr_t v = at<int>(0x305842c) > 2 ? setting("mapname") : 0;
+  const bool want = v && at<const char*>(v + 0x10) && !_stricmp(at<const char*>(v + 0x10), "nacht_reimagined");
+  const uintptr_t off = reinterpret_cast<uintptr_t>(none);
+  if (want && use && use != off) {
+    real = use;
+    memcpy(none, reinterpret_cast<void*>(real), sizeof none);
+    reinterpret_cast<uint8_t*>(none)[0x10] = 0;
+    use = off;
+    logf("shine off in this map");
+  } else if (!want && use == off) {
+    use = real;
+    logf("shine as set again");
+  }
+}
 // The name over the partner's head, in a mission for two: on the console much smaller (measured in a video), and the same near and far.
 void names_small() {
   static const struct { const char* name; float now; bool times; } sizes[] = {{"cg_overheadNamesSize", 0.4f, true}, {"cg_overheadRankSize", 0.4f, true}, {"cg_overheadNamesFarScale", 1, false}};
@@ -4128,6 +4148,7 @@ void every_frame() {
     g_tunePause = menu_up();
     dogs_frame();
     names_small();
+    no_shine();
     if (static const uintptr_t v = setting("snd_volume"); v) g_tuneVolume = at<float>(v + 0x10);
     static bool played = false;
     played |= match || (g_lobby.playing && at<int>(0x305842c) > 2);  // or it was loading and broke off with an error

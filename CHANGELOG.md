@@ -2,6 +2,7 @@
 
 ## Not released yet
 
+- Nacht der Untoten Reimagined: hands, watch and guns glared white and orange outdoors, for both players. The shine is off in this map only; the setting itself and all other maps stay as they are (compared side by side in the map)
 - Steam Machine, Steam Deck, Linux: many sounds were silent, among them the boards with their cha-ching, the start of a dog round and "Fetch me their souls": Proton cannot play their format (xWMA). The mod now reads these sounds itself, with a decoder written after FFmpeg (LGPL 2.1 or later, see src/wma.h and docs/LGPL-2.1.txt). Boards checked in a recording of the game; Windows is unchanged
 
 ## v0.3.3 (2026-12-28)
