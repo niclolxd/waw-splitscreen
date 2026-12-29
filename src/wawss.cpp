@@ -748,6 +748,7 @@ bool install_buttons() {
 }
 #include "told.h"
 #include "bones.h"
+#include "sounds.h"
 template <class T> T& in(void* p, uint32_t o) { return *reinterpret_cast<T*>(static_cast<uint8_t*>(p) + o); }
 void swap_own() {
   uint8_t* q = g_own;
@@ -4320,6 +4321,7 @@ DWORD WINAPI init(void*) {
   logf("menus of a map: %s", install_menu_close() ? "ok" : "FAILED");
   logf("tied while lying: %s", install_no_stance() ? "ok" : "FAILED");
   logf("saves with points: %s", install_saves() ? "ok" : "FAILED");
+  logf("sounds in the format of Windows: %s", install_sounds() ? "ok" : "FAILED");
   logf("sounds of the menus: %s", install_menu_sound() ? "ok" : "FAILED");
   logf("nobody drowns at the start: %s", patch_call(0x4e8aab, 0x4e7210, reinterpret_cast<void*>(hook_breath)) ? "ok" : "FAILED");
   logf("shots of a machine gun on its stand start at the eye: %s", patch_call(0x568822, 0x5684f0, reinterpret_cast<void*>(hook_gun_turned)) ? "ok" : "FAILED");

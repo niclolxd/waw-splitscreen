@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- Steam Machine, Steam Deck, Linux: many sounds were silent, among them the boards with their cha-ching, the start of a dog round and "Fetch me their souls": Proton cannot play their format (xWMA). The mod now reads these sounds itself, with a decoder written after FFmpeg (LGPL 2.1 or later, see src/wma.h and docs/LGPL-2.1.txt). Boards checked in a recording of the game; Windows is unchanged
+
 ## v0.3.3 (2026-12-28)
 
 - Taking aim no longer swings the sight onto an enemy, with any gun, in any map, for both players: slower and shorter pulls were tried in play and none felt right. The slower turning while an enemy is near the crosshair stays
